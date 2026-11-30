@@ -15,6 +15,7 @@
 //! `tauri-plugin-deep-link`. Aucun accès au système de fichiers, au shell ou aux fenêtres n'est accordé à la page.
 
 mod policy;
+mod session;
 mod vault;
 
 use std::collections::HashMap;
@@ -22,10 +23,82 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Emitter, Manager, Runtime, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use session::Failure;
 use vault::Vault;
 
 /// `desk.json` embarqué à la compilation : la valeur par défaut de CETTE construction.
 const BUNDLED_CONFIG: &str = include_str!("../desk.json");
+
+/// Ce que le processus tient pour toute l'application : la session (trousseau) et ce qu'il accepte de joindre.
+struct Desktop {
+    session: session::Session,
+    /// Les origines permises : celle du serveur, et celle de la connexion si elle diffère.
+    origins: Vec<String>,
+    /// L'adresse de renouvellement, dérivée de celle de connexion (`…/login` -> `…/refresh`), comme côté page.
+    refresh_url: Option<String>,
+    /// Le `desk.json` tel quel : les adresses des ÉTAPES s'en dérivent de la même façon que celle de renouvellement.
+    config: String,
+}
+
+impl Desktop {
+    fn auth_url(&self, action: &str) -> Option<String> {
+        session::auth_url(&self.config, action)
+    }
+}
+
+/// Poster une réponse d'authentification, la juger et ranger ce qu'elle laisse. Le chemin COMMUN à la connexion et à
+/// chacune de ses étapes : un seul endroit décide ce qui ouvre une session, un seul retire les jetons du corps rendu.
+async fn exchange(state: &State<'_, Desktop>, call: ApiCall) -> Result<AuthReply, Failure> {
+    let reply = send(&state.origins, &call, None).await?;
+    let text = base64_decode_text(&reply.body)?;
+    let mut parsed: serde_json::Value = serde_json::from_str(&text).unwrap_or(serde_json::Value::Null);
+    if (200..300).contains(&reply.status) {
+        state
+            .session
+            .apply(session::outcome_of(&parsed))
+            .map_err(|e| Failure::local("session_invalid", e))?;
+    }
+    // Les jetons ne repartent JAMAIS vers la page, même quand elle ne les adopte pas (une étape intermédiaire).
+    session::strip_tokens(&mut parsed);
+    Ok(AuthReply { status: reply.status, body: parsed, state: state.session.state() })
+}
+
+/// UN client, réutilisé : il tient le pool de connexions. `rustls` comme le plugin HTTP, et AUCUN cookie — la fonction
+/// `cookies` de reqwest n'est pas activée, donc il n'existe pas de magasin du tout. C'est voulu : xauth pose aussi le
+/// jeton d'accès en cookie à la connexion, et un cookie repartirait sans `Authorization`, y compris après une
+/// déconnexion. L'application ne s'authentifie que par l'en-tête, posé depuis le trousseau.
+fn http_client() -> &'static reqwest::Client {
+    static CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
+    CLIENT.get_or_init(|| reqwest::Client::builder().use_rustls_tls().build().expect("client HTTP"))
+}
+
+fn base64_encode(bytes: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity((bytes.len() + 2) / 3 * 4);
+    for chunk in bytes.chunks(3) {
+        let b = [chunk[0], *chunk.get(1).unwrap_or(&0), *chunk.get(2).unwrap_or(&0)];
+        let n = ((b[0] as u32) << 16) | ((b[1] as u32) << 8) | b[2] as u32;
+        for i in 0..4 {
+            out.push(if i <= chunk.len() { TABLE[((n >> (18 - 6 * i)) & 63) as usize] as char } else { '=' });
+        }
+    }
+    out
+}
+
+fn base64_decode_text(encoded: &str) -> Result<String, String> {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let (mut acc, mut bits, mut out) = (0u32, 0u32, Vec::new());
+    for c in encoded.bytes().filter(|c| *c != b'=') {
+        let value = TABLE.iter().position(|&t| t == c).ok_or("réponse illisible")? as u32;
+        acc = (acc << 6) | value;
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push((acc >> bits) as u8);
+        }
+    }
+    String::from_utf8(out).map_err(|_| "réponse non textuelle".to_string())
+}
 
 /// Où lire `desk.json`, par ordre : la variable `XDESK_CONFIG` (un chemin), le dossier de configuration de l'utilisateur,
 /// puis celui que l'application embarque. Un fichier DÉSIGNÉ mais illisible est une erreur dite, pas un repli silencieux
@@ -68,6 +141,199 @@ fn vault_lock(window: WebviewWindow, vault: State<'_, Vault>, name: String, ttl_
 #[tauri::command]
 fn vault_unlock(window: WebviewWindow, vault: State<'_, Vault>, name: String) {
     vault.unlock(&name, window.label());
+}
+
+/// Ce qu'une requête d'API porte. L'en-tête `Authorization` n'y figure PAS : la page ne l'écrit plus, c'est le
+/// processus qui le pose depuis le trousseau. Une page compromise ne peut donc pas lire le jeton ni l'envoyer ailleurs.
+#[derive(serde::Deserialize)]
+struct ApiCall {
+    method: String,
+    url: String,
+    #[serde(default)]
+    headers: HashMap<String, String>,
+    /// Le corps, déjà sérialisé par la page (du JSON, en général).
+    #[serde(default)]
+    body: Option<String>,
+}
+
+#[derive(serde::Serialize)]
+struct ApiReply {
+    status: u16,
+    headers: HashMap<String, String>,
+    /// Le corps en base64 : une réponse d'API est du texte, mais un PDF ou une pièce jointe sont des octets.
+    body: String,
+}
+
+/// L'en-tête que la page n'a pas le droit de fixer : il vient du trousseau, et d'y toucher n'aurait pas de sens.
+const RESERVED: [&str; 2] = ["authorization", "cookie"];
+
+async fn send(origins: &[String], call: &ApiCall, token: Option<&str>) -> Result<ApiReply, Failure> {
+    let url = session::allowed(&call.url, origins)?;
+    let method = reqwest::Method::from_bytes(call.method.as_bytes()).map_err(|_| format!("méthode refusée : {}", call.method))?;
+    let mut request = http_client().request(method, url);
+    for (name, value) in &call.headers {
+        if !RESERVED.contains(&name.to_ascii_lowercase().as_str()) {
+            request = request.header(name, value);
+        }
+    }
+    if let Some(bearer) = token {
+        request = request.header("Authorization", format!("Bearer {bearer}"));
+    }
+    if let Some(body) = &call.body {
+        request = request.body(body.clone());
+    }
+    let response = request.send().await.map_err(|e| format!("le serveur n'a pas répondu : {e}"))?;
+    let status = response.status().as_u16();
+    let headers = response
+        .headers()
+        .iter()
+        .filter_map(|(k, v)| v.to_str().ok().map(|v| (k.as_str().to_string(), v.to_string())))
+        .collect();
+    let bytes = response.bytes().await.map_err(|e| format!("réponse interrompue : {e}"))?;
+    Ok(ApiReply { status, headers, body: base64_encode(&bytes) })
+}
+
+/// Un appel d'API, fait par le PROCESSUS avec le jeton du trousseau. Sur un 401, le processus renouvelle UNE fois et
+/// rejoue : c'est la règle que le Desk tenait déjà côté page (`ApiClient`), mais le jeton ne la traverse plus.
+#[tauri::command]
+async fn api_request(state: State<'_, Desktop>, call: ApiCall) -> Result<ApiReply, Failure> {
+    let token = state.session.tokens().map(|t| t.access);
+    let first = send(&state.origins, &call, token.as_deref()).await?;
+    if first.status != 401 || token.is_none() {
+        return Ok(first);
+    }
+    match renew(&state).await {
+        Ok(_) => {
+            let fresh = state.session.tokens().map(|t| t.access);
+            send(&state.origins, &call, fresh.as_deref()).await
+        }
+        // Le renouvellement a échoué : on rend le 401 d'origine, que la page sait déjà traiter (fin de session).
+        Err(_) => Ok(first),
+    }
+}
+
+/// Ce qu'une connexion rend à la page : son statut, le corps SANS les jetons, et l'état de la session.
+///
+/// Le corps compte : xauth y dit aussi qu'il faut choisir une organisation, confirmer une double authentification,
+/// créer une organisation ou changer un mot de passe provisoire. La page garde donc toute sa logique de parcours —
+/// elle perd seulement les jetons, qui restent dans le processus.
+#[derive(serde::Serialize)]
+struct AuthReply {
+    status: u16,
+    body: serde_json::Value,
+    state: session::State,
+}
+
+/// La CONNEXION : le processus poste les identifiants et garde les jetons. C'est ici que le jeton cesse de passer par
+/// la page — sans cela, il la traverserait au moins une fois, à l'ouverture de session.
+///
+/// Une réponse SANS jeton n'est pas une erreur : c'est ainsi qu'xauth annonce une étape qui reste à franchir. On rend
+/// alors le corps, sans session ouverte, et la page conduit la suite.
+#[tauri::command]
+async fn auth_exchange(state: State<'_, Desktop>, url: String, body: String) -> Result<AuthReply, Failure> {
+    let call = ApiCall { method: "POST".into(), url, headers: HashMap::from([("Content-Type".into(), "application/json".into())]), body: Some(body) };
+    exchange(&state, call).await
+}
+
+/// Le RENOUVELLEMENT, à la demande de la page (son minuteur sait quand `exp` approche) ou d'un 401. Sérialisé pour tout
+/// le processus : le jeton de renouvellement d'xauth ne sert qu'une fois, deux fenêtres qui l'échangeraient en
+/// perdraient une.
+#[tauri::command]
+async fn session_refresh(state: State<'_, Desktop>) -> Result<session::State, Failure> {
+    renew(&state).await
+}
+
+async fn renew(state: &State<'_, Desktop>) -> Result<session::State, Failure> {
+    let _held = state.session.renewing.lock().await;
+    let before = state.session.tokens().ok_or_else(|| Failure::local("session_absent", "Aucune session à renouveler"))?;
+    if before.refresh.is_empty() {
+        return Err(Failure::local("session_not_renewable", "Cette session ne se renouvelle pas : le serveur n'a donné aucun jeton de renouvellement"));
+    }
+    // Une autre fenêtre a pu renouveler pendant qu'on attendait le verrou : son jeton est déjà le bon.
+    if let Some(now) = state.session.tokens() {
+        if now.access != before.access {
+            return Ok(state.session.state());
+        }
+    }
+    let url = state.refresh_url.clone().ok_or_else(|| Failure::local("refresh_url_missing", "Aucune adresse de renouvellement n'est configurée"))?;
+    let body = serde_json::json!({ "refresh_token": before.refresh }).to_string();
+    let call = ApiCall { method: "POST".into(), url, headers: HashMap::from([("Content-Type".into(), "application/json".into())]), body: Some(body) };
+    let reply = send(&state.origins, &call, None).await?;
+    let text = base64_decode_text(&reply.body)?;
+    if !(200..300).contains(&reply.status) {
+        // Un renouvellement refusé termine la session : garder un jeton que le serveur ne reconnaît plus ne sert à rien.
+        state.session.forget();
+        return Err(Failure::from_body(reply.status, &text));
+    }
+    let tokens = session::parse_tokens(&text).map_err(|e| Failure::local("session_invalid", e))?;
+    state.session.adopt(&tokens).map_err(|e| Failure::local("session_invalid", e))
+}
+
+/// Une ÉTAPE de la connexion : choisir une organisation, confirmer une double authentification, créer ou rejoindre
+/// une organisation. Toutes empruntent le même chemin — elles postent ce que le processus garde en attente, et ce que
+/// le serveur rend passe par le même juge (`outcome_of`) que la connexion elle-même.
+///
+/// C'est ce que la cible forte impose : la page ne peut plus franchir ces étapes elle-même, puisqu'elle n'a plus les
+/// jetons qu'elles consomment. Elle dit QUELLE étape et avec quoi (l'organisation choisie, le code à six chiffres) ;
+/// le processus met le jeton.
+async fn step(state: &State<'_, Desktop>, action: &str, mut fields: serde_json::Value) -> Result<AuthReply, Failure> {
+    let url = state
+        .auth_url(action)
+        .ok_or_else(|| Failure::local("auth_url_missing", format!("Aucune adresse d'authentification pour « {action} »")))?;
+    let refresh = state
+        .session
+        .step_refresh()
+        .ok_or_else(|| Failure::local("session_absent", "Aucune connexion en cours : recommencez depuis l'écran de connexion"))?;
+    if let Some(map) = fields.as_object_mut() {
+        map.insert("refresh_token".into(), serde_json::Value::String(refresh));
+    }
+    let call = ApiCall {
+        method: "POST".into(),
+        url,
+        headers: HashMap::from([("Content-Type".into(), "application/json".into())]),
+        body: Some(fields.to_string()),
+    };
+    exchange(state, call).await
+}
+
+/// Choisir son organisation quand le compte en a plusieurs.
+#[tauri::command]
+async fn auth_select_tenant(state: State<'_, Desktop>, tenant_id: String) -> Result<AuthReply, Failure> {
+    step(&state, "select-tenant", serde_json::json!({ "tenant_id": tenant_id })).await
+}
+
+/// Confirmer la double authentification. Le défi vient de l'attente, pas de la page.
+#[tauri::command]
+async fn auth_verify_mfa(state: State<'_, Desktop>, code: String) -> Result<AuthReply, Failure> {
+    let mfa = state.session.pending().mfa;
+    if mfa.is_empty() {
+        return Err(Failure::local("mfa_absent", "Aucune double authentification en cours"));
+    }
+    step(&state, "auth/verify-mfa", serde_json::json!({ "code": code, "mfa_token": mfa })).await
+}
+
+/// Créer ou rejoindre une organisation (un compte qui n'en a aucune).
+#[tauri::command]
+async fn auth_setup(state: State<'_, Desktop>, action: String, fields: serde_json::Value) -> Result<AuthReply, Failure> {
+    let action = match action.as_str() {
+        "create" | "join" => format!("setup/{action}"),
+        other => return Err(Failure::local("setup_unknown", format!("Étape inconnue : « {other} »"))),
+    };
+    step(&state, &action, fields).await
+}
+
+/// Ce que la page sait de la session, à l'ouverture d'une fenêtre comme après un renouvellement. Jamais un jeton.
+#[tauri::command]
+fn session_state(state: State<'_, Desktop>) -> session::State {
+    state.session.state()
+}
+
+/// La DÉCONNEXION : le trousseau est vidé. L'appel au serveur (révocation) est une requête ordinaire que la page fait
+/// avant, par `api_request`.
+#[tauri::command]
+fn session_forget(state: State<'_, Desktop>) -> session::State {
+    state.session.forget();
+    state.session.state()
 }
 
 #[tauri::command]
@@ -149,7 +415,15 @@ pub fn run() {
             vault_unlock,
             open_external,
             save_file,
-            open_window
+            open_window,
+            api_request,
+            auth_exchange,
+            auth_select_tenant,
+            auth_verify_mfa,
+            auth_setup,
+            session_refresh,
+            session_state,
+            session_forget
         ])
         .setup(|app| {
             // macOS lit les schémas dans le paquet installé ; Linux et Windows (en développement) les inscrivent au lancement.
@@ -161,7 +435,27 @@ pub fn run() {
                     eprintln!("[desk] schéma erp:// non inscrit auprès du système : {e}");
                 }
             }
-            let _ = app;
+            // La session s'ouvre sur l'ORIGINE du serveur : c'est le compte du trousseau et la seule adresse vers
+            // laquelle le jeton partira. Sans `desk.json` lisible, l'application démarre sans session plutôt que de
+            // deviner un serveur — l'écran de configuration le dira.
+            let config = desk_config(app.handle().clone()).unwrap_or_default();
+            let origin = session::origin_of(&config);
+            let login = session::login_origin(&config);
+            let mut origins: Vec<String> = origin.iter().cloned().collect();
+            if let Some(extra) = login.filter(|o| Some(o) != origin.as_ref()) {
+                origins.push(extra);
+            }
+            let account = origin.clone().unwrap_or_else(|| "xcore-doctype-desk".into());
+            let secrets = session::Secrets::open(&account);
+            if !secrets.available {
+                eprintln!("[desk] aucun trousseau sur cette machine : la session restera en mémoire et partira à la fermeture");
+            }
+            app.manage(Desktop {
+                session: session::Session::new(secrets),
+                origins,
+                refresh_url: session::refresh_url(&config),
+                config,
+            });
             Ok(())
         })
         .on_window_event(|window, event| {
