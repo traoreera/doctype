@@ -447,17 +447,17 @@ describe('inscription, mot de passe, invitations, OAuth, organisations', () => {
     ])
     expect(await session.oauthAuthorizeUrl('github')).toBe('https://x')
     const good = sessionStorage.getItem('xdt.desk.oauth')!
-    expect(session.completeOAuth({ access_token: 'forged', app_state: 'autre' })).toMatchObject({ status: 'error' })
+    expect(await session.completeOAuth({ access_token: 'forged', app_state: 'autre' })).toMatchObject({ status: 'error' })
     sessionStorage.setItem('xdt.desk.oauth', good)
-    expect(session.completeOAuth({ app_state: good, access_token: 'abc', refresh_token: 'r1' })).toEqual({ status: 'ok' })
+    expect(await session.completeOAuth({ app_state: good, access_token: 'abc', refresh_token: 'r1' })).toEqual({ status: 'ok' })
     expect([session.token, session.refreshToken]).toEqual(['abc', 'r1'])
     expect(sessionStorage.getItem('xdt.desk.oauth')).toBeNull()
   })
 
-  it('OAuth : plusieurs organisations → le choix est demandé, sans adopter de session', () => {
+  it('OAuth : plusieurs organisations → le choix est demandé, sans adopter de session', async () => {
     const { session } = setup()
     const tenants = btoa(JSON.stringify([{ id: 'a', name: 'Acme' }, { id: 'b', slug: 'beta' }, { name: 'sans id' }]))
-    expect(session.completeOAuth({ tenants, refresh_token: 'r0', access_token: '' })).toEqual({
+    expect(await session.completeOAuth({ tenants, refresh_token: 'r0', access_token: '' })).toEqual({
       status: 'tenant',
       tenants: [{ id: 'a', name: 'Acme' }, { id: 'b', name: 'beta' }],
     })

@@ -22,7 +22,7 @@ const future = () => Math.floor(Date.now() / 1000) + 3600
 const claimsOf = (extra: Record<string, unknown> = {}) => ({ sub: 'alice', tenant_id: 'acme', exp: future(), ...extra })
 
 /** Un hôte de bureau : il répond ce qu'on lui dit, et retient ce qu'on lui a demandé. */
-function fakeHost(script: { login?: ManagedLogin; steps?: Record<string, ManagedLogin>; refreshed?: ManagedState } = {}) {
+function fakeHost(script: { login?: ManagedLogin; steps?: Record<string, ManagedLogin>; refreshed?: ManagedState; callback?: ManagedLogin } = {}) {
   const closed: ManagedState = { authenticated: false, claims: null, persistent: true, renewable: false }
   const asked: string[] = []
   let current: ManagedState = closed
@@ -40,6 +40,15 @@ function fakeHost(script: { login?: ManagedLogin; steps?: Record<string, Managed
       current = reply.state
       return reply
     }),
+    adoptCallback: vi.fn(async () => {
+      asked.push('adoptCallback')
+      // Le retour ne se reprend qu'une fois, comme dans le processus.
+      const reply = script.callback
+      if (!reply) throw new Error('aucun retour en attente')
+      script.callback = undefined
+      current = reply.state
+      return reply
+    }),
     refresh: vi.fn(async () => {
       asked.push('refresh')
       current = script.refreshed ?? closed
@@ -51,7 +60,7 @@ function fakeHost(script: { login?: ManagedLogin; steps?: Record<string, Managed
       return current
     }),
   }
-  return { ...browserHost(), kind: 'desktop' as const, managed, asked }
+  return { ...browserHost(), kind: 'desktop' as const, oauth: { redirect: 'erp://oauth-callback', strict: true }, managed, asked }
 }
 
 const opened = (extra: Record<string, unknown> = {}): ManagedState => ({ authenticated: true, claims: claimsOf(extra), persistent: true, renewable: true })
@@ -163,5 +172,60 @@ describe('renouveler et quitter passent aussi par l’hôte', () => {
     const { session } = setup(host)
     await session.login('alice@example.fr', 'secret')
     expect(session.persistent).toBe(false)
+  })
+})
+
+describe('le retour OAuth ne traverse plus la page', () => {
+  const nonce = 'nonce-1'
+
+  it('le nonce reconnu, l’hôte adopte ce qu’il gardait — la page n’a vu aucun jeton', async () => {
+    const host = fakeHost({ callback: { status: 200, body: {}, state: opened() } })
+    const { session, sent } = setup(host)
+    host.flow.set('xdt.desk.oauth', nonce)
+    // Le retour que la page reçoit ne porte QUE le nonce : le processus a gardé les jetons.
+    const out = await session.completeOAuth({ app_state: nonce })
+    expect(out).toEqual({ status: 'ok' })
+    expect(session.authenticated).toBe(true)
+    expect(session.token).toBeNull()
+    expect(sent).toEqual([])
+    expect(host.asked).toEqual(['adoptCallback'])
+  })
+
+  it('un retour FORGÉ n’adopte rien : le nonce est vérifié AVANT de demander l’adoption', async () => {
+    const host = fakeHost({ callback: { status: 200, body: {}, state: opened() } })
+    const { session } = setup(host)
+    host.flow.set('xdt.desk.oauth', nonce)
+    const out = await session.completeOAuth({ app_state: 'autre-chose' })
+    expect(out.status).toBe('error')
+    expect(session.authenticated).toBe(false)
+    // L'hôte n'a MÊME PAS été sollicité : l'ordre fait la sécurité.
+    expect(host.asked).toEqual([])
+  })
+
+  it('sans tentative en cours dans cette fenêtre, rien n’est adopté', async () => {
+    const host = fakeHost({ callback: { status: 200, body: {}, state: opened() } })
+    const { session } = setup(host)
+    const out = await session.completeOAuth({ app_state: nonce })
+    expect(out.status).toBe('error')
+    expect(host.asked).toEqual([])
+  })
+
+  it('rejoué, le retour ne rouvre rien : l’hôte ne le rend qu’une fois', async () => {
+    const host = fakeHost({ callback: { status: 200, body: {}, state: opened() } })
+    const { session } = setup(host)
+    host.flow.set('xdt.desk.oauth', nonce)
+    expect((await session.completeOAuth({ app_state: nonce })).status).toBe('ok')
+    host.flow.set('xdt.desk.oauth', nonce)
+    expect((await session.completeOAuth({ app_state: nonce })).status).toBe('error')
+  })
+
+  it('plusieurs organisations : le retour mène au choix, sans ouvrir de session', async () => {
+    const closed: ManagedState = { authenticated: false, claims: null, persistent: true, renewable: false }
+    const host = fakeHost({ callback: { status: 200, body: { tenants: btoa(JSON.stringify([{ id: 'acme', name: 'Acme' }])) }, state: closed } })
+    const { session } = setup(host)
+    host.flow.set('xdt.desk.oauth', nonce)
+    const out = await session.completeOAuth({ app_state: nonce })
+    expect(out).toEqual({ status: 'tenant', tenants: [{ id: 'acme', name: 'Acme' }] })
+    expect(session.authenticated).toBe(false)
   })
 })

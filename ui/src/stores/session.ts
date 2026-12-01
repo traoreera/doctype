@@ -467,7 +467,7 @@ export const useSession = defineStore('session', () => {
   }
 
   /** Au retour du fournisseur (`#/oauth?…`) : vérifie le nonce puis adopte la session, ou avance d'une étape (MFA, organisation à créer). */
-  function completeOAuth(query: Record<string, unknown>): LoginOutcome {
+  async function completeOAuth(query: Record<string, unknown>): Promise<LoginOutcome> {
     const text = (key: string) => (typeof query[key] === 'string' ? (query[key] as string) : '')
     const expected = host.flow.get(OAUTH_STATE_KEY)
     host.flow.set(OAUTH_STATE_KEY, null)
@@ -482,6 +482,20 @@ export const useSession = defineStore('session', () => {
         return { status: 'mfa' }
       }
       return { status: 'error', message: t.login.mfaRequired }
+    }
+    // Bureau : le retour n'a pas traversé la page — le processus l'a gardé sans l'ouvrir. Le nonce vient d'être
+    // reconnu ci-dessus : c'est MAINTENANT, et pas avant, qu'on lui demande d'adopter.
+    if (managed) {
+      let reply
+      try {
+        reply = await managed.adoptCallback()
+      } catch {
+        return { status: 'error', message: t.login.oauthFailed }
+      }
+      const choices = decodeTenants(String((reply.body as Record<string, unknown>).tenants ?? ''))
+      if (choices.length && !(reply.body as Record<string, unknown>).tenant_id) return { status: 'tenant', tenants: choices }
+      if (!adoptManaged(reply.state)) return { status: 'error', message: t.login.oauthFailed }
+      return String((reply.body as Record<string, unknown>).onboarding ?? '') === 'true' ? { status: 'onboarding' } : { status: 'ok' }
     }
     const body: LoginBody = { access_token: text('access_token'), refresh_token: text('refresh_token') }
     // Plusieurs organisations : le serveur ne choisit pas à la place de l'utilisateur (le refresh_token rendu représente la session ouverte).

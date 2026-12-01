@@ -77,6 +77,7 @@ export const managedSession: ManagedSession = {
       if (action === 'verify-mfa') return invoke<ManagedLogin>('auth_verify_mfa', { code: String(fields.code ?? '') })
       return invoke<ManagedLogin>('auth_setup', { action: action === 'setup-create' ? 'create' : 'join', fields })
     }),
+  adoptCallback: () => called(() => invoke<ManagedLogin>('auth_adopt_callback')),
   refresh: () => called(() => invoke<ManagedState>('session_refresh')),
   forget: () => called(() => invoke<ManagedState>('session_forget')),
 }

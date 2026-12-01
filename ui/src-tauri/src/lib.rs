@@ -322,6 +322,44 @@ async fn auth_setup(state: State<'_, Desktop>, action: String, fields: serde_jso
     step(&state, &action, fields).await
 }
 
+/// Les paramètres d'un `erp://oauth-callback?…`, ou `None` si ce lien n'en est pas un. La cible est l'hôte de
+/// l'adresse (`erp://oauth-callback`) ou son chemin (`erp:oauth-callback`, sans `//`), comme côté page.
+fn oauth_query(raw: &str) -> Option<serde_json::Value> {
+    let url = url::Url::parse(raw).ok()?;
+    if url.scheme() != "erp" {
+        return None;
+    }
+    let target = url.host_str().map(str::to_string).unwrap_or_else(|| url.path().trim_matches('/').to_string());
+    if target != "oauth-callback" {
+        return None;
+    }
+    let map: serde_json::Map<String, serde_json::Value> =
+        url.query_pairs().map(|(k, v)| (k.into_owned(), serde_json::Value::String(v.into_owned()))).collect();
+    Some(serde_json::Value::Object(map))
+}
+
+/// Le retour d'un fournisseur d'identité, une fois que la fenêtre a reconnu SON nonce.
+///
+/// L'ordre fait la sécurité : le processus a gardé le retour sans l'adopter (`hold_callback`), la page a comparé
+/// l'`app_state` au nonce qu'elle attendait, et c'est seulement là qu'on ouvre la session. Sans cet ordre, n'importe
+/// quel programme de la machine ouvrirait `erp://oauth-callback?access_token=…` et nous connecterait à sa place.
+///
+/// Le retour ne se reprend qu'une fois : rejoué, il ne rouvre rien.
+#[tauri::command]
+fn auth_adopt_callback(state: State<'_, Desktop>) -> Result<AuthReply, Failure> {
+    let held = state
+        .session
+        .take_callback()
+        .ok_or_else(|| Failure::local("callback_absent", "Aucun retour d'authentification en attente"))?;
+    state
+        .session
+        .apply(session::outcome_of(&held))
+        .map_err(|e| Failure::local("session_invalid", e))?;
+    let mut body = held;
+    session::strip_tokens(&mut body);
+    Ok(AuthReply { status: 200, body, state: state.session.state() })
+}
+
 /// Ce que la page sait de la session, à l'ouverture d'une fenêtre comme après un renouvellement. Jamais un jeton.
 #[tauri::command]
 fn session_state(state: State<'_, Desktop>) -> session::State {
@@ -433,6 +471,7 @@ pub fn run() {
             auth_select_tenant,
             auth_verify_mfa,
             auth_setup,
+            auth_adopt_callback,
             session_refresh,
             session_state,
             session_forget
@@ -446,6 +485,26 @@ pub fn run() {
                 if let Err(e) = app.deep_link().register_all() {
                     eprintln!("[desk] schéma erp:// non inscrit auprès du système : {e}");
                 }
+            }
+            // Le RETOUR OAuth est intercepté ICI, pas dans la page : il porte les jetons, et la page ne doit jamais
+            // les voir. Le processus les garde sans les adopter et n'émet que ce qui n'est pas secret ; la fenêtre
+            // reconnaît son nonce, puis demande l'adoption (`auth_adopt_callback`). Les autres liens profonds
+            // (l'invitation) ne portent aucun secret et passent tels quels.
+            {
+                use tauri_plugin_deep_link::DeepLinkExt;
+                let handle = app.handle().clone();
+                app.deep_link().on_open_url(move |event| {
+                    for raw in event.urls() {
+                        let shown = match oauth_query(raw.as_str()) {
+                            Some(query) => {
+                                let desktop = handle.state::<Desktop>();
+                                serde_json::json!({ "kind": "oauth", "query": desktop.session.hold_callback(query) })
+                            }
+                            None => serde_json::json!({ "kind": "link", "url": raw.as_str() }),
+                        };
+                        let _ = handle.emit("desk://deep-link", shown);
+                    }
+                });
             }
             // La session s'ouvre sur l'ORIGINE du serveur : c'est le compte du trousseau et la seule adresse vers
             // laquelle le jeton partira. Sans `desk.json` lisible, l'application démarre sans session plutôt que de
@@ -477,4 +536,26 @@ pub fn run() {
         })
         .run(tauri::generate_context!())
         .expect("le Desk n'a pas pu démarrer");
+}
+
+#[cfg(test)]
+mod liens_profonds {
+    use super::oauth_query;
+
+    #[test]
+    fn un_retour_oauth_se_reconnait_sous_ses_deux_formes() {
+        for raw in ["erp://oauth-callback?access_token=a&app_state=n", "erp:oauth-callback?access_token=a&app_state=n"] {
+            let query = oauth_query(raw).expect(raw);
+            assert_eq!(query["app_state"], serde_json::json!("n"));
+            assert_eq!(query["access_token"], serde_json::json!("a"));
+        }
+    }
+
+    #[test]
+    fn ce_qui_n_est_pas_un_retour_oauth_passe_tel_quel() {
+        // L'invitation ne porte aucun secret de session : elle n'a pas à être interceptée.
+        assert!(oauth_query("erp://invite?token=t").is_none());
+        assert!(oauth_query("https://exemple.fr/oauth-callback?access_token=a").is_none());
+        assert!(oauth_query("pas une adresse").is_none());
+    }
 }

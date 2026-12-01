@@ -366,13 +366,17 @@ pub struct Session {
     secrets: Secrets,
     /// Ce qu'une connexion commencée a laissé : de quoi franchir l'étape suivante. En mémoire du processus seulement.
     pending: Mutex<Pending>,
+    /// Le RETOUR d'un fournisseur d'identité, gardé sans être adopté. Un lien profond est une entrée non fiable :
+    /// n'importe quel programme de la machine peut ouvrir `erp://oauth-callback?access_token=…`. On ne l'adopte donc
+    /// qu'après que la fenêtre a reconnu SON nonce (`app_state`), et la page ne voit jamais les jetons qu'il porte.
+    callback: Mutex<Option<serde_json::Value>>,
     /// Un seul renouvellement à la fois, pour tout le processus (toutes les fenêtres partagent la session).
     pub renewing: tokio::sync::Mutex<()>,
 }
 
 impl Session {
     pub fn new(secrets: Secrets) -> Self {
-        Self { secrets, pending: Mutex::new(Pending::default()), renewing: tokio::sync::Mutex::new(()) }
+        Self { secrets, pending: Mutex::new(Pending::default()), callback: Mutex::new(None), renewing: tokio::sync::Mutex::new(()) }
     }
 
     /// Range ce qu'une réponse a laissé, et dit si la session est ouverte. Une étape franchie efface l'attente :
@@ -393,6 +397,19 @@ impl Session {
                 Ok(false)
             }
         }
+    }
+
+    /// Garde un retour OAuth sans l'adopter, et rend ce que la page a le droit d'en voir (sans aucun jeton).
+    pub fn hold_callback(&self, query: serde_json::Value) -> serde_json::Value {
+        let mut shown = query.clone();
+        strip_tokens(&mut shown);
+        *self.callback.lock().expect("retour") = Some(query);
+        shown
+    }
+
+    /// Reprend le retour gardé — une seule fois : un retour rejoué ne doit pas rouvrir une session.
+    pub fn take_callback(&self) -> Option<serde_json::Value> {
+        self.callback.lock().expect("retour").take()
     }
 
     pub fn pending(&self) -> Pending {
@@ -421,6 +438,7 @@ impl Session {
     pub fn forget(&self) {
         self.secrets.clear();
         *self.pending.lock().expect("attente") = Pending::default();
+        *self.callback.lock().expect("retour") = None;
     }
 
     /// L'état tel que la page le verra. Un jeton illisible vaut « pas de session » : on ne prétend pas être connecté
@@ -793,5 +811,53 @@ mod attente_entre_deux_etapes {
         s.apply(Outcome::Waiting(Pending { refresh: "autre".into(), mfa: String::new() })).expect("attente");
         s.forget();
         assert!(s.step_refresh().is_none() && s.tokens().is_none());
+    }
+}
+
+#[cfg(test)]
+mod retour_oauth {
+    use super::*;
+
+    fn session() -> Session {
+        Session::new(Secrets::with_backend(Box::new(Memory::default()), "https://erp.example", true))
+    }
+
+    #[test]
+    fn le_retour_est_garde_sans_etre_adopte_et_la_page_n_en_voit_aucun_jeton() {
+        let s = session();
+        let query = serde_json::json!({ "access_token": "a", "refresh_token": "r", "app_state": "nonce-1", "tenant_id": "acme" });
+        let shown = s.hold_callback(query);
+        // Rien n'est ouvert : la fenêtre n'a pas encore reconnu son nonce.
+        assert!(!s.state().authenticated, "un lien profond ne doit pas ouvrir une session à lui seul");
+        let rendu = serde_json::to_string(&shown).expect("sérialisation");
+        assert!(!rendu.contains("\"a\"") && !rendu.contains("\"r\""), "un jeton a fuité vers la page : {rendu}");
+        // Ce qu'il faut pour reconnaître le retour est là.
+        assert_eq!(shown["app_state"], serde_json::json!("nonce-1"));
+        assert_eq!(shown["tenant_id"], serde_json::json!("acme"));
+    }
+
+    #[test]
+    fn le_retour_ne_se_reprend_qu_une_fois() {
+        let s = session();
+        s.hold_callback(serde_json::json!({ "access_token": "a", "app_state": "n" }));
+        assert!(s.take_callback().is_some());
+        assert!(s.take_callback().is_none(), "un retour rejoué ne doit pas rouvrir une session");
+    }
+
+    #[test]
+    fn un_second_retour_remplace_le_premier() {
+        let s = session();
+        s.hold_callback(serde_json::json!({ "access_token": "a1", "app_state": "n1" }));
+        s.hold_callback(serde_json::json!({ "access_token": "a2", "app_state": "n2" }));
+        let held = s.take_callback().expect("retour");
+        assert_eq!(held["app_state"], serde_json::json!("n2"));
+    }
+
+    #[test]
+    fn la_deconnexion_jette_un_retour_en_attente() {
+        let s = session();
+        s.hold_callback(serde_json::json!({ "access_token": "a", "app_state": "n" }));
+        s.forget();
+        assert!(s.take_callback().is_none());
     }
 }

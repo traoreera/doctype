@@ -74,6 +74,12 @@ export interface ManagedSession {
    * l'hôte met le jeton, qu'elle n'a plus.
    */
   step(action: 'select-tenant' | 'verify-mfa' | 'setup-create' | 'setup-join', fields: Record<string, unknown>): Promise<ManagedLogin>
+  /**
+   * Adopter le RETOUR d'un fournisseur d'identité que l'hôte a gardé sans l'ouvrir. À n'appeler qu'APRÈS avoir
+   * reconnu son nonce : un lien profond est une entrée non fiable, et l'ordre fait la sécurité. Le retour ne se
+   * reprend qu'une fois.
+   */
+  adoptCallback(): Promise<ManagedLogin>
   /** Échange le jeton de renouvellement. Sérialisé par l'hôte : il ne sert qu'une fois. */
   refresh(): Promise<ManagedState>
   /** Oublie la session (la révocation côté serveur est une requête ordinaire, faite avant). */
