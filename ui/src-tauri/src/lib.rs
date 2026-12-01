@@ -328,12 +328,24 @@ fn session_state(state: State<'_, Desktop>) -> session::State {
     state.session.state()
 }
 
-/// La DÉCONNEXION : le trousseau est vidé. L'appel au serveur (révocation) est une requête ordinaire que la page fait
-/// avant, par `api_request`.
+/// La DÉCONNEXION : on RÉVOQUE côté serveur, puis on vide le trousseau.
+///
+/// C'est le processus qui révoque parce que lui seul a le jeton — la page ne l'a plus. L'appel est « au mieux » : un
+/// serveur injoignable ne doit pas empêcher de se déconnecter ici, sinon on resterait connecté sur une machine qu'on
+/// voulait quitter. On oublie donc TOUJOURS, quoi que réponde le serveur.
 #[tauri::command]
-fn session_forget(state: State<'_, Desktop>) -> session::State {
+async fn session_forget(state: State<'_, Desktop>) -> Result<session::State, Failure> {
+    if let (Some(url), Some(refresh)) = (state.auth_url("logout"), state.session.tokens().map(|t| t.refresh).filter(|r| !r.is_empty())) {
+        let call = ApiCall {
+            method: "POST".into(),
+            url,
+            headers: HashMap::from([("Content-Type".into(), "application/json".into())]),
+            body: Some(serde_json::json!({ "refresh_token": refresh }).to_string()),
+        };
+        let _ = send(&state.origins, &call, None).await;
+    }
     state.session.forget();
-    state.session.state()
+    Ok(state.session.state())
 }
 
 #[tauri::command]
