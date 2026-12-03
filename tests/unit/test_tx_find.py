@@ -7,6 +7,7 @@ Ce que ces tests défendent, chacun par une mutation qui le casse :
 - `find` retrouve des documents par leurs champs, avec les filtres typés de la liste, et voit ce que la transaction vient d'écrire ;
 - l'annulation retrouve les écritures d'une pièce écrites dans une transaction PRÉCÉDENTE, et le solde revient à zéro ;
 - `sum` est EXACT : en `Decimal`, jamais par le SUM du SQL — sous SQLite un double, qui perd des chiffres sur un grand montant ;
+- `sum(…, by=)` rend la somme exacte de CHAQUE valeur d'un champ (le solde de chaque compte) en une lecture, filtres compris ;
 - rien d'un autre tenant n'est trouvé ni compté ;
 - les erreurs d'un hook sont dites (champ inconnu, champ non sommable, bornes).
 """
@@ -40,6 +41,7 @@ ENTRY = {
         {"fieldname": "account", "fieldtype": "Text", "required": True},
         {"fieldname": "amount", "fieldtype": "Decimal", "decimals": 2, "required": True},
         {"fieldname": "count", "fieldtype": "Int"},
+        {"fieldname": "note", "fieldtype": "Text"},  # posée sur la ligne de banque seulement : les autres lignes n'en ont pas
     ],
     "permissions": {"write": [], "create": [], "delete": []},
 }
@@ -72,7 +74,7 @@ class Env:
         """Partie double : le compte de la pièce au débit, la banque au crédit. Noms tirés par le moteur, pas prévisibles."""
         amount = Decimal(event.data["amount"])
         await event.tx.create("Entry", {"voucher": event.name, "account": event.data["account"], "amount": str(amount)})
-        await event.tx.create("Entry", {"voucher": event.name, "account": "bank", "amount": str(-amount)})
+        await event.tx.create("Entry", {"voucher": event.name, "account": "bank", "amount": str(-amount), "note": "contrepartie"})
         # Ce que la transaction vient d'écrire est déjà visible.
         self.seen_in_tx = [e["data"]["account"] for e in await event.tx.find("Entry", {"voucher": event.name})]
         if self.probe is not None:
@@ -158,6 +160,39 @@ async def test_find_takes_the_typed_filters_of_the_list(env):
     assert env.probed == ["30.00"]
 
 
+async def probe(env: Env, read) -> object:
+    """Ce que `read(tx)` rend, lu dans la transaction de soumission d'une pièce « probe » de 0,00 (ses deux lignes comprises)."""
+    env.probe = read
+    await submitted(env, account="probe", amount="0.00")
+    env.probe = None
+    return env.probed
+
+
+async def test_a_sum_by_a_field_gives_each_value_its_exact_total_in_one_read(env):
+    """Le solde de CHAQUE compte en une lecture (`by=`) : ce qu'une clôture d'exercice demande pour solder des centaines de comptes,
+    là où une somme par compte relisait tout le grand livre autant de fois. Exact comme `sum` : un montant de 18 chiffres, qu'un double
+    arrondirait, garde ses centimes ; une clé dont les montants s'annulent vaut 0,00 à l'échelle du champ ; un autre tenant n'apporte
+    ni clé ni montant."""
+    await submitted(env, amount="40.00")
+    await submitted(env, amount="25.00")
+    await submitted(env, account="big", amount="9007199254740993.01")
+    await submitted(env, OTHER, account="foreign", amount="999.00")
+    totals = await probe(env, lambda tx: tx.sum("Entry", "amount", by="account"))
+    assert totals == {"sales": Decimal("65.00"), "big": Decimal("9007199254740993.01"), "probe": Decimal("0.00"),
+                      "bank": Decimal("-9007199254741058.01")}
+    assert str(totals["bank"]) == "-9007199254741058.01" and str(totals["probe"]) == "0.00"
+
+
+async def test_a_sum_by_a_field_takes_the_filters_and_keys_a_missing_value_as_none(env):
+    """Les filtres typés de la liste s'appliquent avant le regroupement ; un document qui n'a pas la valeur compte sous `None`."""
+    await submitted(env, amount="10.00")
+    await submitted(env, amount="30.00")
+    big = await probe(env, lambda tx: tx.sum("Entry", "amount", {"amount": [">", "20.00"]}, by="account"))
+    assert big == {"sales": Decimal("30.00")}
+    by_note = await probe(env, lambda tx: tx.sum("Entry", "amount", by="note"))
+    assert by_note == {None: Decimal("40.00"), "contrepartie": Decimal("-40.00")}
+
+
 @pytest.mark.parametrize("call, code", [
     (lambda tx: tx.find("Entry", {"inconnu": "x"}), None),
     (lambda tx: tx.find("Entry", order_by="inconnu"), None),
@@ -165,6 +200,10 @@ async def test_find_takes_the_typed_filters_of_the_list(env):
     (lambda tx: tx.sum("Entry", "account"), "not_summable"),
     (lambda tx: tx.sum("Entry", "count"), "not_summable"),
     (lambda tx: tx.sum("Entry", "inconnu"), "not_summable"),
+    (lambda tx: tx.sum("Entry", "account", by="voucher"), "not_summable"),
+    (lambda tx: tx.sum("Entry", "amount", by="amount"), "not_groupable"),  # un nombre se relit différemment selon la base
+    (lambda tx: tx.sum("Entry", "amount", by="count"), "not_groupable"),
+    (lambda tx: tx.sum("Entry", "amount", by="inconnu"), "not_groupable"),
 ])
 async def test_a_hook_mistake_is_said(env, call, code):
     env.probe = call

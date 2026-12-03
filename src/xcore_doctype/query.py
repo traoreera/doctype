@@ -203,6 +203,20 @@ class Query:
         stmt = select(self._t.c.data[fieldname].as_string()).where(self._scope(*conds, scope=scope))
         return [r[0] for r in (await self._session.execute(stmt)).all()]
 
+    async def grouped_values(
+        self, defn: DocTypeDef, fieldname: str, by: str, *, filters: Mapping[str, Any], scope: Scope,
+    ) -> list[tuple[Any, Any]]:
+        """Les paires (clé, valeur BRUTE) des documents qui répondent aux filtres : la valeur du champ `by` (une chaîne JSON, lue de la
+        même façon sur les deux bases ; `None` quand le document n'en a pas) et celle de `fieldname` (le JSON stocké, une chaîne
+        décimale pour un Decimal).
+
+        Pour une somme exacte REGROUPÉE faite par l'appelant en `decimal.Decimal` (`tx.sum(…, by=)`) : une seule lecture rend le total
+        de chaque clé — le solde de chaque compte d'un grand livre. Pas de GROUP BY ni de SUM en SQL : sous SQLite, le SUM passe par
+        un double. Les champs ont été validés contre la définition avant d'arriver ici."""
+        conds = self._filter_conds(defn, filters)
+        stmt = select(self._t.c.data[by].as_string(), self._t.c.data[fieldname].as_string()).where(self._scope(*conds, scope=scope))
+        return [(r[0], r[1]) for r in (await self._session.execute(stmt)).all()]
+
     async def aggregate(
         self,
         defn: DocTypeDef,

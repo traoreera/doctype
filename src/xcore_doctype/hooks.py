@@ -132,10 +132,16 @@ class HookTransaction(Protocol):
         (PostgreSQL ; SQLite n'a pas de verrou de ligne et compte sur la première écriture). C'est ainsi qu'une annulation retrouve SES
         écritures. Un type virtuel ne se cherche pas ici (`not_in_transaction`)."""
 
-    async def sum(self, doctype: str, field: str, filters: Mapping[str, Any] | None = None) -> Decimal:
+    async def sum(
+        self, doctype: str, field: str, filters: Mapping[str, Any] | None = None, *, by: str | None = None,
+    ) -> Decimal | dict[Any, Decimal]:
         """La somme EXACTE d'un champ Decimal ou Currency sur les documents qui répondent aux filtres, à l'échelle du champ (0 si aucun) :
         le solde d'un compte, le reste dû d'une facture, la valeur d'un stock. Faite en `decimal.Decimal`, jamais par le SUM du SQL
-        (un double sous SQLite). Un autre genre de champ est refusé (`not_summable`)."""
+        (un double sous SQLite). Un autre genre de champ est refusé (`not_summable`).
+
+        `by=<champ>` (un texte, un choix, un lien ou une date) rend `{valeur du champ: somme}` — le solde de CHAQUE compte —, en une
+        seule lecture : une clé par valeur rencontrée (`None` pour les documents qui n'en ont pas), chaque somme exacte à l'échelle du
+        champ. Un autre genre de champ est refusé (`not_groupable`)."""
 
     async def create(self, doctype: str, data: Mapping[str, Any], *, name: str | None = None) -> dict[str, Any]:
         """Crée un document en brouillon. `name` : un nom choisi par le hook (un nom déjà pris échoue en 409 `already_exists`)."""
@@ -168,8 +174,10 @@ class HookReadings(Protocol):
     ) -> list[dict[str, Any]]:
         """Les documents de ce type (même tenant) qui répondent aux filtres, lus DANS la transaction du hook."""
 
-    async def sum(self, doctype: str, field: str, filters: Mapping[str, Any] | None = None) -> Decimal:
-        """La somme EXACTE d'un champ Decimal ou Currency sur les documents qui répondent aux filtres."""
+    async def sum(
+        self, doctype: str, field: str, filters: Mapping[str, Any] | None = None, *, by: str | None = None,
+    ) -> Decimal | dict[Any, Decimal]:
+        """La somme EXACTE d'un champ Decimal ou Currency sur les documents qui répondent aux filtres ; `{valeur: somme}` avec `by`."""
 
 
 @dataclass(slots=True)
@@ -239,11 +247,14 @@ class HookEvent:
         """
         return await self._readings().find(doctype, filters, order_by=order_by, descending=descending, limit=limit)
 
-    async def sum(self, doctype: str, field: str, filters: Mapping[str, Any] | None = None) -> Decimal:
+    async def sum(
+        self, doctype: str, field: str, filters: Mapping[str, Any] | None = None, *, by: str | None = None,
+    ) -> Decimal | dict[Any, Decimal]:
         """La somme EXACTE d'un champ Decimal ou Currency sur les documents qui répondent aux filtres (0 si aucun), à l'échelle du
-        champ. Même réserve que `find` sur la concurrence : la somme est juste au moment où elle est lue, et rien n'empêche une
-        écriture parallèle de la périmer avant le commit."""
-        return await self._readings().sum(doctype, field, filters)
+        champ ; avec `by=<champ>` (texte, choix, lien, date), `{valeur: somme}` en une seule lecture. Même réserve que `find` sur la
+        concurrence : la somme est juste au moment où elle est lue, et rien n'empêche une écriture parallèle de la périmer avant le
+        commit."""
+        return await self._readings().sum(doctype, field, filters, by=by)
 
     async def record(self, **changes: Any) -> dict[str, Any]:
         """Pose sur SON document ce que ce hook a fait : l'état d'un envoi, sa date, sa raison d'échec.
