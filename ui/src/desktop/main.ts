@@ -17,7 +17,7 @@ import { allowedOrigins, disabledByConfig, loadServerConfig, readDesktopConfig }
 import { readDeepLink } from './deeplink'
 import { desktopHost } from './host'
 import { installLinkGuard } from './links'
-import { nativeFetch, readHostConfig, shell, vaultBackend, watchDeepLinks, windowLabel } from './tauri'
+import { apiSend, managedSession, nativeFetch, readHostConfig, shell, vaultBackend, watchDeepLinks, windowLabel } from './tauri'
 import { NativeTransport } from './transport'
 import { Vault } from './vault'
 
@@ -26,8 +26,10 @@ async function start(): Promise<void> {
   const vault = await Vault.open(vaultBackend(), windowLabel())
   // Le premier transport ne connaît que le serveur configuré ; l'API et la connexion qu'il ANNONCE s'y ajoutent ensuite (souvent les mêmes).
   const config = await loadServerConfig(new NativeTransport(nativeFetch, allowedOrigins(desktop)), desktop)
-  const transport = new NativeTransport(nativeFetch, allowedOrigins(desktop, config))
-  const host = desktopHost({ vault, shell, transport, unavailable: disabledByConfig(desktop) })
+  // Les requêtes ordinaires passent par le processus, qui pose le jeton ; le flux SSE et les téléversements
+  // restent sur le plugin (voir `NativeTransport.viaProcess`).
+  const transport = new NativeTransport(nativeFetch, allowedOrigins(desktop, config), apiSend)
+  const host = desktopHost({ vault, shell, transport, managed: managedSession, unavailable: disabledByConfig(desktop) })
 
   const desk = createDesk(transport, config, host)
   const { app, router } = desk

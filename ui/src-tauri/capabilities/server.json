@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "desk-server",
-  "description": "Le réseau de l'application : le SEUL serveur que le transport natif peut joindre. Écrit par `pnpm desktop:configure <adresse du Desk>` avec desk.json ; à tenir d'accord avec lui.",
+  "description": "Le réseau du PLUGIN HTTP : le seul serveur qu'il peut joindre. Depuis que les requêtes ordinaires passent par `api_request` (le processus pose le jeton), le plugin ne sert plus qu'au flux SSE et aux téléversements multipart ; cette portée reste le verrou pour ceux-là. Les requêtes de `api_request` sont bornées de leur côté par `session::allowed`. Écrit par `pnpm desktop:configure <adresse du Desk>` avec desk.json ; à tenir d'accord avec lui.",
   "windows": [
     "main",
     "desk-*"
@@ -11,7 +11,7 @@
       "identifier": "http:default",
       "allow": [
         {
-          "url": "http://127.0.0.1:8000/*"
+          "url": "http://127.0.0.1:8080/*"
         }
       ]
     }

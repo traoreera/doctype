@@ -2,7 +2,7 @@
 import Button from 'primevue/button'
 import Checkbox from 'primevue/checkbox'
 import Column from 'primevue/column'
-import DataTable, { type DataTablePageEvent, type DataTableRowClickEvent, type DataTableSortEvent } from 'primevue/datatable'
+import DataTable, { type DataTablePageEvent, type DataTableRowClickEvent, type DataTableRowContextMenuEvent, type DataTableSortEvent } from 'primevue/datatable'
 import Dialog from 'primevue/dialog'
 import IconField from 'primevue/iconfield'
 import InputIcon from 'primevue/inputicon'
@@ -25,6 +25,7 @@ import CellValue from '@/components/CellValue.vue'
 import FileThumb from '@/components/FileThumb.vue'
 import FilterBar from '@/components/FilterBar.vue'
 import ImportDialog from '@/components/ImportDialog.vue'
+import PrintDialog from '@/components/PrintDialog.vue'
 import RecordCards from '@/components/RecordCards.vue'
 import ListSidebar from '@/components/ListSidebar.vue'
 import RowTags from '@/components/tags/RowTags.vue'
@@ -37,9 +38,10 @@ import TreeView from '@/components/views/TreeView.vue'
 import { describeError, useNotify } from '@/composables/useNotify'
 import { t } from '@/i18n'
 import { ApiError } from '@/lib/api'
-import { statusLabel, statusTone } from '@/lib/docstatus'
+import { statusLabel, statusTone, transitionsFor } from '@/lib/docstatus'
 import { buildFilters, parseFiltersParam, rowsFromFilters, type FilterRow } from '@/lib/filters'
 import { formatCell, hasReadableName, isNumeric, relativeTime, stateLabel } from '@/lib/format'
+import { useHost } from '@/lib/host'
 import { useServices } from '@/lib/services'
 import { sidebarFields } from '@/lib/sidebar'
 import { TAG_FILTER, sameTag, supportsTags, tagFilterLabel, type TagFilter } from '@/lib/tags'
@@ -624,6 +626,83 @@ function openRowMenu(event: Event, row: DocRecord): void {
   rowMenuItems.value = rowActionsFor(row)
   if (rowMenuItems.value.length) rowMenu.value?.show(event)
 }
+
+const host = useHost()
+const desktop = computed(() => host.kind === 'desktop')
+const contextHint = computed(() => (desktop.value ? t.list.contextHint : ''))
+const contextMenu = ref<InstanceType<typeof Menu> | null>(null)
+const contextItems = ref<MenuItem[]>([])
+const printing = ref<{ name: string; label: string } | null>(null)
+const printVisible = ref(false)
+
+function openPrint(row: DocRecord): void {
+  printing.value = { name: row.name, label: title(row) }
+  printVisible.value = true
+}
+
+function confirmStatus(kind: 'submit' | 'cancel', row: DocRecord): void {
+  confirm.require({
+    header: kind === 'submit' ? t.form.submit : t.form.cancelDocument,
+    message: kind === 'submit' ? t.form.confirmSubmit : t.form.confirmCancel,
+    icon: 'pi pi-exclamation-triangle',
+    acceptLabel: kind === 'submit' ? t.form.submit : t.form.cancelDocument,
+    rejectLabel: t.cancel,
+    acceptProps: { severity: kind === 'cancel' ? 'danger' : 'primary' },
+    rejectProps: { severity: 'secondary', text: true },
+    accept: () => void changeStatus(kind, row),
+  })
+}
+
+async function changeStatus(kind: 'submit' | 'cancel', row: DocRecord): Promise<void> {
+  try {
+    if (kind === 'submit') await api.submit(props.doctype, row.name, row.version)
+    else await api.cancel(props.doctype, row.name, row.version)
+    notify.success(kind === 'submit' ? t.form.submittedToast : t.form.cancelledToast)
+    await afterBulk()
+  } catch (e) {
+    notify.error(e)
+  }
+}
+
+function contextItemsFor(row: DocRecord): MenuItem[] {
+  const m = meta.value
+  if (!m) return []
+  const tr = transitionsFor(m, row)
+  const items: MenuItem[] = [
+    { label: t.list.contextOpen, icon: 'pi pi-pencil', testid: 'row-context-open', command: () => openRow(row) },
+  ]
+  if (!m.single && !m.virtual) {
+    items.push({ label: t.print.menu, icon: 'pi pi-print', testid: 'row-context-print', command: () => openPrint(row) })
+    if (m.naming !== 'owner' && m.rights.create !== 'none') {
+      items.push({
+        label: t.form.duplicate,
+        icon: 'pi pi-clone',
+        testid: 'row-context-duplicate',
+        command: () => void router.push({ name: 'new', params: { doctype: props.doctype }, query: { copy: row.name } }),
+      })
+    }
+  }
+  if (tr.submit || tr.cancel) {
+    items.push({ separator: true })
+    if (tr.submit) items.push({ label: t.form.submit, icon: 'pi pi-check-circle', testid: 'row-context-submit', command: () => confirmStatus('submit', row) })
+    if (tr.cancel) items.push({ label: t.form.cancelDocument, icon: 'pi pi-ban', testid: 'row-context-cancel', command: () => confirmStatus('cancel', row) })
+  }
+  const exts = rowActionsFor(row)
+  if (exts.length) items.push({ separator: true }, ...exts)
+  return items
+}
+
+function openContextMenu(event: Event, row: DocRecord): void {
+  if (!desktop.value) return
+  event.preventDefault()
+  contextItems.value = contextItemsFor(row)
+  if (contextItems.value.length) contextMenu.value?.show(event)
+}
+
+function onRowContextMenu(event: DataTableRowContextMenuEvent): void {
+  openContextMenu(event.originalEvent, event.data as DocRecord)
+}
+
 const moreItems = computed<MenuItem[]>(() => [
   { label: t.list.refresh, icon: 'pi pi-refresh', command: () => void fetchPage(), disabled: current.value !== 'list' },
   { label: t.sidebar.toggle, icon: 'pi pi-align-left', command: toggleSidebar, disabled: current.value !== 'list' },
@@ -718,7 +797,16 @@ function title(r: DocRecord): string {
           </a>
         </template>
       </Menu>
+      <Menu ref="contextMenu" :model="contextItems" popup>
+        <template #item="{ item, props: slot }">
+          <a v-bind="slot.action" :data-testid="item.testid">
+            <span :class="item.icon" aria-hidden="true" />
+            <span class="p-menu-item-label">{{ item.label }}</span>
+          </a>
+        </template>
+      </Menu>
       <ImportDialog v-if="meta && canImport" v-model:visible="importing" :doctype="doctype" :meta="meta" @imported="fetchPage" />
+      <PrintDialog v-if="printing" v-model:visible="printVisible" :doctype="doctype" :name="printing.name" :label="printing.label" />
       <Button v-if="canCreate && meta" :as="RouterLink" :to="{ name: 'new', params: { doctype } }" :label="t.new" icon="pi pi-plus" size="small" data-testid="new-doc" />
     </div>
 
@@ -829,7 +917,7 @@ function title(r: DocRecord): string {
           <Skeleton v-for="n in 6" :key="n" height="1.4rem" :width="`${96 - n * 3}%`" />
         </div>
         <template v-else-if="compact">
-          <RecordCards v-if="rows.length" v-model:selection="selection" :doctype="doctype" :meta="meta" :rows="rows" :columns="columns" :selectable="selectable" :cell="cell" :title="title" :row-actions="rowActionsFor" @open="openRow" @row-menu="openRowMenu" />
+          <RecordCards v-if="rows.length" v-model:selection="selection" :doctype="doctype" :meta="meta" :rows="rows" :columns="columns" :selectable="selectable" :cell="cell" :title="title" :row-actions="rowActionsFor" :context-hint="contextHint" @open="openRow" @row-menu="openRowMenu" @context-menu="openContextMenu" />
           <div v-else class="empty-state" data-testid="list-empty">
             <p class="desk-muted">{{ quick || activeFilters || status !== null || tagFilter ? t.list.emptyFiltered : t.list.empty(label) }}</p>
             <Button v-if="trulyEmpty && canCreate" :as="RouterLink" :to="{ name: 'new', params: { doctype } }" :label="t.list.createFirst(label)" icon="pi pi-plus" size="small" data-testid="create-first" />
@@ -841,6 +929,7 @@ function title(r: DocRecord): string {
           v-model:selection="selection"
           :row-class="() => 'row-open'"
           @row-click="onRowClick"
+          @row-contextmenu="onRowContextMenu"
           :value="rows"
           data-key="name"
           lazy
@@ -861,7 +950,7 @@ function title(r: DocRecord): string {
           <Column v-if="selectable" selection-mode="multiple" header-style="width: 2.5rem" />
           <Column v-if="numbered" field="name" sort-field="name" :header="t.list.number" sortable>
             <template #body="{ data }">
-              <span class="avatar-cell"><FileThumb v-if="meta.image_field" :id="data.data[meta.image_field]" :size="28" round /><RouterLink :to="{ name: 'form', params: { doctype, name: data.name } }" :data-testid="`open-${data.name}`" style="font-weight: 500; white-space: nowrap">{{ data.name }}</RouterLink><RowTags :tags="rowTags[data.name]" :active="activeTag" @pick="pickTag" /></span>
+              <span class="avatar-cell"><FileThumb v-if="meta.image_field" :id="data.data[meta.image_field]" :size="28" round /><RouterLink :to="{ name: 'form', params: { doctype, name: data.name } }" :title="contextHint || undefined" :data-testid="`open-${data.name}`" style="font-weight: 500; white-space: nowrap">{{ data.name }}</RouterLink><RowTags :tags="rowTags[data.name]" :active="activeTag" @pick="pickTag" /></span>
             </template>
           </Column>
           <Column
@@ -877,7 +966,7 @@ function title(r: DocRecord): string {
             <template #body="{ data }">
               <span v-if="i === 0 && !numbered" class="avatar-cell">
                 <FileThumb v-if="meta.image_field" :id="data.data[meta.image_field]" :size="28" round />
-                <RouterLink :to="{ name: 'form', params: { doctype, name: data.name } }" :data-testid="`open-${data.name}`" style="font-weight: 500">
+                <RouterLink :to="{ name: 'form', params: { doctype, name: data.name } }" :title="contextHint || undefined" :data-testid="`open-${data.name}`" style="font-weight: 500">
                   {{ cell(f, data) || title(data) }}
                 </RouterLink>
                 <RowTags :tags="rowTags[data.name]" :active="activeTag" @pick="pickTag" />

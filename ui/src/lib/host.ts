@@ -97,8 +97,15 @@ export interface DeskHost {
   session: KeyValue
   /** Ce qui ne vaut que pour CETTE fenêtre et ne doit jamais être partagé : le nonce d'une connexion OAuth en cours. */
   flow: KeyValue
-  /** Ce que les fenêtres d'une même session se passent (`lib/tabsync`). Appelé une fois, par le magasin de session. */
-  tabs(): TabSync
+  /**
+   * Ce que les ONGLETS d'une même session se passent (`lib/tabsync`) : le couple de jetons d'une lignée, et le verrou
+   * qui sérialise leur rotation. Appelé une fois, par le magasin de session.
+   *
+   * Absent quand l'hôte TIENT la session (`managed`) : le processus est alors la session partagée de toutes les
+   * fenêtres — il garde les jetons et sérialise lui-même les renouvellements. Il n'y a plus de lignée à suivre, ni
+   * rien à se passer d'une fenêtre à l'autre.
+   */
+  tabs?(): TabSync
   /** Les capacités que cet hôte n'offre pas, chacune avec sa raison (affichable). */
   unavailable: Partial<Record<HostCapability, string>>
   oauth: {

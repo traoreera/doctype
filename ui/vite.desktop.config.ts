@@ -24,6 +24,11 @@ export default mergeConfig(web, {
   plugins: [desktopEntry()],
   build: { outDir: fileURLToPath(new URL('./dist-desktop', import.meta.url)) },
   // Tauri attend ce port précis (`devUrl`) et affiche ses propres journaux Rust dans le même terminal.
-  server: { port: 5174, strictPort: true },
+  // `host` explicite : laissé au défaut de Vite, ce serveur n'écoutait QUE sur `[::1]` (mesuré), parce que `localhost`
+  // résout l'IPv6 en premier sur une machine Linux ordinaire. La WebView demandait alors une adresse IPv4 et recevait
+  // « connexion refusée » sur une fenêtre par ailleurs bien lancée. Tout le reste de la chaîne de bureau est en
+  // 127.0.0.1 (`desk.json`, la portée HTTP de `capabilities/server.json`, `make dev-frontend`) : cet endroit était le seul
+  // à dépendre du résolveur. Le `devUrl` de `tauri.conf.json` nomme la même adresse, littéralement.
+  server: { host: '127.0.0.1', port: 5174, strictPort: true },
   clearScreen: false,
 })

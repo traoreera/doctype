@@ -37,6 +37,8 @@ export interface HttpResponse {
   contentType?: string
   /** Le `Content-Disposition` annoncé par le serveur : il porte le nom de fichier à proposer. */
   disposition?: string
+  /** L'autorisation CORS annoncée par le serveur, utile au diagnostic des imports ES distants. */
+  accessControlAllowOrigin?: string | null
 }
 
 export interface Transport {
@@ -83,6 +85,7 @@ export class FetchTransport implements Transport {
         bytes: new Uint8Array(buffer),
         contentType: res.headers.get('Content-Type') ?? '',
         disposition: res.headers.get('Content-Disposition') ?? '',
+        accessControlAllowOrigin: res.headers.get('Access-Control-Allow-Origin'),
       }
     }
     const text = await res.text()

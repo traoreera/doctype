@@ -4,7 +4,7 @@
  * Le faux réseau est le même pour les deux (des `Response` standard) ; seul change ce qui est PROPRE au natif, testé à part plus bas.
  */
 import { describe, expect, it } from 'vitest'
-import { NativeTransport, TransportRefusal, type NativeFetch, type NativeInit } from '@/desktop/transport'
+import { NativeTransport, TransportRefusal, type ApiSend, type NativeFetch, type NativeInit } from '@/desktop/transport'
 import { FetchTransport, NetworkError, type Transport } from '@/lib/transport'
 
 const ORIGIN = 'https://erp.exemple.fr'
@@ -40,6 +40,31 @@ const TRANSPORTS: [string, (net: Net) => { transport: Transport; sent: Sent[] }]
         return net(one) as unknown as ReturnType<NativeFetch>
       }
       return { transport: new NativeTransport(native, [ORIGIN]), sent }
+    },
+  ],
+  [
+    // Le MÊME transport, mais dont les requêtes ordinaires passent par le PROCESSUS (`api_request`), qui pose le jeton.
+    // Le contrat ne change pas : un écran ne doit pas savoir lequel des deux chemins l'a servi.
+    'NativeTransport par le processus',
+    (net) => {
+      const sent: Sent[] = []
+      const native: NativeFetch = async (u, init) => {
+        const one = { url: u, init }
+        sent.push(one)
+        return net(one) as unknown as ReturnType<NativeFetch>
+      }
+      const api: ApiSend = async (call) => {
+        const init = { method: call.method, headers: call.headers, ...(call.body === undefined ? {} : { body: call.body }) } as NativeInit
+        sent.push({ url: call.url, init })
+        const res = (await net({ url: call.url, init })) as unknown as Response
+        const bytes = new Uint8Array(await res.arrayBuffer())
+        let binary = ''
+        for (const b of bytes) binary += String.fromCharCode(b)
+        const headers: Record<string, string> = {}
+        res.headers.forEach((v, k) => (headers[k] = v))
+        return { status: res.status, headers, body: btoa(binary) }
+      }
+      return { transport: new NativeTransport(native, [ORIGIN], api), sent }
     },
   ],
 ]
@@ -107,13 +132,14 @@ describe.each(TRANSPORTS)('contrat de transport — %s', (_name, make) => {
 
   it('binaire (PDF) : les octets, le type et le nom proposé d’une réponse RÉUSSIE', async () => {
     const pdf = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x00, 0xff])
-    const { transport } = make(() => new Response(pdf, { status: 200, headers: { 'Content-Type': 'application/pdf', 'Content-Disposition': 'attachment; filename="FA-1.pdf"' } }))
+    const { transport } = make(() => new Response(pdf, { status: 200, headers: { 'Content-Type': 'application/pdf', 'Content-Disposition': 'attachment; filename="FA-1.pdf"', 'Access-Control-Allow-Origin': '*' } }))
     const res = await transport.request({ method: 'GET', url: url('/print/Facture/FA-1.pdf'), headers: {}, binary: true })
     expect(res.status).toBe(200)
     expect(res.json).toBeNull()
     expect(Array.from(res.bytes!)).toEqual(Array.from(pdf))
     expect(res.contentType).toBe('application/pdf')
     expect(res.disposition).toBe('attachment; filename="FA-1.pdf"')
+    expect(res.accessControlAllowOrigin).toBe('*')
   })
 
   it('binaire : un ÉCHEC revient en JSON, sans octets (le serveur répond une erreur ordinaire)', async () => {

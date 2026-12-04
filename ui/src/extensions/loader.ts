@@ -14,7 +14,7 @@ export interface ExtensionEntry {
 
 export type Importer = (url: string) => Promise<{ default?: unknown }>
 /** Lit une URL pour le diagnostic (remplaçable dans les tests). */
-export type Prober = (url: string) => Promise<{ ok: boolean; status: number; contentType: string }>
+export type Prober = (url: string) => Promise<{ ok: boolean; status: number; contentType: string; accessControlAllowOrigin?: string | null }>
 
 /** Le temps laissé à une extension pour se charger ET s'installer : au-delà, le Desk démarre sans elle. */
 export const SETUP_TIMEOUT_MS = 8000
@@ -38,7 +38,12 @@ function contract(mod: { default?: unknown } | null | undefined, name: string): 
 export function transportProbe(transport: Transport): Prober {
   return async (url) => {
     const r = await transport.request({ method: 'GET', url, headers: { Accept: '*/*' }, binary: true })
-    return { ok: r.status >= 200 && r.status < 300, status: r.status, contentType: r.contentType ?? '' }
+    return {
+      ok: r.status >= 200 && r.status < 300,
+      status: r.status,
+      contentType: r.contentType ?? '',
+      accessControlAllowOrigin: r.accessControlAllowOrigin ?? null,
+    }
   }
 }
 
@@ -58,13 +63,17 @@ function importMapTargets(): [string, string][] {
  * partagés qu'elle importe par l'import map. On les relit pour le dire. Un serveur de développement répond souvent 200 avec une page HTML
  * à une adresse inconnue : ce n'est pas un module, et c'est ce que le navigateur refuse.
  */
-export async function diagnoseImport(url: string, probe: Prober): Promise<string | null> {
+export async function diagnoseImport(url: string, probe: Prober, pageOrigin = typeof location === 'undefined' ? '' : location.origin): Promise<string | null> {
   const isModule = (contentType: string) => /javascript|ecmascript/i.test(contentType)
   const check = async (label: string, target: string): Promise<string | null> => {
     try {
       const r = await probe(target)
       if (!r.ok) return `${label} : HTTP ${r.status} (${target})`
       if (!isModule(r.contentType)) return `${label} : ${r.contentType || 'type inconnu'} au lieu d'un module JavaScript (${target})`
+      const targetOrigin = new URL(target).origin
+      if (pageOrigin && targetOrigin !== pageOrigin && r.accessControlAllowOrigin !== '*' && r.accessControlAllowOrigin !== pageOrigin) {
+        return `${label} : CORS refusé, Access-Control-Allow-Origin absent ou incompatible pour ${pageOrigin} (${target}). Mettez à jour puis redémarrez le serveur xcore-doctype.`
+      }
       return null
     } catch {
       return `${label} : injoignable (${target})`
@@ -108,7 +117,7 @@ export async function loadExtensions(
       let reason = e instanceof Error ? e.message : String(e)
       // Un module introuvable : on cherche lequel (entrée ou import partagé), sans jamais faire échouer le démarrage pour autant.
       // Sans sonde fournie (un test, un hôte sans réseau), pas de diagnostic : la raison du navigateur reste telle quelle.
-      if (opts.probe && /dynamically imported module|Importing a module script failed|error loading dynamically imported module/i.test(reason)) {
+      if (opts.probe && /dynamically imported module|Importing a module script failed|error loading dynamically imported module|cross-origin script load denied|cross-origin.*CORS|Cross-Origin Resource Sharing/i.test(reason)) {
         const found = await diagnoseImport(entry.url, opts.probe).catch(() => null)
         if (found) reason = found
       }

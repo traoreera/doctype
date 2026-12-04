@@ -75,16 +75,18 @@ export function createDeskRouter(pinia: Pinia): Router {
 
   router.beforeEach((to) => {
     const session = useSession(pinia)
-    if (to.meta.public) {
-      // Déjà connecté : l'écran de connexion n'a plus de raison d'être.
-      return to.name === 'login' && session.authenticated ? { name: 'home' } : true
-    }
-    if (!session.authenticated) {
-      // Un jeton périmé reste en mémoire jusqu'ici : on le jette pour ne plus l'envoyer.
-      if (session.token) session.expire()
-      return { name: 'login', query: to.fullPath !== '/' ? { next: to.fullPath } : {} }
-    }
-    return true
+    return session.whenReady().then(() => {
+      if (to.meta.public) {
+        // Déjà connecté : l'écran de connexion n'a plus de raison d'être.
+        return to.name === 'login' && session.authenticated ? { name: 'home' } : true
+      }
+      if (!session.authenticated) {
+        // Un jeton périmé reste en mémoire jusqu'ici : on le jette pour ne plus l'envoyer.
+        if (session.token) session.expire()
+        return { name: 'login', query: to.fullPath !== '/' ? { next: to.fullPath } : {} }
+      }
+      return true
+    })
   })
 
   return router

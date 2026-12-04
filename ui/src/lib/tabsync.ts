@@ -143,3 +143,19 @@ export function memoryTabHub(): { connect(): TabSync; storage: Map<string, Share
     },
   }
 }
+
+/**
+ * Aucune synchronisation entre fenêtres : ce que reçoit un magasin de session dont l'HÔTE tient la session (bureau).
+ * Le processus y est la session partagée — il garde les jetons et sérialise les renouvellements —, donc il n'y a ni
+ * couple à diffuser, ni lignée à suivre, ni verrou à prendre ici. Des fonctions vides plutôt que des gardes partout :
+ * le chemin du navigateur, lui, ne change pas d'une ligne.
+ */
+export const NO_TABS: TabSync = {
+  withLock: (_name, fn) => fn(),
+  read: () => null,
+  write: () => {},
+  remove: () => {},
+  post: () => {},
+  subscribe: () => () => {},
+  prune: () => {},
+}

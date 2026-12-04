@@ -160,15 +160,15 @@ describe('le diagnostic d’une extension lit par le transport, pas par un `fetc
     const probe = transportProbe({
       async request(req) {
         sent.push(req)
-        return { status: 200, json: null, bytes: new Uint8Array([1]), contentType: 'text/javascript; charset=utf-8' }
+        return { status: 200, json: null, bytes: new Uint8Array([1]), contentType: 'text/javascript; charset=utf-8', accessControlAllowOrigin: '*' }
       },
     })
-    expect(await probe('https://erp.exemple.fr/ext/sales/index.js')).toEqual({ ok: true, status: 200, contentType: 'text/javascript; charset=utf-8' })
+    expect(await probe('https://erp.exemple.fr/ext/sales/index.js')).toEqual({ ok: true, status: 200, contentType: 'text/javascript; charset=utf-8', accessControlAllowOrigin: '*' })
     expect(sent[0]).toMatchObject({ method: 'GET', url: 'https://erp.exemple.fr/ext/sales/index.js', binary: true })
   })
 
   it('un module absent : son statut, sans type', async () => {
     const probe = transportProbe({ request: async () => ({ status: 404, json: { detail: 'not found' } }) })
-    expect(await probe('https://erp.exemple.fr/ext/x.js')).toEqual({ ok: false, status: 404, contentType: '' })
+    expect(await probe('https://erp.exemple.fr/ext/x.js')).toEqual({ ok: false, status: 404, contentType: '', accessControlAllowOrigin: null })
   })
 })

@@ -4,6 +4,7 @@ import { createApp } from 'vue'
 import { browserHost, type ManagedLogin, type ManagedSession, type ManagedState } from '@/lib/host'
 import { SERVICES } from '@/lib/services'
 import type { HttpRequest, Transport } from '@/lib/transport'
+import { createDeskRouter } from '@/router'
 import { useSession } from '@/stores/session'
 
 /**
@@ -22,12 +23,12 @@ const future = () => Math.floor(Date.now() / 1000) + 3600
 const claimsOf = (extra: Record<string, unknown> = {}) => ({ sub: 'alice', tenant_id: 'acme', exp: future(), ...extra })
 
 /** Un hôte de bureau : il répond ce qu'on lui dit, et retient ce qu'on lui a demandé. */
-function fakeHost(script: { login?: ManagedLogin; steps?: Record<string, ManagedLogin>; refreshed?: ManagedState; callback?: ManagedLogin } = {}) {
+function fakeHost(script: { login?: ManagedLogin; steps?: Record<string, ManagedLogin>; refreshed?: ManagedState; callback?: ManagedLogin; state?: () => Promise<ManagedState> } = {}) {
   const closed: ManagedState = { authenticated: false, claims: null, persistent: true, renewable: false }
   const asked: string[] = []
   let current: ManagedState = closed
   const managed: ManagedSession = {
-    state: vi.fn(async () => current),
+    state: vi.fn(async () => script.state ? script.state() : current),
     login: vi.fn(async (url: string) => {
       asked.push(`login ${url}`)
       const reply = script.login ?? { status: 200, body: {}, state: closed }
@@ -72,12 +73,26 @@ function setup(host: ReturnType<typeof fakeHost>) {
   const pinia = createPinia()
   app.use(pinia)
   app.provide(SERVICES, { transport, config: { baseUrl: '/api', loginUrl: '/app/auth/login' }, api: {} as never, host })
-  return { session: app.runWithContext(() => useSession(pinia)), sent, host }
+  return { session: app.runWithContext(() => useSession(pinia)), sent, host, pinia }
 }
 
 beforeEach(() => sessionStorage.clear())
 
 describe('la page ne détient aucun jeton', () => {
+  it('attend la restauration du coffre avant de rediriger une route privée vers la connexion', async () => {
+    let restore!: (state: ManagedState) => void
+    const host = fakeHost({ state: () => new Promise((resolve) => { restore = resolve }) })
+    const { session, pinia } = setup(host)
+    session.start()
+    const router = createDeskRouter(pinia)
+    const navigation = router.push('/app/Invoice')
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(router.currentRoute.value.name).not.toBe('login')
+    restore(opened())
+    await navigation
+    expect(router.currentRoute.value.name).toBe('list')
+  })
+
   it('une connexion aboutie donne les claims, et AUCUN jeton n’entre dans le magasin', async () => {
     const host = fakeHost({ login: { status: 200, body: {}, state: opened() } })
     const { session, sent } = setup(host)

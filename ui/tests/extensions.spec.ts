@@ -496,7 +496,7 @@ describe('diagnostic d’un module introuvable (loader.diagnoseImport)', () => {
     document.head.appendChild(tag)
     return () => tag.remove()
   }
-  const js = { ok: true, status: 200, contentType: 'text/javascript; charset=utf-8' }
+  const js = { ok: true, status: 200, contentType: 'text/javascript; charset=utf-8', accessControlAllowOrigin: '*' }
 
   it('dit quel module partagé n’est pas un module (une page HTML à sa place, comme un serveur de dev)', async () => {
     const done = withMap()
@@ -524,6 +524,19 @@ describe('diagnostic d’un module introuvable (loader.diagnoseImport)', () => {
       probe: async () => ({ ok: false, status: 404, contentType: 'application/json' }),
     })
     expect(host.failures[0]!.reason).toBe("point d'entrée : HTTP 404 (http://localhost/ext/lab/index.js)")
+  })
+
+  it('dit explicitement quand le serveur ne permet pas l’import inter-origines', async () => {
+    const host = new ExtensionHost()
+    const missingCors = { ...js, accessControlAllowOrigin: null }
+    await loadExtensions(host, [{ name: 'lab', url: 'https://erp.exemple.fr/ext/lab/index.js' }], {
+      importer: async () => {
+        throw new TypeError('Cross-origin script load denied by Cross-Origin Resource Sharing policy.')
+      },
+      probe: async () => missingCors,
+    })
+    expect(host.failures[0]!.reason).toMatch(/CORS.*Access-Control-Allow-Origin/)
+    expect(host.failures[0]!.reason).toMatch(/redémarrer|mettez à jour/i)
   })
 
   it('une autre erreur garde son message (pas de lecture réseau inutile)', async () => {

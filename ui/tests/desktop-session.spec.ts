@@ -201,16 +201,16 @@ describe('plusieurs fenêtres, UNE session', () => {
     expect([...hub.values.keys()]).toEqual([])
   })
 
-  it('une fenêtre fermée en plein échange ne bloque pas les autres : son verrou a une échéance', async () => {
+  it('une fenêtre fermée en tenant le verrou ne bloque pas les autres : il a une échéance', async () => {
+    // Le magasin de session ne prend PLUS ce verrou : depuis que le processus tient les jetons, c'est lui qui
+    // sérialise les renouvellements pour toutes les fenêtres (`session.rs`, `renewing`). Le coffre garde cependant
+    // la capacité, et sa propriété — un verrou orphelin finit par tomber — reste vérifiée ici, directement.
     let now = 1_000
     const hub = memoryVaultHub(() => now)
-    const srv = server()
-    const main = await windowOf(hub, srv.transport, 'main')
-    await main.session.login('alice@acme.test', 'pw')
-    await settle()
+    const vault = await Vault.open(hub.backend('main'), 'main')
     expect(await hub.backend('fantome').lock(REFRESH_LOCK, 'fantome', LOCK_TTL_MS)).toBe(true)
     let done = false
-    const waiting = main.host.tabs().withLock('le nom que le magasin de session donne', async () => (done = true))
+    const waiting = vault.withLock(REFRESH_LOCK, async () => (done = true))
     await settle(100)
     expect(done).toBe(false) // tenu par la fenêtre fantôme
     now += LOCK_TTL_MS + 1

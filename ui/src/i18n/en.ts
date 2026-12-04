@@ -893,6 +893,8 @@ export const en: Messages = {
     selectionBar: 'Actions on the selection',
     selectRow: (name: string) => `Select ${name}`,
     rowActions: (name: string) => `Actions on ${name}`,
+    contextHint: 'Right-click for actions',
+    contextOpen: 'Open / Edit',
     columns: 'Columns',
     resetColumns: 'Default columns',
     more: 'More actions',

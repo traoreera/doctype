@@ -232,6 +232,11 @@ def build_desk_router(
     def missing() -> Response:
         return JSONResponse({"detail": {"code": "not_found", "msg": "Fichier introuvable"}}, status_code=404, headers=common)
 
+    def script_headers(headers: dict[str, str]) -> dict[str, str]:
+        # Le Desk Tauri importe ces modules depuis l'origine du serveur. Ils sont publics et sans cookies : le wildcard
+        # ouvre uniquement les scripts statiques, jamais les réponses de l'API.
+        return {**headers, "Access-Control-Allow-Origin": "*"}
+
     if base:
         leaf = base.rsplit("/", 1)[-1]
 
@@ -277,7 +282,10 @@ def build_desk_router(
             media = _MEDIA.get(target.suffix.lower()) if target is not None else None
             if target is None or media is None or media.startswith("text/html"):
                 return missing()  # ni type inconnu (servi comme quoi ?), ni page HTML (elle échapperait à la CSP du Desk)
-            return FileResponse(target, media_type=media, headers={**common, "Cache-Control": "no-cache"})
+            headers = {**common, "Cache-Control": "no-cache"}
+            if media.startswith("text/javascript"):
+                headers = script_headers(headers)
+            return FileResponse(target, media_type=media, headers=headers)
 
     def serve(asset_path: str) -> Response:
         target = _safe_file(dist, asset_path)
@@ -290,6 +298,8 @@ def build_desk_router(
         hashed = target.parent.name == "assets"  # Vite nomme ces fichiers d'après leur contenu : cache sans limite
         headers = {**common, "Cache-Control": "public, max-age=31536000, immutable" if hashed else "no-cache"}
         media = _MEDIA.get(target.suffix.lower(), "application/octet-stream")
+        if media.startswith("text/javascript"):
+            headers = script_headers(headers)
         return FileResponse(target, media_type=media, headers=headers)
 
     if catch_all:

@@ -891,6 +891,8 @@ export const fr = {
     selectionBar: 'Actions sur la sélection',
     selectRow: (name: string) => `Sélectionner ${name}`,
     rowActions: (name: string) => `Actions sur ${name}`,
+    contextHint: 'Clic droit pour les actions',
+    contextOpen: 'Ouvrir / Modifier',
     columns: 'Colonnes',
     resetColumns: 'Colonnes du type',
     more: 'Plus d’actions',

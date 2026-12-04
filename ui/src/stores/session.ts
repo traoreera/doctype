@@ -6,7 +6,7 @@ import { decodeClaims, displayName, isExpired, tenantOf } from '@/lib/token'
 import { NetworkError } from '@/lib/transport'
 import { useServices } from '@/lib/services'
 import { browserHost, type ManagedState } from '@/lib/host'
-import { SHARED_TTL_MS, type TabMessage } from '@/lib/tabsync'
+import { NO_TABS, SHARED_TTL_MS, type TabMessage } from '@/lib/tabsync'
 
 const STORAGE_KEY = 'xdt.desk.token'
 const REFRESH_KEY = 'xdt.desk.refresh'
@@ -114,7 +114,9 @@ export const useSession = defineStore('session', () => {
    * sa fermeture et n'est jamais partagé entre onglets). Bureau : dans le coffre du processus, commun à toutes les fenêtres.
    */
   const host = given ?? browserHost()
-  const tabs = injected ?? host.tabs()
+  // La synchronisation entre ONGLETS n'a de sens que si la page tient les jetons. Avec un hôte gestionnaire, le
+  // processus est déjà la session partagée : rien à diffuser, rien à verrouiller ici.
+  const tabs = injected ?? host.tabs?.() ?? NO_TABS
   /**
    * L'hôte tient-il la session LUI-MÊME ? Bureau : oui — les jetons sont dans le trousseau de l'OS et la page n'en
    * voit aucun. Elle ne garde alors que ce que l'hôte lui dit (les claims, qui ne sont pas secrètes), et chaque geste
@@ -126,6 +128,8 @@ export const useSession = defineStore('session', () => {
   const managed = host.managed ?? null
   /** Ce que l'hôte dit de la session. `null` tant qu'on ne le lui a pas demandé. */
   const managedState = ref<ManagedState | null>(null)
+  let resolveManagedReady: () => void = () => {}
+  const managedReady = managed ? new Promise<void>((resolve) => { resolveManagedReady = resolve }) : Promise.resolve()
   const readStored = (key = STORAGE_KEY): string | null => host.session.get(key)
   const writeStored = (value: string | null, key = STORAGE_KEY): void => host.session.set(key, value)
   const token = ref<string | null>(readStored())
@@ -672,7 +676,7 @@ export const useSession = defineStore('session', () => {
     if (managed) {
       // L'hôte EST la session partagée : pas de lignée, pas de couple à diffuser entre fenêtres. On lui demande son
       // état au démarrage, et le coffre nous prévient quand une autre fenêtre l'a changé.
-      void managed.state().then(adoptManaged).catch(() => {})
+      void managed.state().then(adoptManaged).catch(() => {}).finally(resolveManagedReady)
       const stopManaged = host.session.subscribe?.(() => void managed.state().then(adoptManaged).catch(() => {})) ?? (() => {})
       return () => {
         stopManaged()
@@ -766,6 +770,7 @@ export const useSession = defineStore('session', () => {
     loadTenants,
     switchTenant,
     refresh,
+    whenReady: () => managedReady,
     start,
     logout,
     expire,
