@@ -38,6 +38,32 @@ export interface NativeInit {
 
 export type NativeFetch = (url: string, init: NativeInit) => Promise<NativeResponse>
 
+/** Une requête confiée au PROCESSUS : il y pose l'en-tête `Authorization` depuis le trousseau, la page ne l'écrit plus. */
+export interface ApiCall {
+  method: string
+  url: string
+  headers: Record<string, string>
+  /** Le corps déjà sérialisé. `api_request` ne prend que du texte : voir `viaProcess` pour ce qui ne passe pas par là. */
+  body?: string
+}
+
+export interface ApiReply {
+  status: number
+  headers: Record<string, string>
+  /** Le corps en base64 : une réponse d'API est du texte, un PDF est des octets, et l'IPC ne porte que du JSON. */
+  body: string
+}
+
+export type ApiSend = (call: ApiCall) => Promise<ApiReply>
+
+/** base64 -> octets. L'IPC de Tauri ne porte que du JSON ; le corps voyage donc encodé. */
+function decodeBytes(encoded: string): Uint8Array {
+  const binary = atob(encoded)
+  const out = new Uint8Array(binary.length)
+  for (let i = 0; i < binary.length; i++) out[i] = binary.charCodeAt(i)
+  return out
+}
+
 /** La requête n'est pas partie : son adresse n'est pas celle du serveur configuré. Une `NetworkError`, pour que chaque écran sache déjà la dire. */
 export class TransportRefusal extends NetworkError {
   constructor(message: string) {
@@ -51,12 +77,30 @@ const abortError = (): DOMException => new DOMException("La requête a été ann
 export class NativeTransport implements Transport {
   private readonly origins: ReadonlySet<string>
 
-  /** `origins` : les origines http(s) que l'application a le droit de joindre (son serveur, et celui de la connexion s'il diffère). */
+  /**
+   * `origins` : les origines http(s) que l'application a le droit de joindre (son serveur, et celui de la connexion s'il
+   * diffère). `api` : la commande du processus qui porte l'en-tête `Authorization` depuis le trousseau. Quand elle est
+   * fournie, les requêtes ORDINAIRES passent par elle et le jeton ne traverse plus la page.
+   */
   constructor(
     private readonly native: NativeFetch,
     origins: Iterable<string>,
+    private readonly api: ApiSend | null = null,
   ) {
     this.origins = new Set(origins)
+  }
+
+  /**
+   * Cette requête peut-elle passer par le processus ? Deux ne le peuvent pas encore, et c'est là que le jeton doit
+   * encore être écrit par la page :
+   *
+   * - un TÉLÉVERSEMENT (`FormData`) : `api_request` ne prend qu'un corps texte, un multipart est des octets ;
+   * - le FLUX SSE (`stream`) : le processus rend un corps complet, pas un flux (il faudrait un canal Tauri).
+   *
+   * Tant qu'ils existent, `desktop/host.ts` doit continuer de fournir un jeton pour ces deux cas-là — et seulement eux.
+   */
+  private viaProcess(req: HttpRequest): boolean {
+    return this.api !== null && !(typeof FormData !== 'undefined' && req.body instanceof FormData)
   }
 
   /** Une adresse absolue, http(s), sur une origine configurée — sinon un refus qui dit laquelle. */
@@ -92,6 +136,7 @@ export class NativeTransport implements Transport {
   }
 
   async request(req: HttpRequest): Promise<HttpResponse> {
+    if (this.viaProcess(req)) return this.throughProcess(req)
     const res = await this.send(req, true)
     const ok = res.status >= 200 && res.status < 300
     try {
@@ -104,6 +149,7 @@ export class NativeTransport implements Transport {
           bytes: new Uint8Array(buffer),
           contentType: res.headers.get('Content-Type') ?? '',
           disposition: res.headers.get('Content-Disposition') ?? '',
+          accessControlAllowOrigin: res.headers.get('Access-Control-Allow-Origin'),
         }
       }
       const text = await res.text()
@@ -119,6 +165,44 @@ export class NativeTransport implements Transport {
     } catch (e) {
       throw this.failure(req, e, 'La réponse du serveur a été interrompue')
     }
+  }
+
+  /** Par le PROCESSUS : il pose le jeton, rend statut, en-têtes et corps. Même sémantique que le chemin plugin. */
+  private async throughProcess(req: HttpRequest): Promise<HttpResponse> {
+    const url = this.check(req.url)
+    if (req.signal?.aborted) throw abortError()
+    const call: ApiCall = { method: req.method, url, headers: { ...req.headers } }
+    if (req.body !== undefined) call.body = JSON.stringify(req.body)
+    let reply: ApiReply
+    try {
+      reply = await this.api!(call)
+    } catch (e) {
+      throw this.failure(req, e, 'Le serveur est injoignable')
+    }
+    if (req.signal?.aborted) throw abortError()
+    const ok = reply.status >= 200 && reply.status < 300
+    const header = (name: string) => reply.headers[Object.keys(reply.headers).find((k) => k.toLowerCase() === name) ?? ''] ?? ''
+    // Une réponse binaire ATTENDUE et réussie se lit en octets ; un échec revient toujours en JSON (comme ailleurs).
+    if (req.binary && ok) {
+      return {
+        status: reply.status,
+        json: null,
+        bytes: decodeBytes(reply.body),
+        contentType: header('content-type'),
+        disposition: header('content-disposition'),
+        accessControlAllowOrigin: header('access-control-allow-origin') || null,
+      }
+    }
+    const text = new TextDecoder().decode(decodeBytes(reply.body))
+    let json: unknown = null
+    if (text) {
+      try {
+        json = JSON.parse(text)
+      } catch {
+        json = null
+      }
+    }
+    return { status: reply.status, json }
   }
 
   async stream(req: HttpRequest, onText: (text: string) => void): Promise<{ status: number }> {

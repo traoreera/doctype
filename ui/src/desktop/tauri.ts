@@ -13,7 +13,10 @@ import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
 import { getCurrent, onOpenUrl } from '@tauri-apps/plugin-deep-link'
 import { fetch as pluginFetch } from '@tauri-apps/plugin-http'
 import type { DesktopShell } from './host'
-import type { NativeFetch } from './transport'
+import { ApiError } from '@/lib/api'
+import { NetworkError } from '@/lib/transport'
+import type { ManagedLogin, ManagedSession, ManagedState } from '@/lib/host'
+import type { ApiReply, ApiSend, NativeFetch } from './transport'
 import type { VaultBackend } from './vault'
 
 /** L'étiquette de cette fenêtre (`main`, `desk-2`…) : ce qui la distingue des autres auprès du coffre. */
@@ -22,8 +25,68 @@ export const windowLabel = (): string => getCurrentWebviewWindow().label
 /** Le texte de `desk.json` (variable `XDESK_CONFIG`, dossier de configuration de l'utilisateur, ou celui que l'application embarque). */
 export const readHostConfig = (): Promise<string> => invoke<string>('desk_config')
 
-/** `fetch` du plugin HTTP : la requête part du processus Rust, bornée par la portée `http:default` des capacités. */
+/** `fetch` du plugin HTTP : la requête part du processus Rust, bornée par la portée `http:default` des capacités.
+ * Il ne sert plus qu'aux deux cas que `api_request` ne sait pas porter : le flux SSE et un téléversement multipart. */
 export const nativeFetch: NativeFetch = (url, init) => pluginFetch(url, init)
+
+/**
+ * Ce qu'une commande du processus rend quand elle échoue : la MÊME forme qu'un refus du serveur (statut, code, message).
+ * Le processus ne rend jamais de chaîne nue — la page devrait deviner d'après le texte.
+ */
+export interface Failure {
+  status: number
+  code: string
+  message: string
+}
+
+const isFailure = (e: unknown): e is Failure =>
+  !!e && typeof e === 'object' && typeof (e as Failure).code === 'string' && typeof (e as Failure).message === 'string' && typeof (e as Failure).status === 'number'
+
+/**
+ * Un refus du processus, rendu aux écrans sous la forme qu'ils connaissent déjà.
+ *
+ * Statut 0 : rien n'est parti (adresse refusée, réseau injoignable) — c'est une `NetworkError`, que chaque écran sait
+ * dire (« serveur injoignable »). Sinon c'est le refus du SERVEUR, avec son code et son message : un 402 d'xlicense ou
+ * un 422 du moteur se traitent sur bureau exactement comme sur le web, sans qu'un seul écran sache qu'il y a un Rust.
+ */
+export function asDeskError(e: unknown): unknown {
+  if (!isFailure(e)) return e
+  return e.status === 0 ? new NetworkError(e.message) : new ApiError(e.status, e.code, e.message)
+}
+
+/** Enveloppe une commande : son échec arrive à l'appelant sous la forme du web. */
+async function called<T>(run: () => Promise<T>): Promise<T> {
+  try {
+    return await run()
+  } catch (e) {
+    throw asDeskError(e)
+  }
+}
+
+/**
+ * La session tenue par le PROCESSUS : les jetons vivent dans le trousseau de l'OS, la page n'en voit aucun. Elle ne
+ * reçoit que les claims (pour afficher et pour savoir quand renouveler) et, à la connexion, le corps sans les jetons.
+ */
+export const managedSession: ManagedSession = {
+  state: () => called(() => invoke<ManagedState>('session_state')),
+  login: (url, body) => called(() => invoke<ManagedLogin>('auth_exchange', { url, body: JSON.stringify(body) })),
+  step: (action, fields) =>
+    called(() => {
+      // Chaque étape a sa commande : le processus sait laquelle consomme l'attente et laquelle le défi.
+      if (action === 'select-tenant') return invoke<ManagedLogin>('auth_select_tenant', { tenantId: String(fields.tenant_id ?? '') })
+      if (action === 'verify-mfa') return invoke<ManagedLogin>('auth_verify_mfa', { code: String(fields.code ?? '') })
+      return invoke<ManagedLogin>('auth_setup', { action: action === 'setup-create' ? 'create' : 'join', fields })
+    }),
+  adoptCallback: () => called(() => invoke<ManagedLogin>('auth_adopt_callback')),
+  refresh: () => called(() => invoke<ManagedState>('session_refresh')),
+  forget: () => called(() => invoke<ManagedState>('session_forget')),
+}
+
+/**
+ * La requête confiée au PROCESSUS : c'est lui qui pose `Authorization` depuis le trousseau de l'OS. Le jeton ne
+ * traverse donc plus la page — une extension D28 ou un XSS ne peut ni le lire ni le rejouer ailleurs.
+ */
+export const apiSend: ApiSend = (call) => invoke<ApiReply>('api_request', { call })
 
 export function vaultBackend(): VaultBackend {
   const me = windowLabel()

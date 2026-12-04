@@ -25,8 +25,10 @@ const props = defineProps<{
   title: (row: DocRecord) => string
   /** Les actions d'extension de CETTE ligne (la liste tient le menu : un seul pour la page). Vide : pas de bouton. */
   rowActions?: (row: DocRecord) => unknown[]
+  /** Un indice au survol, seulement quand l'hôte sait ouvrir un menu contextuel. */
+  contextHint?: string
 }>()
-const emit = defineEmits<{ 'update:selection': [value: DocRecord[]]; open: [row: DocRecord]; 'row-menu': [event: Event, row: DocRecord] }>()
+const emit = defineEmits<{ 'update:selection': [value: DocRecord[]]; open: [row: DocRecord]; 'row-menu': [event: Event, row: DocRecord]; 'context-menu': [event: Event, row: DocRecord] }>()
 
 const MAX_FIELDS = 3
 /** Les champs montrés sous le titre : les premières colonnes après la première (qui sert de titre), jamais plus de trois. */
@@ -48,7 +50,9 @@ function onCard(e: Event, row: DocRecord): void {
       :key="r.name"
       :class="['record-card', { picked: picked(r) }]"
       :data-testid="`card-${r.name}`"
+      :title="contextHint || undefined"
       @click="onCard($event, r)"
+      @contextmenu="emit('context-menu', $event, r)"
     >
       <div class="card-head">
         <Checkbox v-if="selectable" :model-value="picked(r)" binary :aria-label="t.list.selectRow(title(r))" :data-testid="`pick-${r.name}`" @update:model-value="toggle(r, $event as boolean)" />

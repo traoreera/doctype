@@ -187,25 +187,31 @@ Liens profonds acceptés : `erp://oauth-callback` et `erp://invite?token=…` (m
 | PDF et réponses binaires | transport natif, puis dialogue d'enregistrement | transport vérifié ; **dialogue non vérifié** |
 | Téléversement (multipart) | transport natif | vérifié |
 | Temps réel (SSE d'xpulse) | transport natif ; `"realtime": false` le coupe | vérifié |
-| Extensions JavaScript (D28) | **désactivées par défaut** ; chacune est écartée avec la raison, annoncée au démarrage | activation **non vérifiée** |
+| Extensions JavaScript (D28) | `desk.json` peut les activer ; modules statiques publics servis avec CORS, CSP limitée à l'origine configurée | activation Tauri réelle **non vérifiée** |
 | Exports (CSV, YAML) | dialogue d'enregistrement | **non vérifié** (même commande que le PDF) |
 | Imprimer l'aperçu (`window.print` de l'iframe) | laissé à la WebView | **non vérifié** ; le PDF est la voie sûre |
 | Presse-papiers (copier une clé, un exemple) | laissé à la WebView | non vérifié |
 | Images servies par le serveur | CSP `img-src … https:` (et `http://127.0.0.1`, `localhost` en développement) | non vérifié |
 | Commodités de l'appareil (thème, récents, vue, colonnes) | `localStorage` de la WebView, comme au navigateur | — |
 
-**Extensions.** Une extension est un module JavaScript que la page importe depuis le serveur. Depuis `tauri://localhost`, c'est
-un import d'une autre origine : il faut `"extensions": true`, l'origine du serveur dans `script-src` (`tauri.conf.json`), et que
-le serveur réponde en CORS pour l'origine de l'application (`tauri://localhost` ; `http://tauri.localhost` sous Windows). Rien de
-cela n'a été essayé ; tant que ce n'est pas fait, les laisser désactivées.
+**Extensions.** Une extension est un module JavaScript public que la page importe depuis le serveur. Depuis `tauri://localhost`,
+c'est un import d'une autre origine : `api/desk.py` ajoute `Access-Control-Allow-Origin: *` uniquement aux scripts statiques publics,
+et `desktop:configure … --extensions` ajoute l'origine exacte du Desk à `script-src` dans `tauri.conf.json`. Il faut toujours
+`"extensions": true` dans `desk.json` et l'opérateur du serveur contrôle la liste des plugins annoncés. Un montage dont les scripts
+viennent d'une origine API différente doit aussi autoriser cette origine dans `script-src`. L'import n'a pas encore été validé dans
+un scénario Tauri réel. Si le refus CORS persiste, vérifier une URL d'extension et `shared/vue.js` avec
+`curl -sS -D - -o /dev/null -H 'Origin: tauri://localhost' '<URL du module>'` : la réponse doit contenir
+`Access-Control-Allow-Origin: *`. Si l'en-tête manque, mettre à jour et redémarrer le serveur `xcore-doctype` (ou corriger le proxy
+qui sert ces fichiers); si la CSP du binaire a changé, reconstruire l'application Tauri.
 
 **Ce que le serveur voit.** Les requêtes partent du processus, sans CORS ni cookies, avec `Origin: tauri://localhost` (constaté par le test de fumée). Un serveur
 qui filtrerait sur l'en-tête `Origin` devrait l'admettre.
 
 ## 7. Sécurité de la WebView
 
-- **CSP** (`tauri.conf.json`) : `default-src 'self'`, `script-src 'self'`, `connect-src ipc: http://ipc.localhost` — la page ne
-  peut joindre **aucun** serveur par elle-même ; tout le réseau passe par le processus.
+- **CSP** (`tauri.conf.json`) : `default-src 'self'`, `script-src 'self'` et, si activées, l'origine exacte écrite par
+  `desktop:configure`; `connect-src ipc: http://ipc.localhost` — les extensions annoncées peuvent être importées, mais la page ne
+  peut joindre aucun serveur par `connect-src` ; les appels réseau du Desk passent par le processus.
 - **Portée réseau** : une origine (`capabilities/server.json`), doublée dans la page par `NativeTransport`, qui refuse avant
   d'envoyer toute adresse hors du serveur configuré.
 - **Permissions** (`capabilities/default.json`) : écouter les annonces du processus et lire le lien de lancement. Les seuls autres

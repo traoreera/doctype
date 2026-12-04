@@ -1,12 +1,14 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import PrimeVue from 'primevue/config'
+import { ExtensionHost, EXTENSIONS } from '@/extensions/host'
 import SelectButton from 'primevue/selectbutton'
 import ConfirmationService from 'primevue/confirmationservice'
 import ToastService from 'primevue/toastservice'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { listProps } from '@/router'
+import { browserHost, type DeskHost } from '@/lib/host'
 import { readListColumns, writeListColumns } from '@/lib/viewprefs'
 import ListView from '@/views/ListView.vue'
 import { SERVICES } from '@/lib/services'
@@ -43,7 +45,7 @@ const LEAVE: DocTypeMeta = {
   },
 }
 
-async function open(path: string, metas: Record<string, DocTypeMeta> = { Task: TASK }, api: Record<string, unknown> = {}) {
+async function open(path: string, metas: Record<string, DocTypeMeta> = { Task: TASK }, api: Record<string, unknown> = {}, extra: Record<string | symbol, unknown> = {}, extensionHost?: ExtensionHost) {
   // Les routes de l'application, avec la fonction qui transmet `?view=` et `?filters=` à la page : celle de `router.ts`, pas une copie.
   const real = createRouter({
     history: createMemoryHistory(),
@@ -64,11 +66,14 @@ async function open(path: string, metas: Record<string, DocTypeMeta> = { Task: T
     transport: {},
     config: { baseUrl: '', loginUrl: null },
     api: { meta: async (n: string) => metas[n], list, aggregate, listViews, saveView, removeView: vi.fn(async () => {}), ...api },
+    ...extra,
   }
   await real.push(path)
   await real.isReady()
   const App = { template: '<RouterView />' }
-  const w = mount(App, { attachTo: document.body, global: { plugins: [PrimeVue, ToastService, ConfirmationService, createPinia(), real], provide: { [SERVICES as symbol]: services } } })
+  const provided: Record<string | symbol, unknown> = { [SERVICES as symbol]: services }
+  if (extensionHost) provided[EXTENSIONS as symbol] = extensionHost
+  const w = mount(App, { attachTo: document.body, global: { plugins: [PrimeVue, ToastService, ConfirmationService, createPinia(), real], provide: provided } })
   await flushPromises()
   return { w, router: real, list, aggregate }
 }
@@ -399,5 +404,50 @@ describe('la liste d’un type à workflow', () => {
     expect((selector.props('options') as { label: string }[]).map((o) => o.label)).toEqual([
       'Tous', 'Brouillon', 'Soumis', 'Annulé',
     ])
+  })
+})
+
+describe('le menu contextuel du bureau', () => {
+  const SUBMITTABLE: DocTypeMeta = { ...ORDER, rights: { ...ORDER.rights, submit: 'all', cancel: 'all' } }
+  const desktop = (): DeskHost => ({ ...browserHost(), kind: 'desktop' })
+
+  async function rightClick(w: ReturnType<typeof mount>): Promise<void> {
+    await w.find('tbody tr').trigger('contextmenu')
+    await flushPromises()
+  }
+
+  it('ouvre les actions de la ligne au clic droit, et seulement sur le bureau', async () => {
+    const desk = await open('/app/Order', { Order: SUBMITTABLE }, {}, { host: desktop() })
+    expect(desk.w.find('[data-testid="open-t1"]').attributes('title')).toBe('Clic droit pour les actions')
+    await rightClick(desk.w)
+    expect(menuItem('row-context-open')).not.toBeNull()
+    expect(menuItem('row-context-print')).not.toBeNull()
+    expect(menuItem('row-context-duplicate')).not.toBeNull()
+    expect(menuItem('row-context-submit')).not.toBeNull()
+    expect(menuItem('row-context-cancel')).toBeNull()
+    desk.w.unmount()
+    document.body.innerHTML = ''
+
+    const web = await open('/app/Order', { Order: SUBMITTABLE })
+    expect(web.w.find('[data-testid="open-t1"]').attributes('title')).toBeUndefined()
+    await rightClick(web.w)
+    expect(document.body.querySelector('[data-testid="row-context-open"]')).toBeNull()
+  })
+
+  it('n’offre Annuler que sur un document soumis', async () => {
+    const api = { list: vi.fn(async () => page([doc('t1', { title: 'Poser', hours: 3 }, { docstatus: 1 })], 1)) }
+    const { w } = await open('/app/Order', { Order: SUBMITTABLE }, api, { host: desktop() })
+    await rightClick(w)
+    expect(menuItem('row-context-submit')).toBeNull()
+    expect(menuItem('row-context-cancel')).not.toBeNull()
+  })
+
+  it('ajoute les actions d’extension après les actions du Desk', async () => {
+    const notify = { success: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn(), fail: vi.fn() }
+    const ext = new ExtensionHost({ api: {} as never, router: createRouter({ history: createMemoryHistory(), routes: [] }), notify, plugin: vi.fn() as never })
+    ext.handle('sales').list.rowAction({ doctype: 'Order', label: 'Relancer', run: vi.fn() })
+    const { w } = await open('/app/Order', { Order: SUBMITTABLE }, {}, { host: desktop() }, ext)
+    await rightClick(w)
+    expect(menuItem('ext-row-sales-Relancer')).not.toBeNull()
   })
 })

@@ -70,6 +70,7 @@ class TestFiles:
         r = await c.get(f"{PREFIX}/desk/assets/app-1a2b3c.js")
         assert r.status_code == 200 and r.text == "console.log('desk')"
         assert r.headers["content-type"].startswith("text/javascript")
+        assert r.headers["access-control-allow-origin"] == "*"  # scripts importés par le WebView Tauri, sans cookies
         assert r.headers["cache-control"] == "public, max-age=31536000, immutable"
 
     @pytest.mark.parametrize(
@@ -300,9 +301,12 @@ class TestExtensions:
             assert config["extensions"] == [{"name": "sales", "url": exts.get("sales").url}]
             r = await c.get(f"{PREFIX}/desk/ext/sales/index.js")
             assert r.status_code == 200 and r.headers["content-type"].startswith("text/javascript")
+            assert r.headers["access-control-allow-origin"] == "*"  # ES modules cross-origin : code public, sans credentials
             assert r.headers["cache-control"] == "no-cache" and r.headers["x-content-type-options"] == "nosniff"
-            assert (await c.get(f"{PREFIX}/desk/ext/sales/chunks/panel.js")).status_code == 200
-            assert (await c.get(f"{PREFIX}/desk/ext/sales/style.css")).headers["content-type"].startswith("text/css")
+            chunk = await c.get(f"{PREFIX}/desk/ext/sales/chunks/panel.js")
+            assert chunk.status_code == 200 and chunk.headers["access-control-allow-origin"] == "*"
+            style = await c.get(f"{PREFIX}/desk/ext/sales/style.css")
+            assert style.headers["content-type"].startswith("text/css") and "access-control-allow-origin" not in style.headers
             for path in ("hr/index.js", "ghost/index.js", "sales/page.html", "sales/notes.unknown", "sales/../secret.py",
                          "sales/%2e%2e/secret.py", "sales/missing.js"):
                 assert (await c.get(f"{PREFIX}/desk/ext/{path}")).status_code == 404, path

@@ -1,5 +1,5 @@
 {
-  "server": "http://127.0.0.1:8000/app/xcore-doctype/desk/",
-  "extensions": false,
+  "server": "http://127.0.0.1:8080/app/xcore-doctype/desk/",
+  "extensions": true,
   "realtime": true
 }

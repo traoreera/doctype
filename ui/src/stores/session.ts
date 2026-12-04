@@ -5,8 +5,8 @@ import { authUrl } from '@/lib/config'
 import { decodeClaims, displayName, isExpired, tenantOf } from '@/lib/token'
 import { NetworkError } from '@/lib/transport'
 import { useServices } from '@/lib/services'
-import { browserHost } from '@/lib/host'
-import { SHARED_TTL_MS, type TabMessage } from '@/lib/tabsync'
+import { browserHost, type ManagedState } from '@/lib/host'
+import { NO_TABS, SHARED_TTL_MS, type TabMessage } from '@/lib/tabsync'
 
 const STORAGE_KEY = 'xdt.desk.token'
 const REFRESH_KEY = 'xdt.desk.refresh'
@@ -114,7 +114,22 @@ export const useSession = defineStore('session', () => {
    * sa fermeture et n'est jamais partagé entre onglets). Bureau : dans le coffre du processus, commun à toutes les fenêtres.
    */
   const host = given ?? browserHost()
-  const tabs = injected ?? host.tabs()
+  // La synchronisation entre ONGLETS n'a de sens que si la page tient les jetons. Avec un hôte gestionnaire, le
+  // processus est déjà la session partagée : rien à diffuser, rien à verrouiller ici.
+  const tabs = injected ?? host.tabs?.() ?? NO_TABS
+  /**
+   * L'hôte tient-il la session LUI-MÊME ? Bureau : oui — les jetons sont dans le trousseau de l'OS et la page n'en
+   * voit aucun. Elle ne garde alors que ce que l'hôte lui dit (les claims, qui ne sont pas secrètes), et chaque geste
+   * qui consomme un jeton — connexion, étape, renouvellement, déconnexion — passe par lui.
+   *
+   * Navigateur : absent, et tout ce qui suit se comporte comme depuis toujours (jetons dans `sessionStorage`, lignée
+   * partagée entre onglets). Les deux chemins se croisent le moins possible : une seule branche par décision.
+   */
+  const managed = host.managed ?? null
+  /** Ce que l'hôte dit de la session. `null` tant qu'on ne le lui a pas demandé. */
+  const managedState = ref<ManagedState | null>(null)
+  let resolveManagedReady: () => void = () => {}
+  const managedReady = managed ? new Promise<void>((resolve) => { resolveManagedReady = resolve }) : Promise.resolve()
   const readStored = (key = STORAGE_KEY): string | null => host.session.get(key)
   const writeStored = (value: string | null, key = STORAGE_KEY): void => host.session.set(key, value)
   const token = ref<string | null>(readStored())
@@ -137,10 +152,24 @@ export const useSession = defineStore('session', () => {
   /** Les autres organisations du compte (pour en changer sans se reconnecter), chargées à la demande. */
   const tenants = ref<TenantChoice[]>([])
 
-  const claims = computed(() => (token.value ? decodeClaims(token.value) : null))
+  const claims = computed(() => (managed ? ((managedState.value?.claims ?? null) as ReturnType<typeof decodeClaims>) : token.value ? decodeClaims(token.value) : null))
   const tenant = computed(() => tenantOf(claims.value))
   const user = computed(() => displayName(claims.value))
-  const authenticated = computed(() => !!token.value && !isExpired(claims.value))
+  const authenticated = computed(() => (managed ? !!managedState.value?.authenticated && !isExpired(claims.value) : !!token.value && !isExpired(claims.value)))
+  /** La session survivra-t-elle à la fermeture ? Faux sur un bureau sans trousseau — le Desk peut le dire. */
+  const persistent = computed(() => !managed || managedState.value?.persistent !== false)
+
+  /**
+   * Ce que l'hôte vient de dire de la session : on le garde, et le calendrier de renouvellement suit. Rend vrai si la
+   * session est ouverte — sur bureau, c'est le processus qui en a décidé, d'après la réponse du serveur.
+   */
+  function adoptManaged(state: ManagedState): boolean {
+    managedState.value = state
+    expiringSoon.value = false
+    if (state.authenticated) notice.value = null
+    schedule()
+    return state.authenticated
+  }
   /**
    * Mes permissions effectives dans l'organisation courante : xauth ne les met PAS dans le jeton, on les lui demande (`/rbac/me/permissions`).
    * `null` tant qu'elles ne sont pas lues. Un confort d'affichage (cacher ce qui serait refusé) : xauth refuse de toute façon ce qu'il ne permet pas.
@@ -195,26 +224,42 @@ export const useSession = defineStore('session', () => {
     return true
   }
 
+  /**
+   * Poster une authentification — la connexion ou l'une de ses étapes — par le chemin de CET hôte.
+   *
+   * Bureau : l'hôte le fait, garde les jetons et dit si la session s'est ouverte ; le corps rendu n'en contient aucun,
+   * mais il porte tout ce qui dit l'étape suivante (organisation à choisir, double authentification, onboarding), et la
+   * suite du code le lit comme avant. Navigateur : la requête part d'ici et `opened` reste faux — c'est `adopt` qui
+   * tranche, plus bas, comme depuis toujours.
+   */
+  type Posted = { status: number; body: LoginBody; opened: boolean }
+  async function postAuth(url: string, payload: Record<string, unknown>, step?: Parameters<NonNullable<typeof managed>['step']>[0]): Promise<Posted | 'offline'> {
+    try {
+      if (managed) {
+        const reply = step ? await managed.step(step, payload) : await managed.login(url, payload)
+        return { status: reply.status, body: reply.body as LoginBody, opened: adoptManaged(reply.state) }
+      }
+      const res = await transport.request({ method: 'POST', url, headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: payload })
+      return { status: res.status, body: (res.json ?? {}) as LoginBody, opened: false }
+    } catch (e) {
+      if (e instanceof NetworkError) return 'offline'
+      throw e
+    }
+  }
+
+  /** La session est-elle ouverte ? Sur bureau le processus l'a déjà décidé ; dans le navigateur, on adopte ici. */
+  const opened = (posted: Posted): boolean => (managed ? posted.opened : adopt(posted.body))
+
   /** `identifier` : une adresse e-mail OU un nom d'utilisateur. Ce qui contient « @ » est une adresse (un nom n'en contient jamais) ; xauth tranche de la même façon. */
   async function login(identifier: string, password: string, tenantId?: string): Promise<LoginOutcome> {
     const typed = identifier.trim()
     if (!config.loginUrl) return { status: 'error', message: t.login.unreachable }
-    let res
-    try {
-      res = await transport.request({
-        method: 'POST',
-        url: config.loginUrl,
-        headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-        body: { ...(typed.includes('@') ? { email: typed } : { username: typed }), password, ...(tenantId ? { tenant_id: tenantId } : {}) },
-      })
-    } catch (e) {
-      if (e instanceof NetworkError) return { status: 'error', message: t.login.unreachable }
-      throw e
-    }
-    if (res.status === 401 || res.status === 400 || res.status === 422) return { status: 'error', message: t.login.badCredentials }
-    if (res.status === 429) return { status: 'error', message: t.login.tooMany }
-    const body = (res.json ?? {}) as LoginBody
-    if (res.status !== 200) return { status: 'error', message: t.login.refused }
+    const posted = await postAuth(config.loginUrl, { ...(typed.includes('@') ? { email: typed } : { username: typed }), password, ...(tenantId ? { tenant_id: tenantId } : {}) })
+    if (posted === 'offline') return { status: 'error', message: t.login.unreachable }
+    const { status: code, body } = posted
+    if (code === 401 || code === 400 || code === 422) return { status: 'error', message: t.login.badCredentials }
+    if (code === 429) return { status: 'error', message: t.login.tooMany }
+    if (code !== 200) return { status: 'error', message: t.login.refused }
     // Compte créé pour lui avec un mot de passe provisoire : AUCUN jeton n'est rendu (rien à adopter), seulement de quoi choisir le sien.
     // Jugé avant tout le reste : sans ce cas, la réponse sans jeton passait pour un refus et l'employé ne pouvait jamais entrer.
     if (body.password_change_required) {
@@ -224,43 +269,42 @@ export const useSession = defineStore('session', () => {
     // Plusieurs organisations : le serveur a DÉJÀ ouvert la session (le refresh_token rendu la représente) ; on choisit, on ne refait pas un login.
     const choices = (body.tenants ?? []).filter((x) => typeof x.id === 'string')
     if (!body.tenant_id && choices.length) {
-      pendingRefresh.value = typeof body.refresh_token === 'string' && body.refresh_token ? body.refresh_token : null
+      // Bureau : le jeton qui représente cette connexion reste dans le processus (il l'a mis en attente).
+      if (!managed) pendingRefresh.value = typeof body.refresh_token === 'string' && body.refresh_token ? body.refresh_token : null
       return { status: 'tenant', tenants: choices.map((x) => ({ id: String(x.id), name: typeof x.name === 'string' ? x.name : typeof x.slug === 'string' ? x.slug : null })) }
     }
     if (body.mfa_required) {
-      if (typeof body.mfa_token === 'string' && body.mfa_token) {
-        mfaToken.value = body.mfa_token
+      // Bureau : le défi reste dans le processus ; `mfaToken` n'est qu'un marqueur pour ouvrir l'écran.
+      if (managed || (typeof body.mfa_token === 'string' && body.mfa_token)) {
+        mfaToken.value = managed ? 'host' : String(body.mfa_token)
         return { status: 'mfa' }
       }
       return { status: 'error', message: t.login.mfaRequired }
     }
     // Compte sans organisation : le jeton d'accès est valide (sans tenant) et servira à créer/rejoindre une organisation.
     if (body.onboarding_required) {
-      if (!adopt(body)) return { status: 'error', message: t.login.refused }
+      if (!opened(posted)) return { status: 'error', message: t.login.refused }
       return { status: 'onboarding' }
     }
-    if (!adopt(body)) return { status: 'error', message: t.login.refused }
+    if (!opened(posted)) return { status: 'error', message: t.login.refused }
     return { status: 'ok' }
   }
 
   /** Échange le jeton de la connexion en cours contre une session dans l'organisation choisie (`/select-tenant`), sans redemander l'identité. */
   async function selectTenant(tenantId: string): Promise<LoginOutcome> {
     const url = authUrl(config.loginUrl, 'select-tenant')
-    const used = pendingRefresh.value
+    // Bureau : le jeton attendu est dans le processus, il n'y a rien à tenir ici.
+    const used = managed ? 'host' : pendingRefresh.value
     if (!url || !used) return { status: 'error', message: t.login.noTenant }
-    let res
-    try {
-      res = await transport.request({ method: 'POST', url, headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: { refresh_token: used, tenant_id: tenantId } })
-    } catch (e) {
-      if (e instanceof NetworkError) return { status: 'error', message: t.login.unreachable }
-      throw e
-    }
-    const body = (res.json ?? {}) as LoginBody
-    if (body.mfa_required && typeof body.mfa_token === 'string' && body.mfa_token) {
-      mfaToken.value = body.mfa_token
+    const posted = await postAuth(url, { refresh_token: used, tenant_id: tenantId }, 'select-tenant')
+    if (posted === 'offline') return { status: 'error', message: t.login.unreachable }
+    const { body } = posted
+    if (body.mfa_required && (managed || (typeof body.mfa_token === 'string' && body.mfa_token))) {
+      // Bureau : le défi reste dans le processus ; `mfaToken` ne sert qu'à ouvrir l'écran.
+      mfaToken.value = managed ? 'host' : String(body.mfa_token)
       return { status: 'mfa' }
     }
-    if (res.status === 200 && adopt(body)) return { status: 'ok' }
+    if (posted.status === 200 && opened(posted)) return { status: 'ok' }
     return { status: 'error', message: t.login.badCredentials }
   }
 
@@ -269,15 +313,9 @@ export const useSession = defineStore('session', () => {
     const url = authUrl(config.loginUrl, 'auth/verify-mfa')
     const challenge = mfaToken.value
     if (!url || !challenge) return { status: 'error', message: t.login.mfaInvalid }
-    let res
-    try {
-      res = await transport.request({ method: 'POST', url, headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: { mfa_token: challenge, code } })
-    } catch (e) {
-      if (e instanceof NetworkError) return { status: 'error', message: t.login.unreachable }
-      throw e
-    }
-    const body = (res.json ?? {}) as LoginBody
-    if (res.status === 200 && adopt(body)) return { status: 'ok' }
+    const posted = await postAuth(url, { mfa_token: challenge, code }, 'verify-mfa')
+    if (posted === 'offline') return { status: 'error', message: t.login.unreachable }
+    if (posted.status === 200 && opened(posted)) return { status: 'ok' }
     return { status: 'error', message: t.login.mfaInvalid }
   }
 
@@ -293,17 +331,11 @@ export const useSession = defineStore('session', () => {
 
   async function setup(step: 'create' | 'join', fields: Record<string, unknown>): Promise<LoginOutcome> {
     const url = authUrl(config.loginUrl, `setup/${step}`)
-    const used = pendingRefresh.value ?? refreshToken.value
+    const used = managed ? 'host' : (pendingRefresh.value ?? refreshToken.value)
     if (!url || !used) return { status: 'error', message: t.login.noTenant }
-    let res
-    try {
-      res = await transport.request({ method: 'POST', url, headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: { refresh_token: used, ...fields } })
-    } catch (e) {
-      if (e instanceof NetworkError) return { status: 'error', message: t.login.unreachable }
-      throw e
-    }
-    const body = (res.json ?? {}) as LoginBody
-    if (res.status === 200 && adopt(body)) return { status: 'ok' }
+    const posted = await postAuth(url, { refresh_token: used, ...fields }, step === 'create' ? 'setup-create' : 'setup-join')
+    if (posted === 'offline') return { status: 'error', message: t.login.unreachable }
+    if (posted.status === 200 && opened(posted)) return { status: 'ok' }
     return { status: 'error', message: t.login.refused }
   }
 
@@ -439,7 +471,7 @@ export const useSession = defineStore('session', () => {
   }
 
   /** Au retour du fournisseur (`#/oauth?…`) : vérifie le nonce puis adopte la session, ou avance d'une étape (MFA, organisation à créer). */
-  function completeOAuth(query: Record<string, unknown>): LoginOutcome {
+  async function completeOAuth(query: Record<string, unknown>): Promise<LoginOutcome> {
     const text = (key: string) => (typeof query[key] === 'string' ? (query[key] as string) : '')
     const expected = host.flow.get(OAUTH_STATE_KEY)
     host.flow.set(OAUTH_STATE_KEY, null)
@@ -454,6 +486,20 @@ export const useSession = defineStore('session', () => {
         return { status: 'mfa' }
       }
       return { status: 'error', message: t.login.mfaRequired }
+    }
+    // Bureau : le retour n'a pas traversé la page — le processus l'a gardé sans l'ouvrir. Le nonce vient d'être
+    // reconnu ci-dessus : c'est MAINTENANT, et pas avant, qu'on lui demande d'adopter.
+    if (managed) {
+      let reply
+      try {
+        reply = await managed.adoptCallback()
+      } catch {
+        return { status: 'error', message: t.login.oauthFailed }
+      }
+      const choices = decodeTenants(String((reply.body as Record<string, unknown>).tenants ?? ''))
+      if (choices.length && !(reply.body as Record<string, unknown>).tenant_id) return { status: 'tenant', tenants: choices }
+      if (!adoptManaged(reply.state)) return { status: 'error', message: t.login.oauthFailed }
+      return String((reply.body as Record<string, unknown>).onboarding ?? '') === 'true' ? { status: 'onboarding' } : { status: 'ok' }
     }
     const body: LoginBody = { access_token: text('access_token'), refresh_token: text('refresh_token') }
     // Plusieurs organisations : le serveur ne choisit pas à la place de l'utilisateur (le refresh_token rendu représente la session ouverte).
@@ -522,6 +568,17 @@ export const useSession = defineStore('session', () => {
    * autre onglet a déjà renouvelé, on l'adopte au lieu d'envoyer un jeton déjà usé (que le serveur refuserait).
    */
   function refresh(): Promise<RefreshOutcome> {
+    // Bureau : l'hôte garde le jeton et sérialise les échanges pour toutes les fenêtres (un verrou de processus).
+    // Il n'y a donc ni lignée, ni verrou entre onglets, ni couple à relire : une seule demande.
+    if (managed) {
+      if (!managedState.value?.renewable) return Promise.resolve('none')
+      inflight ??= managed
+        .refresh()
+        .then((state) => (adoptManaged(state) ? ('ok' as const) : ('rejected' as const)))
+        .catch((e: unknown) => (e instanceof NetworkError ? ('offline' as const) : ('rejected' as const)))
+        .finally(() => (inflight = null))
+      return inflight
+    }
     const url = authUrl(config.loginUrl, 'refresh')
     if (!url || !refreshToken.value) return Promise.resolve('none')
     const name = `xdt.desk.refresh.${lineage.value ?? 'tab'}`
@@ -568,9 +625,9 @@ export const useSession = defineStore('session', () => {
   function schedule(): void {
     clearTimeout(timer)
     const exp = claims.value?.exp
-    if (!token.value || typeof exp !== 'number') return
+    if (!authenticated.value || typeof exp !== 'number') return
     const left = exp * 1000 - Date.now()
-    if (refreshToken.value) {
+    if (managed ? managedState.value?.renewable : refreshToken.value) {
       timer = setTimeout(async () => {
         const out = await refresh()
         if (out === 'ok') return // setToken a déclenché le calendrier suivant
@@ -616,6 +673,16 @@ export const useSession = defineStore('session', () => {
 
   /** À appeler une fois au démarrage : le calendrier suit le jeton, quelle que soit la façon dont il change ; l'onglet écoute les autres. */
   function start(): () => void {
+    if (managed) {
+      // L'hôte EST la session partagée : pas de lignée, pas de couple à diffuser entre fenêtres. On lui demande son
+      // état au démarrage, et le coffre nous prévient quand une autre fenêtre l'a changé.
+      void managed.state().then(adoptManaged).catch(() => {}).finally(resolveManagedReady)
+      const stopManaged = host.session.subscribe?.(() => void managed.state().then(adoptManaged).catch(() => {})) ?? (() => {})
+      return () => {
+        stopManaged()
+        clearTimeout(timer)
+      }
+    }
     tabs.prune(SHARED_TTL_MS, Date.now())
     const stopTabs = tabs.subscribe(onTab)
     const stopStorage = host.session.subscribe?.(onStorage) ?? (() => {})
@@ -631,6 +698,15 @@ export const useSession = defineStore('session', () => {
   // ── Fin de session ──────────────────────────────────────
   /** `forget` : retirer aussi le couple partagé de la lignée (la session est finie pour tous ses onglets). */
   function clear(message: string | null, forget = true): void {
+    if (managed) {
+      // L'hôte oublie la session (le trousseau est vidé) et nous rend l'état vide.
+      void managed.forget().then(adoptManaged).catch(() => (managedState.value = null))
+      pendingRefresh.value = null
+      mfaToken.value = null
+      tenants.value = []
+      notice.value = message
+      return
+    }
     if (forget && lineage.value) tabs.remove(lineage.value)
     setToken(null)
     pendingRefresh.value = null
@@ -642,10 +718,12 @@ export const useSession = defineStore('session', () => {
   /** Déconnexion voulue : la session est aussi révoquée côté serveur (au mieux : sans réponse, on se déconnecte quand même). */
   function logout(message: string | null = null): void {
     const url = authUrl(config.loginUrl, 'logout')
-    const used = refreshToken.value
+    // Bureau : la révocation passe par l'hôte, qui met le jeton — la page ne l'a plus.
+    const used = managed ? 'host' : refreshToken.value
     // Les autres onglets de la lignée partagent cette session, que le serveur va révoquer : ils se déconnectent aussi.
     if (lineage.value) tabs.post({ type: 'logout', lineage: lineage.value })
-    if (url && used) {
+    // Bureau : `clear` appelle `managed.forget`, qui révoque côté serveur avant d'oublier — seul le processus a le jeton.
+    if (url && used && !managed) {
       void transport
         .request({ method: 'POST', url, headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: { refresh_token: used } })
         .catch(() => {})
@@ -655,7 +733,7 @@ export const useSession = defineStore('session', () => {
 
   /** Appelé quand le serveur répond 401 et que le renouvellement n'a rien donné : jeton expiré ou révoqué. Rien à révoquer. */
   function expire(): void {
-    if (token.value) clear(t.login.sessionExpired)
+    if (managed ? managedState.value?.authenticated : token.value) clear(t.login.sessionExpired)
   }
 
   return {
@@ -669,6 +747,7 @@ export const useSession = defineStore('session', () => {
     tenant,
     user,
     authenticated,
+    persistent,
     permissions,
     platformAdmin,
     loadPermissions,
@@ -691,6 +770,7 @@ export const useSession = defineStore('session', () => {
     loadTenants,
     switchTenant,
     refresh,
+    whenReady: () => managedReady,
     start,
     logout,
     expire,

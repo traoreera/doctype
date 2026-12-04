@@ -40,7 +40,7 @@ async function chooseTenant(): Promise<void> {
 }
 
 onMounted(async () => {
-  const out = session.completeOAuth(route.query)
+  const out = await session.completeOAuth(route.query)
   if (out.status === 'ok') return await finish()
   if (out.status === 'onboarding') return void router.replace({ name: 'onboarding' })
   if (out.status === 'mfa') return void router.replace({ name: 'login', query: route.query.next ? { next: route.query.next } : {} })

@@ -7,7 +7,8 @@ import { HostRefusal, memoryKeyValue, type DeskHost, type HostCapability, type S
 import type { Transport } from '@/lib/transport'
 import { DEEP_LINK_SCHEME } from './deeplink'
 import { isExternal } from './links'
-import { vaultTabSync, type Vault } from './vault'
+import type { ManagedSession } from '@/lib/host'
+import type { Vault } from './vault'
 
 /** Les gestes que seul le processus de l'application sait faire. */
 export interface DesktopShell {
@@ -22,7 +23,14 @@ export interface DesktopShell {
 /** Le retour OAuth d'xauth vers une application de bureau (sa cible par défaut : `vendor/auth/src/services/oauth.py`). */
 export const OAUTH_DEEP_LINK = `${DEEP_LINK_SCHEME}://oauth-callback`
 
-export function desktopHost(o: { vault: Vault; shell: DesktopShell; transport: Transport; unavailable?: Partial<Record<HostCapability, string>> }): DeskHost {
+export function desktopHost(o: {
+  vault: Vault
+  shell: DesktopShell
+  transport: Transport
+  unavailable?: Partial<Record<HostCapability, string>>
+  /** La session tenue par le PROCESSUS (trousseau de l'OS). Absente dans un test qui veut l'ancien chemin. */
+  managed?: ManagedSession
+}): DeskHost {
   const save = async (filename: string, bytes: Uint8Array): Promise<SaveOutcome> => ((await o.shell.saveFile(filename, bytes)) ? 'saved' : 'cancelled')
   const outside = async (url: string): Promise<void> => {
     if (!isExternal(url)) throw new HostRefusal(`Adresse non ouverte : « ${url} » n'est ni une page web, ni un courriel, ni un numéro`)
@@ -30,13 +38,14 @@ export function desktopHost(o: { vault: Vault; shell: DesktopShell; transport: T
   }
   return {
     kind: 'desktop',
+    // Le processus tient les jetons : la page n'en voit aucun, et chaque geste qui en consomme un passe par lui.
+    ...(o.managed ? { managed: o.managed } : {}),
     // Quitter le Desk ou ouvrir à côté : en bureau c'est le même geste, la WebView ne navigue dans aucun des deux cas.
     leave: outside,
     openExternal: outside,
     session: o.vault,
     // Le nonce OAuth reste dans la mémoire de CETTE fenêtre : un lien profond arrive à toutes, seule celle qui a ouvert le fournisseur doit l'accepter.
     flow: memoryKeyValue(),
-    tabs: () => vaultTabSync(o.vault),
     unavailable: o.unavailable ?? {},
     oauth: { redirect: OAUTH_DEEP_LINK, strict: true },
     async openWindow(route) {

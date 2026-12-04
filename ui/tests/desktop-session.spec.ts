@@ -201,16 +201,16 @@ describe('plusieurs fenêtres, UNE session', () => {
     expect([...hub.values.keys()]).toEqual([])
   })
 
-  it('une fenêtre fermée en plein échange ne bloque pas les autres : son verrou a une échéance', async () => {
+  it('une fenêtre fermée en tenant le verrou ne bloque pas les autres : il a une échéance', async () => {
+    // Le magasin de session ne prend PLUS ce verrou : depuis que le processus tient les jetons, c'est lui qui
+    // sérialise les renouvellements pour toutes les fenêtres (`session.rs`, `renewing`). Le coffre garde cependant
+    // la capacité, et sa propriété — un verrou orphelin finit par tomber — reste vérifiée ici, directement.
     let now = 1_000
     const hub = memoryVaultHub(() => now)
-    const srv = server()
-    const main = await windowOf(hub, srv.transport, 'main')
-    await main.session.login('alice@acme.test', 'pw')
-    await settle()
+    const vault = await Vault.open(hub.backend('main'), 'main')
     expect(await hub.backend('fantome').lock(REFRESH_LOCK, 'fantome', LOCK_TTL_MS)).toBe(true)
     let done = false
-    const waiting = main.host.tabs().withLock('le nom que le magasin de session donne', async () => (done = true))
+    const waiting = vault.withLock(REFRESH_LOCK, async () => (done = true))
     await settle(100)
     expect(done).toBe(false) // tenu par la fenêtre fantôme
     now += LOCK_TTL_MS + 1
@@ -244,10 +244,10 @@ describe('OAuth par lien profond', () => {
     await main.session.oauthAuthorizeUrl('google')
     const nonce = new URL(sent.at(-1)!.url).searchParams.get('app_state')!
     const back = { access_token: access(7), refresh_token: 'r-oauth', app_state: nonce }
-    expect(main.session.completeOAuth(back)).toEqual({ status: 'ok' })
+    expect(await main.session.completeOAuth(back)).toEqual({ status: 'ok' })
     expect(main.session.authenticated).toBe(true)
     expect(main.session.oauthPending()).toBe(false)
-    expect(main.session.completeOAuth(back)).toMatchObject({ status: 'error' }) // rejoué : le nonce a servi
+    expect(await main.session.completeOAuth(back)).toMatchObject({ status: 'error' }) // rejoué : le nonce a servi
   })
 
   it.each([
@@ -259,7 +259,7 @@ describe('OAuth par lien profond', () => {
     const main = await windowOf(memoryVaultHub(), transport, 'main')
     await main.session.oauthAuthorizeUrl('google')
     const nonce = new URL(sent.at(-1)!.url).searchParams.get('app_state')!
-    expect(main.session.completeOAuth({ access_token: access(9), refresh_token: 'attaquant', ...forged(nonce) })).toMatchObject({ status: 'error' })
+    expect(await main.session.completeOAuth({ access_token: access(9), refresh_token: 'attaquant', ...forged(nonce) })).toMatchObject({ status: 'error' })
     expect(main.session.authenticated).toBe(false)
     expect(main.session.token).toBeNull()
   })
@@ -268,7 +268,7 @@ describe('OAuth par lien profond', () => {
     const { transport } = server()
     const main = await windowOf(memoryVaultHub(), transport, 'main')
     expect(main.session.oauthPending()).toBe(false)
-    expect(main.session.completeOAuth({ access_token: access(9), refresh_token: 'attaquant', app_state: 'abc' })).toMatchObject({ status: 'error' })
+    expect(await main.session.completeOAuth({ access_token: access(9), refresh_token: 'attaquant', app_state: 'abc' })).toMatchObject({ status: 'error' })
     expect(main.session.token).toBeNull()
   })
 
@@ -280,8 +280,8 @@ describe('OAuth par lien profond', () => {
     await main.session.oauthAuthorizeUrl('google')
     const nonce = new URL(sent.at(-1)!.url).searchParams.get('app_state')!
     expect(second.session.oauthPending()).toBe(false)
-    expect(second.session.completeOAuth({ access_token: access(7), refresh_token: 'r-oauth', app_state: nonce })).toMatchObject({ status: 'error' })
-    expect(main.session.completeOAuth({ access_token: access(7), refresh_token: 'r-oauth', app_state: nonce })).toEqual({ status: 'ok' })
+    expect(await second.session.completeOAuth({ access_token: access(7), refresh_token: 'r-oauth', app_state: nonce })).toMatchObject({ status: 'error' })
+    expect(await main.session.completeOAuth({ access_token: access(7), refresh_token: 'r-oauth', app_state: nonce })).toEqual({ status: 'ok' })
     await settle()
     expect(second.session.authenticated).toBe(true) // par le coffre, comme toute connexion
   })
@@ -291,13 +291,13 @@ describe('OAuth par lien profond', () => {
     const main = await windowOf(memoryVaultHub(), transport, 'main')
     await main.session.oauthAuthorizeUrl('google')
     let nonce = new URL(sent.at(-1)!.url).searchParams.get('app_state')!
-    expect(main.session.completeOAuth({ mfa_required: 'true', mfa_token: 'défi', app_state: nonce, access_token: '', refresh_token: '' })).toEqual({ status: 'mfa' })
+    expect(await main.session.completeOAuth({ mfa_required: 'true', mfa_token: 'défi', app_state: nonce, access_token: '', refresh_token: '' })).toEqual({ status: 'mfa' })
     expect(main.session.token).toBeNull()
     expect(main.session.mfaToken).toBe('défi')
     await main.session.oauthAuthorizeUrl('google')
     nonce = new URL(sent.at(-1)!.url).searchParams.get('app_state')!
     const tenants = btoa(JSON.stringify([{ id: 'a', name: 'Acme' }, { id: 'b', name: 'Beta' }]))
-    expect(main.session.completeOAuth({ tenants, refresh_token: 'r0', access_token: '', app_state: nonce })).toMatchObject({ status: 'tenant' })
+    expect(await main.session.completeOAuth({ tenants, refresh_token: 'r0', access_token: '', app_state: nonce })).toMatchObject({ status: 'tenant' })
     expect(main.session.token).toBeNull()
   })
 })

@@ -41,14 +41,71 @@ export type HostCapability = (typeof HOST_CAPABILITIES)[number]
 /** L'utilisateur a choisi où enregistrer, ou a refermé le dialogue. Un échec d'écriture lève. */
 export type SaveOutcome = 'saved' | 'cancelled'
 
+/** Ce que le Desk sait d'une session que l'HÔTE tient à sa place. Jamais un jeton : seulement de quoi afficher et dater. */
+export interface ManagedState {
+  authenticated: boolean
+  /** La charge utile du jeton d'accès (`sub`, `tenant_id`, `exp`…), ou `null`. Rien de secret. */
+  claims: Record<string, unknown> | null
+  /** La session survivra-t-elle à la fermeture ? Faux : pas de trousseau sur cette machine, et le Desk le dit. */
+  persistent: boolean
+  /** Le serveur a-t-il donné de quoi renouveler ? */
+  renewable: boolean
+}
+
+/** Ce qu'une connexion rend quand l'hôte la conduit : le parcours reste à la page, les jetons restent chez l'hôte. */
+export interface ManagedLogin {
+  status: number
+  /** Le corps de la réponse, SANS aucun jeton : la page y lit ce qui reste à faire (organisation, MFA, onboarding). */
+  body: Record<string, unknown>
+  state: ManagedState
+}
+
+/**
+ * Un hôte qui tient la SESSION lui-même, et à qui la page ne demande jamais de jeton (bureau : le trousseau de l'OS,
+ * l'en-tête `Authorization` posé par le processus). Absent : la page tient ses jetons comme avant (navigateur).
+ */
+export interface ManagedSession {
+  state(): Promise<ManagedState>
+  /** Poste les identifiants à `url` et garde ce qu'elle rend. */
+  login(url: string, body: unknown): Promise<ManagedLogin>
+  /**
+   * Une ÉTAPE de la connexion, quand le serveur n'a pas ouvert la session du premier coup : choisir son organisation,
+   * confirmer la double authentification, créer ou rejoindre une organisation. La page dit laquelle et avec quoi ;
+   * l'hôte met le jeton, qu'elle n'a plus.
+   */
+  step(action: 'select-tenant' | 'verify-mfa' | 'setup-create' | 'setup-join', fields: Record<string, unknown>): Promise<ManagedLogin>
+  /**
+   * Adopter le RETOUR d'un fournisseur d'identité que l'hôte a gardé sans l'ouvrir. À n'appeler qu'APRÈS avoir
+   * reconnu son nonce : un lien profond est une entrée non fiable, et l'ordre fait la sécurité. Le retour ne se
+   * reprend qu'une fois.
+   */
+  adoptCallback(): Promise<ManagedLogin>
+  /** Échange le jeton de renouvellement. Sérialisé par l'hôte : il ne sert qu'une fois. */
+  refresh(): Promise<ManagedState>
+  /** Oublie la session (la révocation côté serveur est une requête ordinaire, faite avant). */
+  forget(): Promise<ManagedState>
+}
+
 export interface DeskHost {
   kind: 'web' | 'desktop'
+  /**
+   * L'hôte tient-il la session ? Bureau : oui — les jetons ne traversent plus la page. Navigateur : absent, et
+   * `session` ci-dessous reste le stockage des jetons, comme depuis toujours.
+   */
+  managed?: ManagedSession
   /** Les jetons de la session (accès, renouvellement, lignée). Navigateur : `sessionStorage`, par onglet. Bureau : le coffre du processus. */
   session: KeyValue
   /** Ce qui ne vaut que pour CETTE fenêtre et ne doit jamais être partagé : le nonce d'une connexion OAuth en cours. */
   flow: KeyValue
-  /** Ce que les fenêtres d'une même session se passent (`lib/tabsync`). Appelé une fois, par le magasin de session. */
-  tabs(): TabSync
+  /**
+   * Ce que les ONGLETS d'une même session se passent (`lib/tabsync`) : le couple de jetons d'une lignée, et le verrou
+   * qui sérialise leur rotation. Appelé une fois, par le magasin de session.
+   *
+   * Absent quand l'hôte TIENT la session (`managed`) : le processus est alors la session partagée de toutes les
+   * fenêtres — il garde les jetons et sérialise lui-même les renouvellements. Il n'y a plus de lignée à suivre, ni
+   * rien à se passer d'une fenêtre à l'autre.
+   */
+  tabs?(): TabSync
   /** Les capacités que cet hôte n'offre pas, chacune avec sa raison (affichable). */
   unavailable: Partial<Record<HostCapability, string>>
   oauth: {
