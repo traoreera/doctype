@@ -231,6 +231,16 @@ async def scenario_field_values(env: Env):
         assert await q.field_values(defn, "country", filters={}, scope=ALL) == [None, None]
 
 
+async def scenario_grouped_values(env: Env):
+    """Les paires (clé, valeur) d'une somme regroupée (`tx.sum(…, by=)`) ne viennent que du tenant de l'appelant."""
+    defn = env.customer.definition
+    async with env.q(B) as q:
+        # A a un client qui cite « FR » : cette clé n'existe pas chez B, dont les clients n'ont aucun pays.
+        assert sorted(await q.grouped_values(defn, "customer_name", "country", filters={}, scope=ALL)) == [
+            (None, f"{B}:only-b"), (None, f"{B}:shared")]
+        assert await q.grouped_values(defn, "customer_name", "country", filters={"customer_name": f"{A}:needle"}, scope=ALL) == []
+
+
 async def scenario_aggregate(env: Env):
     """Un total, un regroupement ou une série de temps ne comptent jamais les documents d'un autre tenant."""
     defn = env.customer.definition
@@ -940,6 +950,7 @@ SCENARIOS = {
     "search": scenario_search,
     "aggregate": scenario_aggregate,
     "field_values": scenario_field_values,
+    "grouped_values": scenario_grouped_values,
     "add_file": scenario_files,
     "get_files": scenario_files,
     "file_cited": scenario_files,

@@ -65,6 +65,22 @@ def build(db, tables, hooks: dict[str, object], slip=SLIP) -> DocumentService:
     return DocumentService(reg, db, tables, _Log(), hooks=registry)
 
 
+async def test_un_before_save_somme_par_salarie_en_une_lecture(db, tables) -> None:
+    """`event.sum(…, by=)` : la somme de CHAQUE salarié en une lecture, dans un `before_save` comme dans un hook transactionnel."""
+
+    async def slip(event: HookEvent) -> None:
+        totals = await event.sum("Sheet", "hours", {"docstatus": 1}, by="worker")
+        event.data["hours"] = str(totals.get(event.data["worker"], Decimal("0.00")))
+        event.data["sheets"] = len(totals)  # le nombre de salariés qui ont des heures soumises
+
+    svc = build(db, tables, {"lab.slip": slip})
+    for worker, hours in (("aminata", "7.50"), ("aminata", "2.25"), ("moussa", "1.00")):
+        sheet = await svc.create(CTX, "Sheet", {"worker": worker, "hours": hours})
+        await svc.submit(CTX, "Sheet", sheet["name"], sheet["version"])
+    slip_doc = await svc.create(CTX, "Slip", {"worker": "aminata"})
+    assert (slip_doc["data"]["hours"], slip_doc["data"]["sheets"]) == ("9.75", 2)
+
+
 async def test_un_before_save_additionne_les_pieces_soumises_du_salarie(db, tables) -> None:
     """Le cas réel : un bulletin qui lit, au moment où il se calcule, les feuilles d'heures SOUMISES de son salarié."""
 

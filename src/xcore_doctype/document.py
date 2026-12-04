@@ -42,7 +42,7 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, tzinfo
 from functools import cached_property
 from types import MappingProxyType
-from typing import Any, AsyncIterator, Awaitable, Callable, Mapping, Protocol, Sequence
+from typing import Any, AsyncIterator, Awaitable, Callable, Mapping, Protocol, Sequence, overload
 
 from . import aggregation, compute, fieldtypes, integrity, memory
 from .builder import NO_RULES, NO_WORKFLOW_RULES, CompiledDocType, FormRules, WorkflowRules, required_defaults, same_value
@@ -3342,6 +3342,43 @@ class _TxWrites:
         self.jobs = self.jobs or other.jobs
 
 
+# Les champs qui REGROUPENT une somme (`tx.sum(…, by=)`) : une clé lue de la même façon sur les deux bases, c'est-à-dire une chaîne
+# JSON — un texte, un choix, un lien, une date (forme canonique `AAAA-MM-JJ`). Ni un nombre (un nombre JSON revient en texte d'un
+# côté, en nombre de l'autre), ni une case (absente, nulle et fausse sont un seul état pour `same_value`, trois clés pour un groupe),
+# ni un lien DYNAMIQUE : sa valeur n'est qu'un nom, que deux types visés peuvent porter (le client et le fournisseur « ACME ») — leurs
+# montants iraient sous une seule clé. Ajouter un type ici élargit un contrat publié ; en retirer un le casserait.
+SUM_BY_TYPES = ("Text", "Select", "Link", "Date")
+
+
+def _exact_sum(values: Any, field: FieldDef) -> Decimal:
+    """La somme EXACTE de valeurs brutes d'un champ Decimal ou Currency, à l'échelle que le champ déclare.
+
+    En `Decimal`, valeur par valeur : le SUM du SQL passe par un double sous SQLite. Chaque valeur stockée se lit exactement (chaîne
+    canonique) ; le total sort à l'échelle que le champ déclare AUJOURD'HUI (`quantize`, pas `canonical`, qui lèverait pour une valeur
+    écrite quand le champ avait plus de décimales). Dans un contexte LARGE : le contexte par défaut arrondit à 28 chiffres significatifs,
+    et une valeur fait déjà 18 chiffres (`decimals.MAX_DIGITS`) — additionner beaucoup de grands montants y perdrait des unités en
+    silence, alors que `sum` promet un total EXACT. `MAX_DIGITS` de valeur + 20 chiffres de marge couvrent 10^20 lignes."""
+    with localcontext() as ctx:
+        ctx.prec = MAX_DIGITS + 20
+        total = sum((Decimal(v) for v in values if v is not None), Decimal(0))
+        return total.quantize(Decimal(1).scaleb(-int(field.decimals or 0)))
+
+
+def _exact_sums(pairs: Any, field: FieldDef) -> dict[Any, Decimal]:
+    """La même somme exacte, une par clé, en un seul passage sur les paires (clé, valeur brute) de `Query.grouped_values`.
+
+    Un total COURANT par clé, jamais la liste de ses valeurs : la lecture tient déjà toutes les paires en mémoire (comme `sum` tient
+    toutes ses valeurs), une seconde copie par clé la doublerait. Même contexte large et même échelle que `_exact_sum` ; une clé dont
+    aucun document ne porte de montant vaut 0 à l'échelle du champ."""
+    unit = Decimal(1).scaleb(-int(field.decimals or 0))
+    with localcontext() as ctx:
+        ctx.prec = MAX_DIGITS + 20
+        totals: dict[Any, Decimal] = {}
+        for key, value in pairs:
+            totals[key] = totals.get(key, Decimal(0)) + (Decimal(value) if value is not None else Decimal(0))
+        return {key: total.quantize(unit) for key, total in totals.items()}
+
+
 class _Readings:
     """`HookReadings` : ce qu'un hook LIT dans la transaction ouverte par le service, sans le droit d'y écrire.
 
@@ -3398,23 +3435,30 @@ class _Readings:
         )
         return [self._svc._present(d) for d in docs]
 
-    async def sum(self, doctype: str, field: str, filters: Mapping[str, Any] | None = None) -> Decimal:
+    @overload
+    async def sum(self, doctype: str, field: str, filters: Mapping[str, Any] | None = None, *, by: None = None) -> Decimal: ...
+    @overload
+    async def sum(self, doctype: str, field: str, filters: Mapping[str, Any] | None = None, *, by: str) -> dict[Any, Decimal]: ...
+    async def sum(
+        self, doctype: str, field: str, filters: Mapping[str, Any] | None = None, *, by: str | None = None,
+    ) -> Decimal | dict[Any, Decimal]:
         compiled = self._searchable(doctype)
         target = compiled.definition.field_map.get(field) if isinstance(field, str) else None
         if target is None or target.fieldtype not in DECIMAL_TYPES:
             raise ValidationFailed(f"{compiled.definition.name}.{field} n'est pas un champ Decimal ou Currency : il ne se somme pas", code="not_summable")
+        if by is not None:
+            key = compiled.definition.field_map.get(by) if isinstance(by, str) else None
+            if key is None or key.fieldtype not in SUM_BY_TYPES:
+                raise ValidationFailed(
+                    f"{compiled.definition.name}.{by} ne regroupe pas une somme : il faut un champ {', '.join(SUM_BY_TYPES)}",
+                    code="not_groupable",
+                )
         coerced = aggregation.validate_filters(compiled, filters)
-        values = await self._q.field_values(compiled.definition, field, filters=coerced, scope=Scope.everything("read"))
-        # En `Decimal`, valeur par valeur : le SUM du SQL passe par un double sous SQLite. Chaque valeur stockée se lit exactement
-        # (chaîne canonique) ; le total sort à l'échelle que le champ déclare AUJOURD'HUI (`quantize`, pas `canonical`, qui lèverait
-        # pour une valeur écrite quand le champ avait plus de décimales).
-        # Dans un contexte LARGE : le contexte par défaut arrondit à 28 chiffres significatifs, et une valeur fait déjà 18 chiffres
-        # (`decimals.MAX_DIGITS`) — additionner beaucoup de grands montants y perdrait des unités en silence, alors que cette
-        # méthode promet un total EXACT. `MAX_DIGITS` de valeur + 20 chiffres de marge couvrent 10^20 lignes.
-        with localcontext() as ctx:
-            ctx.prec = MAX_DIGITS + 20
-            total = sum((Decimal(v) for v in values if v is not None), Decimal(0))
-            return total.quantize(Decimal(1).scaleb(-int(target.decimals or 0)))
+        if by is None:
+            return _exact_sum(await self._q.field_values(compiled.definition, field, filters=coerced, scope=Scope.everything("read")), target)
+        # UNE lecture pour toutes les clés : une somme par clé relirait tout le type autant de fois (le JSON n'est pas indexé) —
+        # 440 lectures d'un grand livre de 40 000 écritures pour les comptes de gestion d'un plan SYSCOHADA, 20 s sous SQLite.
+        return _exact_sums(await self._q.grouped_values(compiled.definition, field, by, filters=coerced, scope=Scope.everything("read")), target)
 
 
 class _Transaction(_Readings):

@@ -38,6 +38,9 @@ sans elle (mutation vérifiée), une méthode publique de `Query` a son scénari
 - `find(doctype, filters, *, order_by=None, limit=500, lock=False)` → la liste des documents qui répondent aux
   filtres, lus DANS la transaction (un hook voit ce qu'il vient d'écrire) ;
 - `sum(doctype, field, filters)` → un `Decimal` exact (un Decimal ou Currency seulement ; un Number refusé).
+- `sum(doctype, field, filters, by=<champ>)` → `{valeur: Decimal}` en UNE lecture (ajouté le 3 déc. 2026 pour la clôture
+  d'exercice de l'ERP, qui solde chaque compte de gestion : une somme par compte relisait tout le grand livre 440 fois, 20 s sous
+  SQLite pour 40 000 écritures).
 
 Mêmes filtres typés que la liste (`coerce_filter`), même tenant (`Query._scope`), périmètre système (code de
 confiance, comme le reste de `tx`). `lock=True` pose `FOR UPDATE` sur PostgreSQL ; SQLite n'a pas de verrou de
