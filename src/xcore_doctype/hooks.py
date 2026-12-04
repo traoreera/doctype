@@ -26,7 +26,7 @@ import json
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
-from typing import Any, Awaitable, Callable, Literal, Mapping, Protocol
+from typing import Any, Awaitable, Callable, Literal, Mapping, Protocol, overload
 
 from .context import RequestContext
 from .errors import ConfigurationError, DoctypeError, HookRegistrationError
@@ -132,6 +132,10 @@ class HookTransaction(Protocol):
         (PostgreSQL ; SQLite n'a pas de verrou de ligne et compte sur la première écriture). C'est ainsi qu'une annulation retrouve SES
         écritures. Un type virtuel ne se cherche pas ici (`not_in_transaction`)."""
 
+    @overload
+    async def sum(self, doctype: str, field: str, filters: Mapping[str, Any] | None = None, *, by: None = None) -> Decimal: ...
+    @overload
+    async def sum(self, doctype: str, field: str, filters: Mapping[str, Any] | None = None, *, by: str) -> dict[Any, Decimal]: ...
     async def sum(
         self, doctype: str, field: str, filters: Mapping[str, Any] | None = None, *, by: str | None = None,
     ) -> Decimal | dict[Any, Decimal]:
@@ -141,7 +145,8 @@ class HookTransaction(Protocol):
 
         `by=<champ>` (un texte, un choix, un lien ou une date) rend `{valeur du champ: somme}` — le solde de CHAQUE compte —, en une
         seule lecture : une clé par valeur rencontrée (`None` pour les documents qui n'en ont pas), chaque somme exacte à l'échelle du
-        champ. Un autre genre de champ est refusé (`not_groupable`)."""
+        champ. Un autre genre de champ est refusé (`not_groupable`), un lien dynamique compris : son nom seul ne dit pas quel document
+        il vise (le client et le fournisseur « ACME »)."""
 
     async def create(self, doctype: str, data: Mapping[str, Any], *, name: str | None = None) -> dict[str, Any]:
         """Crée un document en brouillon. `name` : un nom choisi par le hook (un nom déjà pris échoue en 409 `already_exists`)."""
@@ -174,6 +179,10 @@ class HookReadings(Protocol):
     ) -> list[dict[str, Any]]:
         """Les documents de ce type (même tenant) qui répondent aux filtres, lus DANS la transaction du hook."""
 
+    @overload
+    async def sum(self, doctype: str, field: str, filters: Mapping[str, Any] | None = None, *, by: None = None) -> Decimal: ...
+    @overload
+    async def sum(self, doctype: str, field: str, filters: Mapping[str, Any] | None = None, *, by: str) -> dict[Any, Decimal]: ...
     async def sum(
         self, doctype: str, field: str, filters: Mapping[str, Any] | None = None, *, by: str | None = None,
     ) -> Decimal | dict[Any, Decimal]:
@@ -247,6 +256,10 @@ class HookEvent:
         """
         return await self._readings().find(doctype, filters, order_by=order_by, descending=descending, limit=limit)
 
+    @overload
+    async def sum(self, doctype: str, field: str, filters: Mapping[str, Any] | None = None, *, by: None = None) -> Decimal: ...
+    @overload
+    async def sum(self, doctype: str, field: str, filters: Mapping[str, Any] | None = None, *, by: str) -> dict[Any, Decimal]: ...
     async def sum(
         self, doctype: str, field: str, filters: Mapping[str, Any] | None = None, *, by: str | None = None,
     ) -> Decimal | dict[Any, Decimal]:

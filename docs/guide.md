@@ -522,6 +522,7 @@ async def daily(self, job):                    # job.tenant_id : l'organisation 
 filtres)` (exact), `today`. Un refus annule tout, état du document compris. Un hook qui lit puis écrit **verrouille** (`lock=True`).
 `sum(…, by="account")` rend `{valeur: somme}` — le solde de CHAQUE compte — en une seule lecture (un champ texte, choix, lien ou
 date ; `None` pour les documents sans valeur) : une somme par clé relirait tout le type autant de fois, le JSON n'étant pas indexé.
+Un lien DYNAMIQUE est refusé comme clé (`not_groupable`) : son nom seul ne dit pas quel document il vise.
 
 `HookEvent` porte `event`, `ctx`, `doctype`, `name` (`None` pendant la création d'un type numéroté), `data`, `old`.
 

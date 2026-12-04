@@ -42,7 +42,7 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, tzinfo
 from functools import cached_property
 from types import MappingProxyType
-from typing import Any, AsyncIterator, Awaitable, Callable, Mapping, Protocol, Sequence
+from typing import Any, AsyncIterator, Awaitable, Callable, Mapping, Protocol, Sequence, overload
 
 from . import aggregation, compute, fieldtypes, integrity, memory
 from .builder import NO_RULES, NO_WORKFLOW_RULES, CompiledDocType, FormRules, WorkflowRules, required_defaults, same_value
@@ -3344,8 +3344,10 @@ class _TxWrites:
 
 # Les champs qui REGROUPENT une somme (`tx.sum(…, by=)`) : une clé lue de la même façon sur les deux bases, c'est-à-dire une chaîne
 # JSON — un texte, un choix, un lien, une date (forme canonique `AAAA-MM-JJ`). Ni un nombre (un nombre JSON revient en texte d'un
-# côté, en nombre de l'autre), ni une case (absente, nulle et fausse sont un seul état pour `same_value`, trois clés pour un groupe).
-SUM_BY_TYPES = ("Text", "Select", "Link", "DynamicLink", "Date")
+# côté, en nombre de l'autre), ni une case (absente, nulle et fausse sont un seul état pour `same_value`, trois clés pour un groupe),
+# ni un lien DYNAMIQUE : sa valeur n'est qu'un nom, que deux types visés peuvent porter (le client et le fournisseur « ACME ») — leurs
+# montants iraient sous une seule clé. Ajouter un type ici élargit un contrat publié ; en retirer un le casserait.
+SUM_BY_TYPES = ("Text", "Select", "Link", "Date")
 
 
 def _exact_sum(values: Any, field: FieldDef) -> Decimal:
@@ -3360,6 +3362,21 @@ def _exact_sum(values: Any, field: FieldDef) -> Decimal:
         ctx.prec = MAX_DIGITS + 20
         total = sum((Decimal(v) for v in values if v is not None), Decimal(0))
         return total.quantize(Decimal(1).scaleb(-int(field.decimals or 0)))
+
+
+def _exact_sums(pairs: Any, field: FieldDef) -> dict[Any, Decimal]:
+    """La même somme exacte, une par clé, en un seul passage sur les paires (clé, valeur brute) de `Query.grouped_values`.
+
+    Un total COURANT par clé, jamais la liste de ses valeurs : la lecture tient déjà toutes les paires en mémoire (comme `sum` tient
+    toutes ses valeurs), une seconde copie par clé la doublerait. Même contexte large et même échelle que `_exact_sum` ; une clé dont
+    aucun document ne porte de montant vaut 0 à l'échelle du champ."""
+    unit = Decimal(1).scaleb(-int(field.decimals or 0))
+    with localcontext() as ctx:
+        ctx.prec = MAX_DIGITS + 20
+        totals: dict[Any, Decimal] = {}
+        for key, value in pairs:
+            totals[key] = totals.get(key, Decimal(0)) + (Decimal(value) if value is not None else Decimal(0))
+        return {key: total.quantize(unit) for key, total in totals.items()}
 
 
 class _Readings:
@@ -3418,6 +3435,10 @@ class _Readings:
         )
         return [self._svc._present(d) for d in docs]
 
+    @overload
+    async def sum(self, doctype: str, field: str, filters: Mapping[str, Any] | None = None, *, by: None = None) -> Decimal: ...
+    @overload
+    async def sum(self, doctype: str, field: str, filters: Mapping[str, Any] | None = None, *, by: str) -> dict[Any, Decimal]: ...
     async def sum(
         self, doctype: str, field: str, filters: Mapping[str, Any] | None = None, *, by: str | None = None,
     ) -> Decimal | dict[Any, Decimal]:
@@ -3437,10 +3458,7 @@ class _Readings:
             return _exact_sum(await self._q.field_values(compiled.definition, field, filters=coerced, scope=Scope.everything("read")), target)
         # UNE lecture pour toutes les clés : une somme par clé relirait tout le type autant de fois (le JSON n'est pas indexé) —
         # 440 lectures d'un grand livre de 40 000 écritures pour les comptes de gestion d'un plan SYSCOHADA, 20 s sous SQLite.
-        groups: dict[Any, list[Any]] = {}
-        for value_of_key, value in await self._q.grouped_values(compiled.definition, field, by, filters=coerced, scope=Scope.everything("read")):
-            groups.setdefault(value_of_key, []).append(value)
-        return {k: _exact_sum(values, target) for k, values in groups.items()}
+        return _exact_sums(await self._q.grouped_values(compiled.definition, field, by, filters=coerced, scope=Scope.everything("read")), target)
 
 
 class _Transaction(_Readings):
