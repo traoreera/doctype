@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.schema import CreateColumn
 
 from ..errors import ConfigurationError
-from .tables import SystemTables
+from .tables import DOCUMENT_TABLE, SystemTables
 
 _HINT = (
     "xcore-doctype exige une base asynchrone : dans integration.yaml, utilisez "
@@ -45,6 +45,7 @@ async def create_system_tables(db: Any, tables: SystemTables) -> None:
         conn = await session.connection()
         await conn.run_sync(tables.metadata.create_all)
         await conn.run_sync(_add_missing_columns, tables)
+        await conn.run_sync(_ensure_indexes, tables)
 
 
 def _add_missing_columns(conn: Any, tables: SystemTables) -> None:
@@ -66,3 +67,16 @@ def _add_missing_columns(conn: Any, tables: SystemTables) -> None:
                 )
             ddl = str(CreateColumn(column).compile(dialect=conn.dialect))
             conn.execute(text(f"ALTER TABLE {table.name} ADD COLUMN {ddl}"))
+
+
+def _ensure_indexes(conn: Any, tables: SystemTables) -> None:
+    """Les index que `create_all` ne pose pas : ils n'existent pas dans les métadonnées (SQLite n'a pas d'équivalent GIN,
+    et un index B-tree sur le JSON n servirait à rien — `data` y est du texte). Créés à chaud, `IF NOT EXISTS`, PostgreSQL
+    seul : `data @> …` (liens dans les tables filles, `_points_to`) devient indexé au lieu d'un scan de la table.
+
+    Les filtres `data->>'champ' = valeur` de la liste n'en profitent PAS : GIN n'indexe que la contenance. Leur index
+    demande des colonnes promues (phase B), pas un index de plus ici.
+    """
+    if conn.dialect.name != "postgresql" or DOCUMENT_TABLE not in tables.metadata.tables:
+        return
+    conn.execute(text(f"CREATE INDEX IF NOT EXISTS ix_{DOCUMENT_TABLE}_data_gin ON {DOCUMENT_TABLE} USING gin (data)"))
