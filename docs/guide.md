@@ -433,12 +433,22 @@ Le contrat complet, porte par porte, et ses limites : `process/champs-reserves.m
 | `doctype_writer` | **écrire** : `await writer.as_request(request)` dans une route du plugin (droits de l'utilisateur), `writer.system(plugin, tenant, raison)` pour une tâche planifiée (seulement les types du plugin) |
 | `doctype_print` | **imprimer un état** (des données calculées, pas un document) : `await printers.as_request(request)` puis `.html(source, data, title=…)` / `.pdf(…)`, voir §2.5 |
 | `doctype_jobs` | **tâches de fond avec reprise, et tâches récurrentes** (`daily_at=`, `every=`) : `register(plugin, tâche, coroutine)` puis `await jobs.enqueue(tenant, "<plugin>.<tâche>", payload, key=…)`, voir ci-dessous |
-| `doctype_documents` | **lire** en contexte système, nommé par sa raison : `system(tenant, raison).list(…) / .get(…)` |
+| `doctype_documents` | **lire** en contexte système, nommé par sa raison : `system(tenant, raison).list(…) / .get(…) / .find(…) / .sum(…)` |
 | `doctype_sources` | brancher une source externe pour un DocType virtuel (`source: <nom>`) |
 | `doctype_channels` | déclarer un **canal de notification** (WhatsApp, SMS…) : `register(plugin, nom, coroutine, listen_all=…)`, voir §3.6 |
 
 Méthodes du *writer* : `get`, `list`, `create`, `update`, `submit`, `cancel`, `amend`, `transition`, `delete`, et `ensure(doctype,
 data, unique=<champ>)` pour une tâche rejouable (crée ou retrouve, sans doublon même en concurrence).
+
+Pour **lire beaucoup** (un état qui relit un mois de grand livre), pas `list` : c'est la page d'un écran, qui recompte tout ce qui
+répond et relit ce qui précède — relire un type page après page coûte le carré de sa taille. Le *writer* et le lecteur
+(`doctype_documents`) ont deux lectures EN UNE PASSE, avec les droits de leur contexte (périmètre, champs réservés) :
+
+- `await docs.find("GL Entry", {"account": compte, "posting_date": ["in", jours]}, order_by="posting_date")` → TOUS les documents
+  qui répondent, en une instruction, sans compte ni décalage. Au plus `limit` (100 000 par défaut, `MAX_SCAN`) : au-delà, un
+  REFUS `too_many_documents` (resserrez les filtres), jamais une lecture tronquée en silence ;
+- `await docs.sum("GL Entry", "debit", filtres)` → un `Decimal` exact, et `sum(…, by="account")` → `{compte: Decimal}` en une
+  seule lecture : les sommes de `tx.sum`, avec les droits de l'utilisateur (un champ qu'il ne lit pas ne se somme pas).
 
 ```python
 @router.post("/reception-rapide")

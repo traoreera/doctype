@@ -127,6 +127,10 @@ DEFAULT_PAGE = 20
 MAX_SEARCH = 50
 # Ce qu'un hook lit d'un coup dans sa transaction (`tx.find`) : assez pour les écritures d'une pièce, pas pour parcourir un grand livre.
 MAX_FIND = 500
+# Documents d'une lecture EN UNE PASSE par une route de plugin (`DocumentService.find`) : un mois de grand livre d'une grosse organisation y
+# tient. Au-delà, un REFUS (`too_many_documents`) plutôt qu'une lecture tronquée — un total faux ne se voit pas — ou qu'un processus qui
+# tiendrait en mémoire tout ce qu'une base peut rendre.
+MAX_SCAN = 100_000
 MAX_HISTORY = 200
 MAX_NAME = 140  # largeur de la colonne `name`
 MAX_UNIQUE_VALUE = 500  # largeur de la colonne `value` de xdt_unique
@@ -548,6 +552,74 @@ class DocumentService:
                 scope=scope,
             )
         return {"items": [self._present(d, ctx) for d in docs], "total": total, "limit": limit, "offset": offset}
+
+    async def find(
+        self,
+        ctx: RequestContext,
+        doctype: str,
+        filters: Mapping[str, Any] | None = None,
+        *,
+        order_by: str = "name",
+        descending: bool = False,
+        limit: int = MAX_SCAN,
+    ) -> list[dict[str, Any]]:
+        """TOUT ce qui répond aux filtres, avec les droits de l'appelant, lu en UNE instruction : la lecture d'une route de plugin qui
+        rapporte (un état relit un mois de grand livre). `list` est faite pour l'écran : une page, plus le compte de tout ce qui répond —
+        relire un type page après page la recompte à chaque page et relit ce qui précède (OFFSET), un coût au carré de sa taille.
+
+        Mêmes règles que la liste : filtres typés (`aggregation.validate_filters`), tri sur un champ connu départagé par le nom, champs que
+        l'appelant ne lit pas refusés dans les filtres et le tri et retirés des documents. Au plus `limit` documents (≤ `MAX_SCAN`) : s'il
+        en répond davantage, REFUS (`too_many_documents`), jamais une lecture tronquée en silence."""
+        self._enter(ctx, "doc.find", doctype)
+        compiled = self._doctype(doctype)
+        scope = self._scope(ctx, compiled, "read")
+        if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= MAX_SCAN:
+            raise ValidationFailed(f"limit doit être entre 1 et {MAX_SCAN}")
+        if order_by not in SYSTEM_SORTABLE and order_by not in compiled.definition.field_map:
+            raise ValidationFailed(f"tri impossible sur {order_by!r}")
+        if (sort := compiled.definition.field_map.get(order_by)) is not None and sort.fieldtype == "Table":
+            raise ValidationFailed(f"tri impossible sur {order_by!r} : un champ Table n'a pas d'ordre")
+        hidden = self._access(ctx, compiled).hidden
+        if order_by in hidden:
+            raise FieldNotReadable([order_by], "Tri")
+        coerced = aggregation.validate_filters(compiled, filters, hidden=hidden)
+        if (source := self._source(compiled)) is not None:
+            docs = memory.order(compiled.definition, memory.select(compiled.definition, memory.visible(await self._source_docs(ctx, compiled, source), scope), coerced), order_by, descending)
+        else:
+            async with self._query(ctx) as q:
+                # Un de plus que permis : c'est lui qui dit « il y en a trop », sans compter tout ce qui répond.
+                docs = await q.find(compiled.definition, filters=coerced, order_by=order_by, descending=descending, limit=limit + 1, scope=scope)
+        if len(docs) > limit:
+            raise ValidationFailed(
+                f"plus de {limit} documents {compiled.definition.name} répondent : resserrez les filtres (une période plus courte)", code="too_many_documents",
+            )
+        return [self._present(d, ctx) for d in docs]
+
+    @overload
+    async def sum(self, ctx: RequestContext, doctype: str, field: str, filters: Mapping[str, Any] | None = None, *, by: None = None) -> Decimal: ...
+    @overload
+    async def sum(self, ctx: RequestContext, doctype: str, field: str, filters: Mapping[str, Any] | None = None, *, by: str) -> dict[Any, Decimal]: ...
+    async def sum(
+        self, ctx: RequestContext, doctype: str, field: str, filters: Mapping[str, Any] | None = None, *, by: str | None = None,
+    ) -> Decimal | dict[Any, Decimal]:
+        """La somme EXACTE d'un champ Decimal ou Currency des documents que l'appelant LIT — une par valeur de `by` —, en une passe : celle
+        de `tx.sum`, pour une route de plugin, avec les droits de son utilisateur. En `Decimal` : le SUM du SQL passe par un double sous
+        SQLite. Un champ que l'appelant ne lit pas ne se somme, ne se regroupe ni ne se filtre (`field_not_readable`). Un type virtuel ne se
+        somme pas ici (`not_summable`) : ses documents ne sont pas dans la base."""
+        self._enter(ctx, "doc.sum", doctype)
+        compiled = self._doctype(doctype)
+        scope = self._scope(ctx, compiled, "read")
+        if self._source(compiled) is not None:
+            raise ValidationFailed(f"{compiled.definition.name} est un DocType virtuel : il ne se somme pas", code="not_summable")
+        target = _summable(compiled, field, by)
+        hidden = self._access(ctx, compiled).hidden
+        if cited := [x for x in (field, by) if x is not None and x in hidden]:
+            raise FieldNotReadable(cited, "Somme")
+        coerced = aggregation.validate_filters(compiled, filters, hidden=hidden)
+        async with self._query(ctx) as q:
+            if by is None:
+                return _exact_sum(await q.field_values(compiled.definition, field, filters=coerced, scope=scope), target)
+            return _exact_sums(await q.grouped_values(compiled.definition, field, by, filters=coerced, scope=scope), target)
 
     async def aggregate(
         self,
@@ -3350,6 +3422,22 @@ class _TxWrites:
 SUM_BY_TYPES = ("Text", "Select", "Link", "Date")
 
 
+def _summable(compiled: CompiledDocType, field: Any, by: Any) -> FieldDef:
+    """Le champ à sommer (un Decimal ou Currency du type) et, s'il y en a une, la clé qui regroupe (`SUM_BY_TYPES`) : la même règle pour
+    `tx.sum` et pour `DocumentService.sum`. Rend le champ sommé, dont l'échelle fait celle du total."""
+    target = compiled.definition.field_map.get(field) if isinstance(field, str) else None
+    if target is None or target.fieldtype not in DECIMAL_TYPES:
+        raise ValidationFailed(f"{compiled.definition.name}.{field} n'est pas un champ Decimal ou Currency : il ne se somme pas", code="not_summable")
+    if by is not None:
+        key = compiled.definition.field_map.get(by) if isinstance(by, str) else None
+        if key is None or key.fieldtype not in SUM_BY_TYPES:
+            raise ValidationFailed(
+                f"{compiled.definition.name}.{by} ne regroupe pas une somme : il faut un champ {', '.join(SUM_BY_TYPES)}",
+                code="not_groupable",
+            )
+    return target
+
+
 def _exact_sum(values: Any, field: FieldDef) -> Decimal:
     """La somme EXACTE de valeurs brutes d'un champ Decimal ou Currency, à l'échelle que le champ déclare.
 
@@ -3429,9 +3517,8 @@ class _Readings:
             raise ValidationFailed(f"tri impossible sur {order_by!r} : un champ Table n'a pas d'ordre")
         # Les MÊMES filtres typés que la liste et les agrégats : un seul interprète, pas un second qui divergerait.
         coerced = aggregation.validate_filters(compiled, filters)
-        docs, _ = await self._q.list(
-            compiled.definition, filters=coerced, order_by=order_by, descending=descending, limit=limit, offset=0,
-            scope=Scope.everything("read"), lock=lock,
+        docs = await self._q.find(
+            compiled.definition, filters=coerced, order_by=order_by, descending=descending, limit=limit, scope=Scope.everything("read"), lock=lock,
         )
         return [self._svc._present(d) for d in docs]
 
@@ -3443,16 +3530,7 @@ class _Readings:
         self, doctype: str, field: str, filters: Mapping[str, Any] | None = None, *, by: str | None = None,
     ) -> Decimal | dict[Any, Decimal]:
         compiled = self._searchable(doctype)
-        target = compiled.definition.field_map.get(field) if isinstance(field, str) else None
-        if target is None or target.fieldtype not in DECIMAL_TYPES:
-            raise ValidationFailed(f"{compiled.definition.name}.{field} n'est pas un champ Decimal ou Currency : il ne se somme pas", code="not_summable")
-        if by is not None:
-            key = compiled.definition.field_map.get(by) if isinstance(by, str) else None
-            if key is None or key.fieldtype not in SUM_BY_TYPES:
-                raise ValidationFailed(
-                    f"{compiled.definition.name}.{by} ne regroupe pas une somme : il faut un champ {', '.join(SUM_BY_TYPES)}",
-                    code="not_groupable",
-                )
+        target = _summable(compiled, field, by)
         coerced = aggregation.validate_filters(compiled, filters)
         if by is None:
             return _exact_sum(await self._q.field_values(compiled.definition, field, filters=coerced, scope=Scope.everything("read")), target)
@@ -3618,6 +3696,14 @@ class SystemReader:
 
     async def list(self, doctype: str, **kw: Any) -> dict[str, Any]:
         return await self._svc.list(self._ctx, doctype, **kw)
+
+    async def find(self, doctype: str, filters: Mapping[str, Any] | None = None, **kw: Any) -> list[dict[str, Any]]:
+        """Tout ce qui répond, en une passe (`DocumentService.find`)."""
+        return await self._svc.find(self._ctx, doctype, filters, **kw)
+
+    async def sum(self, doctype: str, field: str, filters: Mapping[str, Any] | None = None, *, by: str | None = None) -> Any:
+        """La somme exacte, regroupée par `by` (`DocumentService.sum`)."""
+        return await self._svc.sum(self._ctx, doctype, field, filters, by=by)
 
     async def history(self, doctype: str, name: str, **kw: Any) -> dict[str, Any]:
         return await self._svc.history(self._ctx, doctype, name, **kw)

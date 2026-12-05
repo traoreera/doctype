@@ -27,8 +27,11 @@ Les droits PAR CHAMP (`FieldAccess`, plus bas ; traoreera/doctype#74, `process/c
 APRÈS celle-ci : parmi les champs d'un document qu'il peut viser, lesquels cet appelant lit-il et écrit-il ? La réponse ne dépend
 que de ses grants, jamais du document : elle n'a donc qu'un interprète, et aucun SQL.
 
-Le SQL lit restrictions et partages en sous-requêtes (aucun cache : une restriction ajoutée vaut à la requête suivante). Le Python, qui
-juge une valeur pas encore en base, reçoit ces faits chargés par l'appelant (`Facts`) et refuse de répondre sans eux.
+Le SQL lit restrictions et partages en sous-requêtes. Seules les CIBLES des permissions de l'utilisateur (quel type, borné à quel type)
+sont lues d'avance, une fois par transaction (`Query._know_restrictions`) : la clause n'est bâtie que pour elles, puisqu'elle vaut toujours
+« vrai » ailleurs. Les valeurs permises restent lues par la sous-requête. Une restriction ajoutée vaut donc à la transaction suivante (pour
+celle en cours, tout se passe comme si elle avait commencé juste avant) ; une permission écrite DANS la transaction vaut tout de suite. Le
+Python, qui juge une valeur pas encore en base, reçoit ces faits chargés par l'appelant (`Facts`) et refuse de répondre sans eux.
 """
 
 from __future__ import annotations

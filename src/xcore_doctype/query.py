@@ -142,6 +142,10 @@ class Query:
         # Les types dont CETTE transaction a écrit un document (création, modification). Le service s'en sert APRÈS le commit pour
         # noter la présence de l'organisation (presence.py) : rien n'est noté pour une écriture annulée.
         self.touched: set[str] = set()
+        # Les cibles des permissions utilisateur de chaque utilisateur que cette transaction a jugé : `(allow, applies_to ou "")`, lues UNE
+        # fois (`_know_restrictions`). `_restriction_conds` ne bâtit la clause que pour elles : sans ce savoir, chaque instruction portait deux
+        # sous-requêtes par champ Lien du type, même pour qui n'a aucune restriction — la plupart des utilisateurs.
+        self._restrictions: dict[str, frozenset[tuple[str, str]]] = {}
 
     # ── Lecture ───────────────────────────────────────────────
     async def get(self, doctype: str, name: str, *, scope: Scope, lock: bool = False) -> StoredDoc | None:
@@ -150,6 +154,7 @@ class Query:
         Un lecteur qui va écrire d'après ce qu'il lit (le solde d'un stock) verrouille : une lecture simple laisserait deux
         transactions partir de la même valeur. READ COMMITTED : celle qui attend relit la valeur validée par l'autre.
         """
+        await self._know_restrictions(scope)
         stmt = select(self._t).where(
             self._scope(self._t.c.doctype == doctype, self._t.c.name == name, scope=scope)
         )
@@ -170,28 +175,48 @@ class Query:
         scope: Scope,
         lock: bool = False,
     ) -> tuple[list[StoredDoc], int]:
-        """`filters` : égalités déjà validées par type (voir `CompiledDocType.coerce_filter`).
+        """Une PAGE et le nombre de documents qui répondent aux filtres (la liste du Desk). `filters` : déjà validés par type (voir
+        `CompiledDocType.coerce_filter`). `lock` : `FOR UPDATE` sur les lignes de la page (PostgreSQL).
 
-        `lock` : `FOR UPDATE` sur les lignes de la page (PostgreSQL) — un hook qui lit puis écrit d'après ce qu'il a lu (`tx.find`).
+        Lire tout un type page après page coûte le carré de sa taille : chaque page recompte tout et relit ce qui la précède (OFFSET). Qui
+        veut TOUT ce qui répond lit `find`, en une passe.
         """
+        docs = await self.find(defn, filters=filters, order_by=order_by, descending=descending, limit=limit, offset=offset, scope=scope, lock=lock)
+        total = select(func.count()).select_from(self._t).where(self._scope(*self._filter_conds(defn, filters), scope=scope))
+        return docs, (await self._session.execute(total)).scalar_one()
+
+    async def find(
+        self,
+        defn: DocTypeDef,
+        *,
+        filters: Mapping[str, Any],
+        order_by: str,
+        descending: bool,
+        limit: int,
+        scope: Scope,
+        offset: int = 0,
+        lock: bool = False,
+    ) -> list[StoredDoc]:
+        """Les documents qui répondent aux filtres, dans l'ordre demandé, au plus `limit` : UNE instruction, sans compte (`tx.find`, et la
+        lecture en une passe des plugins, `DocumentService.find`). `lock` : `FOR UPDATE` sur les lignes lues (PostgreSQL) — un hook qui lit
+        puis écrit d'après ce qu'il a lu.
+        """
+        await self._know_restrictions(scope)
         conds = self._filter_conds(defn, filters)
         sort = self._sort_expr(defn, order_by)
         sort = sort.desc().nulls_last() if descending else sort.asc().nulls_last()
-
-        page = (
+        stmt = (
             select(self._t)
             .where(self._scope(*conds, scope=scope))
             # `name` départage les ex æquo : sans lui la pagination peut dupliquer ou perdre des lignes.
             .order_by(sort, self._t.c.name.asc())
             .limit(limit)
-            .offset(offset)
         )
+        if offset:
+            stmt = stmt.offset(offset)
         if lock:
-            page = page.with_for_update()
-        total = select(func.count()).select_from(self._t).where(self._scope(*conds, scope=scope))
-        rows = (await self._session.execute(page)).mappings().all()
-        count = (await self._session.execute(total)).scalar_one()
-        return [self._doc(r) for r in rows], count
+            stmt = stmt.with_for_update()
+        return [self._doc(r) for r in (await self._session.execute(stmt)).mappings().all()]
 
     async def field_values(self, defn: DocTypeDef, fieldname: str, *, filters: Mapping[str, Any], scope: Scope) -> list[Any]:
         """Les valeurs BRUTES d'un champ (le JSON stocké, une chaîne décimale pour un Decimal) des documents qui répondent aux filtres.
@@ -199,6 +224,7 @@ class Query:
         Pour une somme EXACTE faite par l'appelant en `decimal.Decimal` (`tx.sum`) : le SUM du SQL passe par un double sous SQLite,
         où 0,1 + 0,2 ne fait pas 0,3 — inacceptable pour de l'argent. Le champ a été validé contre la définition avant d'arriver ici.
         """
+        await self._know_restrictions(scope)
         conds = self._filter_conds(defn, filters)
         stmt = select(self._t.c.data[fieldname].as_string()).where(self._scope(*conds, scope=scope))
         return [r[0] for r in (await self._session.execute(stmt)).all()]
@@ -213,6 +239,7 @@ class Query:
         Pour une somme exacte REGROUPÉE faite par l'appelant en `decimal.Decimal` (`tx.sum(…, by=)`) : une seule lecture rend le total
         de chaque clé — le solde de chaque compte d'un grand livre. Pas de GROUP BY ni de SUM en SQL : sous SQLite, le SUM passe par
         un double. Les champs ont été validés contre la définition avant d'arriver ici."""
+        await self._know_restrictions(scope)
         conds = self._filter_conds(defn, filters)
         stmt = select(self._t.c.data[by].as_string(), self._t.c.data[fieldname].as_string()).where(self._scope(*conds, scope=scope))
         return [(r[0], r[1]) for r in (await self._session.execute(stmt)).all()]
@@ -237,6 +264,7 @@ class Query:
         Un regroupement par date lit la clé comme une chaîne (`2026-10`) : la même expression sert au SELECT, au GROUP BY, au WHERE et
         au tri, c'est ce qui permet à PostgreSQL de reconnaître le groupe (des paramètres liés différents n'y seraient pas égaux).
         """
+        await self._know_restrictions(scope)
         conds = self._filter_conds(defn, filters)
         cols = [self._metric_expr(defn, m) for m in metrics]
         if group is None:
@@ -263,6 +291,7 @@ class Query:
         `filters` : déjà validés par type (comme pour `list`), par exemple les `link_filters` du champ qu'on complète (D29).
         `filters` are validated Link filters; `docstatus` limits the target states accepted by the Link.
         """
+        await self._know_restrictions(scope)
         pattern = "%" + self._like_escape(q) + "%"
         match = [self._t.c.name.ilike(pattern, escape="\\")]
         order: list[Any] = []
@@ -293,6 +322,7 @@ class Query:
         except IntegrityError as e:
             raise AlreadyExists(f"{doctype} {name!r} existe déjà") from e
         self.touched.add(doctype)
+        self._restrictions_changed(doctype)
         return self._doc(values)
 
     async def insert_if_absent(self, doctype: str, name: str, data: dict[str, Any]) -> bool:
@@ -309,6 +339,7 @@ class Query:
         created = (await self._session.execute(stmt)).rowcount > 0
         if created:
             self.touched.add(doctype)
+            self._restrictions_changed(doctype)
         return created
 
     def _new_row(self, doctype: str, name: str, data: dict[str, Any], amended_from: str | None, workflow_state: str | None = None) -> dict[str, Any]:
@@ -335,6 +366,7 @@ class Query:
         `scope` est le périmètre d'ÉCRITURE sur la ligne actuelle ; la valeur écrite est vérifiée par l'appelant.
         `docstatus` : l'état dans lequel le document doit être (un brouillon par défaut ; `SUBMITTED` pour les champs `allow_on_submit` d'un document soumis).
         """
+        await self._know_restrictions(scope)
         stmt = (
             update(self._t)
             .where(
@@ -352,6 +384,7 @@ class Query:
         if result.rowcount == 0:
             await self._explain_miss(doctype, name, expected_version, locked=True, expected_status=docstatus)
         self.touched.add(doctype)
+        self._restrictions_changed(doctype)
         return await self._reload(doctype, name)
 
     async def workflow_transition(
@@ -372,6 +405,7 @@ class Query:
         approuvé — et sur SQLite c'est cette écriture qui prend le verrou de la base avant que les hooks ne lisent quoi que ce
         soit. `target_status` suit l'état : un seul automate, les deux bougent ensemble.
         """
+        await self._know_restrictions(scope)
         stmt = (
             update(self._t)
             .where(
@@ -405,6 +439,7 @@ class Query:
         passent qu'une, l'autre trouve le document déjà soumis. C'est aussi ce qui rend la soumission idempotente. Appelé EN
         PREMIER dans la transaction : sur SQLite cette écriture prend le verrou de la base pour tout le reste.
         """
+        await self._know_restrictions(scope)
         stmt = (
             update(self._t)
             .where(
@@ -441,11 +476,15 @@ class Query:
         raise VersionConflict(f"{doctype} {name!r} a été modifié (version attendue {expected_version})")
 
     async def delete(self, doctype: str, name: str, *, scope: Scope) -> bool:
+        await self._know_restrictions(scope)
         stmt = delete(self._t).where(
             # Seul un brouillon se supprime : soumis ou annulé, un document reste (et sa trace avec lui).
             self._scope(self._t.c.doctype == doctype, self._t.c.name == name, self._t.c.docstatus == DRAFT, scope=scope)
         )
-        return (await self._session.execute(stmt)).rowcount > 0
+        deleted = (await self._session.execute(stmt)).rowcount > 0
+        if deleted:
+            self._restrictions_changed(doctype)
+        return deleted
 
     # ── Corbeille ─────────────────────────────────────────────
     async def put_trash(self, doc: StoredDoc, *, deleted_by: str, files: Collection[str]) -> str:
@@ -460,6 +499,7 @@ class Query:
 
     async def trash_page(self, doctype: str, *, scope: Scope, offset: int = 0, limit: int = 20) -> tuple[list[dict[str, Any]], int]:
         """Les documents de ce type à la corbeille que `scope` permet de lire (jugé sur le document tel qu'il était), plus récents d'abord."""
+        await self._know_restrictions(scope)
         where = self._trscope(self._trash.c.doctype == doctype, scope=scope)
         total = (await self._session.execute(select(func.count()).select_from(self._trash).where(where))).scalar_one()
         rows = (await self._session.execute(
@@ -468,6 +508,7 @@ class Query:
         return [self._trashed(r) for r in rows], int(total)
 
     async def trash_get(self, doctype: str, trash_id: str, *, scope: Scope, lock: bool = False) -> dict[str, Any] | None:
+        await self._know_restrictions(scope)
         stmt = select(self._trash).where(self._trscope(self._trash.c.doctype == doctype, self._trash.c.id == trash_id, scope=scope))
         if lock:
             stmt = stmt.with_for_update()
@@ -514,6 +555,7 @@ class Query:
         """
         if not names:
             return set()
+        await self._know_restrictions(scope)
         stmt = select(self._t.c.name).where(
             self._scope(self._t.c.doctype == doctype, self._t.c.name.in_(sorted(names)), scope=scope)
         )
@@ -529,6 +571,7 @@ class Query:
         """
         if not names:
             return {}
+        await self._know_restrictions(scope)
         stmt = select(self._t.c.name, self._t.c.docstatus).where(
             self._scope(self._t.c.doctype == doctype, self._t.c.name.in_(sorted(names)), scope=scope)
         )
@@ -603,6 +646,7 @@ class Query:
         `(doctype, champ, table, compte)` pour les seules références dont le compte n'est pas nul.
         """
         found = []
+        await self._know_restrictions(*scopes.values())
         for ref in referrers:
             doctype, fieldname, table, *rest = ref
             conds = [self._t.c.doctype == doctype, self._points_to(fieldname, name, table, rest[0] if rest else None, target)]
@@ -657,6 +701,7 @@ class Query:
 
         Un nom déjà pris est un conflit (`AlreadyExists`). Les documents qui le CITENT se réécrivent à part (`referrers_of`, `relink`).
         """
+        await self._know_restrictions(scope)
         stmt = (
             update(self._t)
             .where(self._scope(self._t.c.doctype == doctype, self._t.c.name == old, self._t.c.docstatus == DRAFT, scope=scope))
@@ -916,6 +961,7 @@ class Query:
 
     async def file_cited(self, doctype: str, fieldname: str, file_id: str, *, scope: Scope) -> bool:
         """Un document que `scope` permet de lire cite-t-il ce fichier dans ce champ ? C'est ce qui donne le droit de le lire."""
+        await self._know_restrictions(scope)
         stmt = select(literal(1)).where(
             self._scope(self._t.c.doctype == doctype, self._t.c.data[fieldname].as_string() == file_id, scope=scope)
         ).limit(1)
@@ -940,6 +986,7 @@ class Query:
         `doctype` restreint la page et le total ; les comptes par DocType (de quoi proposer le filtre) ne suivent que la recherche. Rend `(page, total, comptes)`.
         """
         counts: dict[str, int] = {}
+        await self._know_restrictions(*(c.read for c in citers), *(c.write for c in citers))
         places = await self._file_places()
         parts = self._citations(citers, search, places)
         if parts:
@@ -1290,6 +1337,7 @@ class Query:
     async def tag_spelling(self, defn: DocTypeDef, tag: str, *, scope: Scope) -> str | None:
         """L'écriture déjà en usage de cette étiquette dans ce type (« Urgent » quand on tape « urgent »), parmi les documents que
         l'appelant LIT : l'écriture prise sur un document invisible trahirait qu'il porte l'étiquette."""
+        await self._know_restrictions(scope)
         t, d = self._tags, self._t
         stmt = (
             select(t.c.tag)
@@ -1303,6 +1351,7 @@ class Query:
     async def tag_counts(self, defn: DocTypeDef, *, filters: Mapping[str, Any], scope: Scope, q: str = "", limit: int) -> list[dict[str, Any]]:
         """Les étiquettes des documents que l'appelant LIT et que `filters` retient, chacune avec son nombre de documents, les plus
         fréquentes d'abord. `q` : celles dont la forme repliée contient ce texte (la saisie d'une étiquette, la barre latérale d'une liste)."""
+        await self._know_restrictions(scope)
         t, d = self._tags, self._t
         n = func.count().label("count")
         where = [self._cscope(t), self._scope(*self._filter_conds(defn, filters), scope=scope)]
@@ -1322,6 +1371,7 @@ class Query:
     async def has_tags(self, defn: DocTypeDef, *, scope: Scope) -> bool:
         """Un document que l'appelant LIT porte-t-il au moins une étiquette ? (`EXISTS … LIMIT 1` : la liste le demande à chaque ouverture, le
         compte complet de `tag_counts` n'y sert à rien.)"""
+        await self._know_restrictions(scope)
         t, d = self._tags, self._t
         stmt = (
             select(t.c.docname)
@@ -1475,11 +1525,39 @@ class Query:
             or_(applies.is_(None), applies == "", applies == scope.doctype),
         )
 
+    async def _know_restrictions(self, *scopes: Scope | None) -> None:
+        """Lit, UNE fois par transaction et par utilisateur, les cibles de ses permissions utilisateur : `_restriction_conds` ne bâtit la clause
+        que pour elles. Une lecture sous le tenant (la clé primaire borne au type `User Permission`), jamais dans le périmètre de l'appelant —
+        c'est la règle, pas une donnée. Écrire une permission utilisateur dans la transaction oublie ce savoir (`_restrictions_changed`) : la
+        lecture suivante le relit. Sans lui, toutes les cibles possibles sont bâties, comme avant : jamais moins sûr, seulement plus lent."""
+        for scope in scopes:
+            if scope is None or scope.user is None or not scope.restrict or not scope.granted or scope.user in self._restrictions:
+                continue
+            up = self._t
+            stmt = select(up.c.data["allow"].as_string(), up.c.data["applies_to"].as_string()).where(
+                self._scope(up.c.doctype == USER_PERMISSION, up.c.data["user"].as_string() == scope.user)
+            )
+            rows = (await self._session.execute(stmt)).all()
+            self._restrictions[scope.user] = frozenset((allow, applies or "") for allow, applies in rows if allow is not None)
+
+    def _restrictions_changed(self, doctype: str) -> None:
+        """Une permission utilisateur vient d'être écrite dans cette transaction : ce qu'on savait des cibles est périmé."""
+        if doctype == USER_PERMISSION:
+            self._restrictions.clear()
+
     def _restriction_conds(self, scope: Scope, table: Any = None) -> list[Any]:
-        """Pour chaque champ qu'une restriction peut viser : aucune restriction sur sa cible, ou une valeur vide, ou une valeur permise."""
+        """Pour chaque champ qu'une restriction peut viser : aucune restriction sur sa cible, ou une valeur vide, ou une valeur permise.
+
+        Une cible sur laquelle l'utilisateur n'a AUCUNE permission pour ce type (`_know_restrictions`) donnerait une condition toujours vraie
+        (« aucune restriction sur sa cible ») : elle n'est pas bâtie. Le prédicat est le même, l'instruction n'a plus deux sous-requêtes par
+        champ Lien du type — créer une pièce de stock de 300 lignes, qui lit chaque article, passe de 8,4 s à 1,3 s sous SQLite
+        (traoreera/erp, 1.7)."""
         t = self._t if table is None else table
+        known = self._restrictions.get(scope.user) if scope.user is not None else None
         conds = []
         for target, fieldname in scope.restrict:
+            if known is not None and not any(allow == target and applies in ("", scope.doctype) for allow, applies in known):
+                continue
             rows = self._user_permission_rows(scope, target)
             value = t.c.name if fieldname is None else t.c.data[fieldname].as_string()
             conds.append(or_(~exists(rows), value.is_(None), value == "", value.in_(rows)))

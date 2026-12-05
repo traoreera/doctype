@@ -221,6 +221,19 @@ async def scenario_list(env: Env):
         assert [d.name for d in docs] == ["shared"]
 
 
+async def scenario_find(env: Env):
+    """La lecture en une passe (sans compte ni décalage : `tx.find`, `DocumentService.find`) ne voit que le tenant de l'appelant."""
+    defn = env.customer.definition
+    page = dict(order_by="name", descending=False, limit=200, scope=ALL)
+    async with env.q(B) as q:
+        assert [d.name for d in await q.find(defn, filters={}, **page)] == ["only-b", "shared"]
+        assert [d.name for d in await q.find(defn, filters={}, **page, lock=True)] == ["only-b", "shared"]
+        assert await q.find(defn, filters={"customer_name": f"{A}:needle"}, **page) == []
+        assert [d.name for d in await q.find(defn, filters={}, **{**page, "offset": 1})] == ["shared"]
+        # La restriction de « friend » posée chez A ne restreint rien chez B (ni ne coûte une sous-requête : il n'en a aucune ici).
+        assert [d.name for d in await q.find(defn, filters={}, **{**page, "scope": _friend_scope()})] == ["only-b", "shared"]
+
+
 async def scenario_field_values(env: Env):
     """Les valeurs d'un champ (la somme exacte de `tx.sum`) ne viennent que du tenant de l'appelant."""
     defn = env.customer.definition
@@ -950,6 +963,7 @@ SCENARIOS = {
     "search": scenario_search,
     "aggregate": scenario_aggregate,
     "field_values": scenario_field_values,
+    "find": scenario_find,
     "grouped_values": scenario_grouped_values,
     "add_file": scenario_files,
     "get_files": scenario_files,
