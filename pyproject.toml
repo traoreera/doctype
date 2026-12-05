@@ -1,6 +1,6 @@
 [project]
 name = "xcore-doctype"
-version = "0.6.1"
+version = "0.6.2"
 description = "Moteur de DocTypes et interface Desk pour xcore : définissez un document une fois (YAML/JSON), obtenez stockage, API, permissions, hooks et UI Vue."
 authors = [
     {name = "traoreera"},
