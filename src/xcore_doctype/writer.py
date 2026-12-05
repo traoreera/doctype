@@ -14,8 +14,9 @@ et pas une de plus :
   (`self.ctx.name`) : c'est une garde contre les erreurs, pas contre un plugin de confiance hostile.
 
 Les méthodes sont celles de `DocumentService` (`create`, `update`, `submit`, `cancel`, `amend`, `transition`, `delete`,
-plus `get`/`list` pour lire avant d'écrire) : aucun chemin d'écriture parallèle, donc les mêmes contrôles, hooks, historique,
-numérotation, règles de notification.
+plus `get`/`list` pour lire avant d'écrire, et `find`/`sum` pour lire BEAUCOUP en une passe — un état qui relit un mois de
+grand livre) : aucun chemin d'écriture parallèle, donc les mêmes contrôles, hooks, historique, numérotation, règles de
+notification.
 
 `ensure` rend une tâche REJOUABLE : relancée (un second processus, une reprise après panne), elle n'écrit pas deux fois.
 Il ne lit PAS avant d'écrire (deux processus liraient « absent » ensemble) : il crée, et c'est la base qui refuse le
@@ -29,7 +30,7 @@ défaut `memory` n'a AUCUN verrou : chaque processus uvicorn lance la tâche. En
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Mapping
 
 from fastapi import HTTPException, Request
 
@@ -66,6 +67,15 @@ class DocumentWriter:
 
     async def list(self, doctype: str, **kw: Any) -> dict[str, Any]:
         return await self._svc.list(self._ctx, doctype, **kw)
+
+    async def find(self, doctype: str, filters: Mapping[str, Any] | None = None, **kw: Any) -> list[dict[str, Any]]:
+        """TOUT ce qui répond aux filtres, en UNE passe, avec les droits du contexte (`DocumentService.find`) : ce qu'une route qui rapporte
+        relit. `list` est la page d'un écran : relire un type page après page coûte le carré de sa taille."""
+        return await self._svc.find(self._ctx, doctype, filters, **kw)
+
+    async def sum(self, doctype: str, field: str, filters: Mapping[str, Any] | None = None, *, by: str | None = None) -> Any:
+        """La somme EXACTE (`Decimal`) d'un champ Decimal ou Currency, ou un dictionnaire clé -> somme avec `by` (`DocumentService.sum`)."""
+        return await self._svc.sum(self._ctx, doctype, field, filters, by=by)
 
     # ── Écrire ────────────────────────────────────────────────
     async def create(self, doctype: str, data: Any, *, name: Any = None) -> dict[str, Any]:

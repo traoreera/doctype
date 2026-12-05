@@ -143,6 +143,13 @@ Ne bloque pas le démarrage ; à mesurer sur un jeu de données réaliste avant 
   `palier40.md`) : aujourd'hui dans la table JSON générique, ce qui coûtera sur les états à des millions de lignes.
 - **États** : agrégats dans le lecteur exporté aux plugins (`doctype_documents`), et un filtre « ce nœud et ses
   descendants » pour les arbres (un compte de regroupement et ses sous-comptes).
+  **Fait en partie le 5 déc. 2026 (0.6.2, M7 du programme de l'ERP)** : `find` et `sum` (avec `by=`) dans `doctype_writer` et
+  `doctype_documents`, avec les droits de qui lit. `find` lit tout ce qui répond en UNE instruction, sans compte ni décalage, et
+  refuse au-delà de `MAX_SCAN` plutôt que de tronquer : relire un type page après page coûtait le carré de sa taille (16 s sous
+  SQLite, 4 s sous PostgreSQL pour les 13 458 écritures du compte de caisse d'un grand livre de 100 000 ; `find` : 0,8 s et
+  0,28 s). Et la clause des permissions utilisateur n'est plus bâtie que pour les cibles des permissions de l'utilisateur, lues
+  une fois par transaction (créer une pièce de stock de 300 lignes : 8,4 s → 1,3 s sous SQLite). Le filtre « ce nœud et ses
+  descendants » reste à faire.
 - **Le plafond de 500 lignes par table** : un inventaire ou un rapprochement le dépasse ; à rendre réglable par
   type plutôt qu'à relever pour tous.
 
