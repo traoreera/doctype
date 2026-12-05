@@ -20,6 +20,7 @@
  * Ce module ne dépend pas de `@tauri-apps/*` : il reçoit son `VaultBackend` (`desktop/tauri.ts`, ou `memoryVaultHub()` dans les tests).
  */
 import type { KeyValue } from '@/lib/host'
+import type { TabSync } from '@/lib/tabsync'
 
 export interface VaultBackend {
   /** Tout le coffre (il ne contient que la session : trois ou quatre clés). */
@@ -109,6 +110,26 @@ export class Vault implements KeyValue {
       await this.pending // ce que `fn` a écrit est dans le coffre AVANT que la fenêtre suivante ne le relise
       await this.backend.unlock(name, this.owner).catch(() => {})
     }
+  }
+}
+
+/**
+ * La synchronisation d'onglets du chemin COFFRE (l'hôte sans session gérée) : le renouvellement du jeton se sérialise sur le verrou
+ * du processus, et `Vault.withLock` relit le coffre sous le verrou — la fenêtre suivante trouve le couple déjà renouvelé et
+ * n'envoie pas un jeton usé. Retiré par erreur avec l'arrivée du trousseau (#98) : sans lui, `useSession` retombe sur `NO_TABS`,
+ * sans verrou ni relecture, et une 2e fenêtre rejoue un jeton déjà servi (les deux tests rouges de `desktop-session.spec.ts`).
+ */
+export function vaultTabSync(vault: Vault): TabSync {
+  return {
+    // UN verrou pour l'application, quel que soit le nom demandé : le magasin de session nomme le sien d'après sa lignée, qu'une fenêtre
+    // en train de suivre une écriture (trois clés, trois annonces) peut ne pas encore connaître — deux noms, et plus de verrou.
+    withLock: (_name, fn) => vault.withLock(REFRESH_LOCK, fn),
+    read: () => null,
+    write: () => {},
+    remove: () => {},
+    post: () => {},
+    subscribe: () => () => {},
+    prune: () => {},
   }
 }
 

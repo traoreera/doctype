@@ -8,7 +8,7 @@ import type { Transport } from '@/lib/transport'
 import { DEEP_LINK_SCHEME } from './deeplink'
 import { isExternal } from './links'
 import type { ManagedSession } from '@/lib/host'
-import type { Vault } from './vault'
+import { vaultTabSync, type Vault } from './vault'
 
 /** Les gestes que seul le processus de l'application sait faire. */
 export interface DesktopShell {
@@ -39,7 +39,8 @@ export function desktopHost(o: {
   return {
     kind: 'desktop',
     // Le processus tient les jetons : la page n'en voit aucun, et chaque geste qui en consomme un passe par lui.
-    ...(o.managed ? { managed: o.managed } : {}),
+    // Sans session gérée (l'ancien chemin coffre), le renouvellement se sérialise sur le verrou du processus, coffre relu sous le verrou.
+    ...(o.managed ? { managed: o.managed } : { tabs: () => vaultTabSync(o.vault) }),
     // Quitter le Desk ou ouvrir à côté : en bureau c'est le même geste, la WebView ne navigue dans aucun des deux cas.
     leave: outside,
     openExternal: outside,
