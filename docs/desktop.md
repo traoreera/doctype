@@ -14,7 +14,8 @@ ui/src/main.ts ──────────► createDesk(FetchTransport, conf
 ui/src/desktop/main.ts ──► createDesk(NativeTransport, config du serveur, desktopHost())   l'application de bureau
 
             page (WebView, tauri://localhost)                 processus Rust (ui/src-tauri)
-  NativeTransport ── @tauri-apps/plugin-http ───────────────► requêtes HTTP, bornées à UN serveur
+  NativeTransport ── api_request / reqwest ──────────────────► JSON + multipart, jeton lu dans le coffre
+  NativeTransport.stream ── @tauri-apps/plugin-http ─────────► flux SSE, origine bornée par les capacités
   Vault / desktopHost ── commandes de l'application ────────► coffre de session, ouvrir, enregistrer, fenêtre
   liens profonds ◄── @tauri-apps/plugin-deep-link ──────────  erp://oauth-callback?…
 ```
@@ -57,8 +58,9 @@ Cette commande écrit les deux fichiers qui doivent nommer le serveur :
 
 - `ui/src-tauri/desk.json` — ce que la page lit au démarrage :
   `{ "server": "…/desk/", "extensions": false, "realtime": true }`. Vocabulaire fermé : une clé inconnue est refusée.
-- `ui/src-tauri/capabilities/server.json` — la portée réseau du processus (`http:default`) : la seule origine que le transport
-  peut joindre.
+- `ui/src-tauri/capabilities/server.json` — l'origine autorisée au plugin HTTP (`http:default`), utilisé notamment pour les flux SSE.
+  Les appels ordinaires et les téléversements passent par `api_request`; Rust vérifie leur origine dans la même liste de serveurs
+  configurés avant d'ajouter le jeton du coffre.
 
 **Tout le reste est lu chez le serveur**, dans le même `config.json` que le Desk web (`…/desk/config.json`) : racine de l'API,
 adresse de connexion, extensions autorisées, temps réel, automatisations, mode développeur. L'hôte ne redéclare rien, il ne peut
@@ -185,8 +187,8 @@ Liens profonds acceptés : `erp://oauth-callback` et `erp://invite?token=…` (m
 |---|---|---|
 | Appels JSON, erreurs, en-têtes, annulation | transport natif | vérifié (§ 9) |
 | PDF et réponses binaires | transport natif, puis dialogue d'enregistrement | transport vérifié ; **dialogue non vérifié** |
-| Téléversement (multipart) | transport natif | vérifié |
-| Temps réel (SSE d'xpulse) | transport natif ; `"realtime": false` le coupe | vérifié |
+| Téléversement (multipart) | `api_request` Rust, jeton conservé dans le coffre | vérifié |
+| Temps réel (SSE d'xpulse) | plugin HTTP natif ; `"realtime": false` le coupe | vérifié |
 | Extensions JavaScript (D28) | `desk.json` peut les activer ; modules statiques publics servis avec CORS, CSP limitée à l'origine configurée | activation Tauri réelle **non vérifiée** |
 | Exports (CSV, YAML) | dialogue d'enregistrement | **non vérifié** (même commande que le PDF) |
 | Imprimer l'aperçu (`window.print` de l'iframe) | laissé à la WebView | **non vérifié** ; le PDF est la voie sûre |
@@ -253,8 +255,8 @@ configuration directement à `createDesk`.
 - `pnpm tauri dev` démarre l'application sur le Vite de bureau : elle lit `config.json` chez le serveur et affiche la connexion ;
 - `cargo test` : 8 tests (coffre, verrou, politiques) ;
 - `pnpm desktop:smoke` : **24 points** sur l'application réelle — démarrage avec la configuration lue chez le serveur ; transport
-  natif (le serveur de test n'envoie aucun en-tête CORS, et le `fetch` de la WebView y est refusé) ; JSON et erreurs ; PDF octet
-  pour octet ; multipart ; SSE reçu au fil de l'eau ; annulation ; refus hors serveur ; connexion par le formulaire avec les jetons
+  natif (le serveur de test n'envoie aucun en-tête CORS, et le `fetch` de la WebView y est refusé) ; JSON et erreurs via `api_request` ; PDF octet
+  pour octet ; multipart authentifié via le coffre ; SSE reçu au fil de l'eau ; annulation ; refus hors serveur ; connexion par le formulaire avec les jetons
   dans le coffre et rien dans la WebView ; cookie de session du serveur ni gardé ni renvoyé ; renouvellement ; flux d'xpulse demandé avec le jeton ; lien externe remis au système
   sans navigation ; `open_external` refusant `file:` ; navigation forcée refusée par le processus ; aucune permission générique ;
   seconde fenêtre héritant de la session ; renouvellement simultané de deux fenêtres en un seul échange ; déconnexion propagée ;

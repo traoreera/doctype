@@ -4,7 +4,7 @@
  * Le faux réseau est le même pour les deux (des `Response` standard) ; seul change ce qui est PROPRE au natif, testé à part plus bas.
  */
 import { describe, expect, it } from 'vitest'
-import { NativeTransport, TransportRefusal, type ApiSend, type NativeFetch, type NativeInit } from '@/desktop/transport'
+import { NativeTransport, TransportRefusal, type ApiCall, type ApiSend, type NativeFetch, type NativeInit } from '@/desktop/transport'
 import { FetchTransport, NetworkError, type Transport } from '@/lib/transport'
 
 const ORIGIN = 'https://erp.exemple.fr'
@@ -13,6 +13,7 @@ const url = (path: string) => `${ORIGIN}${path}`
 interface Sent {
   url: string
   init: NativeInit
+  call?: ApiCall
 }
 type Net = (sent: Sent) => Promise<Response> | Response
 
@@ -55,7 +56,7 @@ const TRANSPORTS: [string, (net: Net) => { transport: Transport; sent: Sent[] }]
       }
       const api: ApiSend = async (call) => {
         const init = { method: call.method, headers: call.headers, ...(call.body === undefined ? {} : { body: call.body }) } as NativeInit
-        sent.push({ url: call.url, init })
+        sent.push({ url: call.url, init, call })
         const res = (await net({ url: call.url, init })) as unknown as Response
         const bytes = new Uint8Array(await res.arrayBuffer())
         let binary = ''
@@ -149,14 +150,23 @@ describe.each(TRANSPORTS)('contrat de transport — %s', (_name, make) => {
     expect(res.bytes).toBeUndefined()
   })
 
-  it('multipart (téléversement) : le formulaire part TEL QUEL, jamais sérialisé en JSON — l’hôte pose l’en-tête et sa frontière', async () => {
+  it('multipart (téléversement) : le transport conserve le fichier sans fixer la frontière', async () => {
     const { transport, sent } = make(() => new Response(JSON.stringify({ file_id: 'f1' }), { status: 201 }))
     const form = new FormData()
-    form.append('file', new Blob(['contenu'], { type: 'text/plain' }), 'note.txt')
+    form.append('file', new File(['contenu'], 'note.txt', { type: 'text/plain' }))
     const res = await transport.request({ method: 'POST', url: url('/files'), headers: { Authorization: 'Bearer t' }, body: form })
     expect(res).toEqual({ status: 201, json: { file_id: 'f1' } })
-    expect(sent[0]!.init.body).toBe(form)
     expect(Object.keys(sent[0]!.init.headers).map((h) => h.toLowerCase())).not.toContain('content-type')
+    if (_name === 'NativeTransport par le processus') {
+      expect(sent[0]!.init.body).toBeUndefined()
+      expect(sent[0]!.call?.upload).toEqual({
+        filename: 'note.txt',
+        content_type: 'text/plain',
+        content_base64: 'Y29udGVudQ==',
+      })
+    } else {
+      expect(sent[0]!.init.body).toBe(form)
+    }
   })
 
   it('flux (SSE) : chaque morceau arrive décodé dans l’ordre, un caractère coupé entre deux morceaux est recollé, puis le statut', async () => {
@@ -182,6 +192,40 @@ describe.each(TRANSPORTS)('contrat de transport — %s', (_name, make) => {
       throw new TypeError('Failed to fetch')
     })
     await expect(transport.stream!({ method: 'GET', url: url('/stream'), headers: {} }, () => {})).rejects.toBeInstanceOf(NetworkError)
+  })
+})
+
+describe('téléversement multipart en bureau', () => {
+  it('passe par le processus authentifié au lieu de la session absente de la WebView', async () => {
+    const processCalls: ApiCall[] = []
+    const nativeCalls: Sent[] = []
+    const native: NativeFetch = async (u, init) => {
+      nativeCalls.push({ url: u, init })
+      return new Response('{}', { status: 401 }) as unknown as ReturnType<NativeFetch>
+    }
+    const api: ApiSend = async (call) => {
+      processCalls.push(call)
+      return { status: 201, headers: { 'content-type': 'application/json' }, body: btoa('{"id":"a"}') }
+    }
+    const transport = new NativeTransport(native, [ORIGIN], api)
+    const body = new FormData()
+    body.append('file', new File([new Uint8Array([0, 255, 1])], 'logo.png', { type: 'image/png' }))
+
+    const response = await transport.request({
+      method: 'POST',
+      url: url('/app/xcore-doctype/upload/System%20Settings/logo'),
+      headers: { Accept: 'application/json', 'X-Tenant-ID': 'acme' },
+      body,
+    })
+
+    expect(response).toEqual({ status: 201, json: { id: 'a' } })
+    expect(nativeCalls).toEqual([])
+    expect(processCalls).toHaveLength(1)
+    expect((processCalls[0] as ApiCall & { upload?: unknown }).upload).toEqual({
+      filename: 'logo.png',
+      content_type: 'image/png',
+      content_base64: 'AP8B',
+    })
   })
 })
 

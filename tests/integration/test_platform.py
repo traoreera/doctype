@@ -11,6 +11,7 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 
 from xcore_doctype import platform_plugins_dir
 from tests.integration.conftest import boot_host
+from tests.support import FIXTURES
 
 PLATFORM = {"xlicense": platform_plugins_dir() / "xlicense", "xpulse": platform_plugins_dir() / "xpulse"}
 
@@ -85,6 +86,10 @@ async def test_the_desk_s_modules_page_reads_its_catalogue_and_takes_a_free_modu
         modules = {m["code"]: m for m in body["modules"]}
         assert {"code", "label", "free", "price", "currency", "period", "taken", "source", "usable", "sellable", "expires_at"} <= set(modules["crm"])
         assert modules["caisse"]["sellable"] and not modules["caisse"]["free"]
+        # Un module GRATUIT est utilisable même sans licence utilisable (il ne se vend pas) ; un payant
+        # ne l'est que si la licence l'ouvre (essai `*` ou module pris).
+        assert modules["crm"]["usable"] is True
+        assert modules["caisse"]["usable"] is body["valid"]
 
         r = await h.client.post(f"{base}/me/modules/caisse", headers=hd)
         assert r.status_code == 402 and r.json()["detail"]["code"] == "payment_required", r.text  # payant : seulement par la caisse
@@ -96,6 +101,27 @@ async def test_the_desk_s_modules_page_reads_its_catalogue_and_takes_a_free_modu
         r = await h.client.delete(f"{base}/me/modules/crm", headers=hd)
         assert r.status_code == 200, r.text
         assert not {m["code"]: m for m in (await h.client.get(f"{base}/me/modules", headers=hd)).json()["modules"]}["crm"]["taken"]
+
+
+async def test_a_free_module_answers_without_any_licence(tmp_path, monkeypatch):
+    """Bout en bout, sur le CATALOGUE RÉEL : sans aucune ligne de licence, `free_modules` est joint par le service
+    (pas un doublon dans le test) et le middleware laisse passer `/app/stock/…` alors qu'un module vendu reste en 402.
+
+    Un 405 (mauvaise méthode sur une route existante) prouve que la requête a TRAVERSÉ le gate : sans l'exemption du
+    module gratuit, elle aurait reçu 402 avant d'atteindre le routeur.
+    """
+    keys(tmp_path, monkeypatch)
+    plugins = {**PLATFORM, "geo": FIXTURES / "geo", "stock": FIXTURES / "stock"}
+    async with boot_host(tmp_path, link_plugins=plugins) as h:
+        t = h.token(permissions=["admin:*"])  # dev-auth n'a pas `xauth.tenant_access` : l'administrateur de la plateforme passe sans
+        hd, base = h.headers(t, "acme"), f"{h.prefix}/xlicense"
+        r = await h.client.put(f"{base}/modules/stock", headers=hd, json={"code": "stock", "label": "Stock", "free": True})
+        assert r.status_code == 200, r.text
+
+        free = await h.client.get(f"{h.prefix}/stock/quick-receipt", headers=hd)
+        assert free.status_code == 405, free.text  # la route POST existe : le middleware l'a laissée passer
+        sold = await h.client.get(f"{h.prefix}/caisse/session", headers=hd)
+        assert sold.status_code == 402 and sold.json()["error"] == "license_required", sold.text
 
 
 async def test_config_json_announces_real_time_only_when_xpulse_serves_it(tmp_path, monkeypatch):

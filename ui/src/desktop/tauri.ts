@@ -26,7 +26,7 @@ export const windowLabel = (): string => getCurrentWebviewWindow().label
 export const readHostConfig = (): Promise<string> => invoke<string>('desk_config')
 
 /** `fetch` du plugin HTTP : la requête part du processus Rust, bornée par la portée `http:default` des capacités.
- * Il ne sert plus qu'aux deux cas que `api_request` ne sait pas porter : le flux SSE et un téléversement multipart. */
+ * `api_request` (reqwest) porte les autres appels, multipart inclus, pour que le jeton reste dans le coffre. */
 export const nativeFetch: NativeFetch = (url, init) => pluginFetch(url, init)
 
 /**
@@ -65,7 +65,7 @@ async function called<T>(run: () => Promise<T>): Promise<T> {
 
 /**
  * La session tenue par le PROCESSUS : les jetons vivent dans le trousseau de l'OS, la page n'en voit aucun. Elle ne
- * reçoit que les claims (pour afficher et pour savoir quand renouveler) et, à la connexion, le corps sans les jetons.
+ * reçoit que les claims d'identité explicitement autorisés et, à la connexion, le corps sans les jetons.
  */
 export const managedSession: ManagedSession = {
   state: () => called(() => invoke<ManagedState>('session_state')),

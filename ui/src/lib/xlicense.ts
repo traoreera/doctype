@@ -105,13 +105,27 @@ export function licenseBase(apiBase: string): string | null {
 }
 
 /** Ce que l'écran propose pour un module, selon son état et mon pouvoir. Pur : c'est la règle de l'écran, testée seule. */
-export type ModuleAction = 'take' | 'subscribe' | 'drop' | 'portal' | null
+export type ModuleAction = 'take' | 'subscribe' | 'drop' | 'portal' | 'reactivate' | null
+
+/** L'échéance du module est passée : l'abonnement du prestataire s'est arrêté, rien ne le rouvre sinon repayer. */
+export function moduleExpired(m: MarketModule): boolean {
+  return !!m.expires_at && Date.parse(m.expires_at) <= Date.now()
+}
 
 export function moduleAction(m: MarketModule, canManage: boolean): ModuleAction {
   if (!canManage) return null
-  if (m.taken && m.source === 'paid') return 'portal' // résilier se fait là où l'argent est pris
-  if (m.taken) return m.expires_at ? null : 'drop' // pris jusqu'à une échéance (résilié) : il court jusqu'au bout, rien à faire
+  // Un module GRATUIT se prend et se rend indépendamment de la licence : il ne se vend pas.
+  if (m.free) {
+    if (m.taken) return 'drop'
+    return m.active ? 'take' : null // retiré du catalogue : plus proposé
+  }
+  if (m.taken) {
+    // Payé : gérer/résilier se fait là où l'argent est pris. Si l'abonnement du module est échu,
+    // le geste utile est de le rouvrir (nouvelle caisse), pas d'aller au portail.
+    if (m.source === 'paid') return moduleExpired(m) ? (m.active && m.sellable ? 'reactivate' : null) : 'portal'
+    // Accordé par la plateforme : court jusqu'à son échéance ; renouveler n'est pas mon geste.
+    return m.expires_at ? null : 'drop'
+  }
   if (!m.active) return null // retiré du catalogue : plus proposé, même à reprendre
-  if (m.free) return 'take'
   return m.sellable ? 'subscribe' : null
 }

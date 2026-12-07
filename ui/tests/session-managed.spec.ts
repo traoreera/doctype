@@ -94,10 +94,11 @@ describe('la page ne détient aucun jeton', () => {
   })
 
   it('une connexion aboutie donne les claims, et AUCUN jeton n’entre dans le magasin', async () => {
-    const host = fakeHost({ login: { status: 200, body: {}, state: opened() } })
+    const host = fakeHost({ login: { status: 200, body: {}, state: opened({ email: 'alice@example.fr' }) } })
     const { session, sent } = setup(host)
     expect(await session.login('alice@example.fr', 'secret')).toEqual({ status: 'ok' })
     expect(session.authenticated).toBe(true)
+    expect(session.user).toBe('alice@example.fr')
     expect(session.tenant).toBe('acme')
     expect(session.token).toBeNull()
     expect(session.refreshToken).toBeNull()

@@ -117,6 +117,117 @@ MODULES: tuple[Module, ...] = (
                     '  desk_url: "http://localhost:8000/app/xcore-doctype/desk"',
                 ),
             ),
+            # Les modules GRATUITS ne tombent pas avec la licence : ils ne se vendent pas.
+            # `free_codes()` existait déjà (repositories/license.py) sans être utilisé.
+            "src/services/license.py": (
+                (
+                    '        all_licenses = await self._repo.get_all_by(tenant_id=tenant_id)\n'
+                    '        if not all_licenses:\n'
+                    '            return None\n',
+                    '        all_licenses = await self._repo.get_all_by(tenant_id=tenant_id)\n'
+                    '        if not all_licenses:\n'
+                    '            # Pas de licence du tout : les modules GRATUITS restent utilisables\n'
+                    '            # (ils ne se vendent pas). Un état « unknown » minimal, plutôt que None,\n'
+                    '            # permet au middleware de les laisser passer ; la licence reste invalide.\n'
+                    '            return {\n'
+                    '                "state": "unknown",\n'
+                    '                "modules": [],\n'
+                    '                "features": {},\n'
+                    '                "quotas": {},\n'
+                    '                "active_licenses": [],\n'
+                    '                "free_modules": await self._free_modules(),\n'
+                    '            }\n',
+                ),
+                (
+                    '                    if len(data.get("active_licenses", [])) <= 1:\n',
+                    '                    if len(data.get("active_licenses", [])) <= 1 and "free_modules" in data:\n',
+                ),
+                (
+                    '            data["active_licenses"] = []\n',
+                    '            data["active_licenses"] = []\n'
+                    '            data["free_modules"] = await self._free_modules()\n',
+                ),
+                (
+                    '        data["quotas"] = quotas\n'
+                    '        data["active_licenses"] = [\n',
+                    '        data["quotas"] = quotas\n'
+                    '        data["free_modules"] = await self._free_modules()\n'
+                    '        data["active_licenses"] = [\n',
+                ),
+                (
+                    '    async def _tenant_modules(self, tenant_id: str) -> list[str]:\n',
+                    '    async def _free_modules(self) -> list[str]:\n'
+                    '        """Les codes des modules GRATUITS du catalogue actif.\n'
+                    '\n'
+                    '        Le middleware les laisse passer même quand la licence de l\'organisation\n'
+                    '        n\'est plus utilisable : un module offert ne tombe pas avec un abonnement\n'
+                    '        impayé. La liste voyage avec l\'entitlement, donc dans le même cache.\n'
+                    '        Un catalogue illisible (table pas encore migrée) ne casse rien : aucun\n'
+                    '        module n\'est exempté et le gate reste entier.\n'
+                    '        """\n'
+                    '        from ..repositories.license import LicenseModuleRepository\n'
+                    '\n'
+                    '        try:\n'
+                    '            return await LicenseModuleRepository(self._repo.session).free_codes()\n'
+                    '        except Exception as exc:  # noqa: BLE001 - catalogue illisible : aucun exempté\n'
+                    '            logger.warning("modules gratuits illisibles (%s) : aucun", exc)\n'
+                    '            await self._repo.session.rollback()\n'
+                    '            return []\n'
+                    '\n'
+                    '    async def _tenant_modules(self, tenant_id: str) -> list[str]:\n',
+                ),
+            ),
+            "src/middleware.py": (
+                (
+                    '        license_exp = None\n',
+                    '        license_exp = None\n'
+                    '        free_modules: tuple[str, ...] = ()\n'
+                    '        module = None\n'
+                    '        is_free_module = False\n',
+                ),
+                (
+                    '            license_data = results[0] if results else None\n'
+                    '\n'
+                    '            if license_data:\n',
+                    '            license_data = results[0] if results else None\n'
+                    '\n'
+                    '            # Un module GRATUIT reste accessible même quand la licence de\n'
+                    '            # l\'organisation n\'est plus utilisable : il ne se vend pas. La liste\n'
+                    '            # vient de `get_active_license_for_tenant` ; absente, le gate entier.\n'
+                    '            free_modules = tuple((license_data or {}).get("free_modules") or ())\n'
+                    '            module = self._module_for_path(path)\n'
+                    '            is_free_module = bool(module and module in free_modules)\n'
+                    '\n'
+                    '            if license_data:\n',
+                ),
+                (
+                    '        if tenant_id and self._enforce and not is_valid:\n'
+                    '            if self._requires_protection(path):\n',
+                    '        if tenant_id and self._enforce and not is_valid:\n'
+                    '            if self._requires_protection(path) and not is_free_module:\n',
+                ),
+                (
+                    '            module = self._module_for_path(path)\n'
+                    '            if module and not self._module_allowed(\n'
+                    '                module, license_data.get("modules", [])\n'
+                    '            ):\n'
+                    '                return self._reject_module(module, tenant_id)\n',
+                    '            if (\n'
+                    '                module\n'
+                    '                and not is_free_module\n'
+                    '                and not self._module_allowed(module, license_data.get("modules", []))\n'
+                    '            ):\n'
+                    '                return self._reject_module(module, tenant_id)\n',
+                ),
+            ),
+            "src/routes.py": (
+                (
+                    '                    "usable": everything or m.code in entitled,\n',
+                    '                    # Un module GRATUIT est toujours utilisable : le middleware le laisse\n'
+                    '                    # passer sans licence (voir services/license.py::_free_modules).\n'
+                    '                    "usable": bool(m.free) or everything or m.code in entitled,\n',
+                ),
+            ),
         },
         overlay="adaptations/xlicense",
     ),

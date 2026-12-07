@@ -8,7 +8,7 @@
  * - Un module PAYÉ se résilie au portail du prestataire, là où l'argent est pris (le retirer d'ici couperait une période réglée).
  *
  * Seul l'administrateur de l'organisation agit (`can_manage`, rendu par le serveur, qui le rejuge à chaque appel) ; les autres
- * membres lisent. Un module pris ou rendu change les droits : on recharge la page pour que menus et espaces suivent.
+ * membres lisent. Un module pris ou rendu change les droits : on renouvelle la session et les données de navigation suivent sans recharger.
  */
 import Button from 'primevue/button'
 import Message from 'primevue/message'
@@ -19,7 +19,10 @@ import { intlLocale, t } from '@/i18n'
 import { formatTimestamp } from '@/lib/format'
 import { useHost } from '@/lib/host'
 import { useServices } from '@/lib/services'
-import { moduleAction, type MarketModule, type ModuleAction, type MyModules } from '@/lib/xlicense'
+import { moduleAction, moduleExpired, type MarketModule, type ModuleAction, type MyModules } from '@/lib/xlicense'
+import { useMeta } from '@/stores/meta'
+import { useSession } from '@/stores/session'
+import { useWorkspaces } from '@/stores/workspaces'
 
 /** `embedded` : rubrique « Abonnement › Mes modules » des Paramètres, qui porte déjà le titre. */
 defineProps<{ embedded?: boolean }>()
@@ -27,6 +30,9 @@ const { license } = useServices()
 const host = useHost()
 const notify = useNotify()
 const confirm = useConfirm()
+const session = useSession()
+const meta = useMeta()
+const workspaces = useWorkspaces()
 
 const data = ref<MyModules | null>(null)
 const failure = ref<string | null>(null)
@@ -55,8 +61,10 @@ function price(m: MarketModule): string {
 }
 
 function status(m: MarketModule): { label: string; tone: string } {
+  // Un module gratuit ne dépend pas de la licence : une organisation à l'abonnement coupé garde ses services offerts.
+  if (m.free) return m.taken ? { label: t.billing.statusFreeAccess, tone: 'ok' } : { label: t.billing.statusAvailable, tone: '' }
   if (m.taken && m.usable) return { label: t.billing.statusUsable, tone: 'ok' }
-  if (m.taken) return { label: t.billing.statusTaken, tone: 'warn' }
+  if (m.taken) return moduleExpired(m) ? { label: t.billing.statusExpired, tone: 'warn' } : { label: t.billing.statusInactive, tone: 'warn' }
   if (m.usable) return { label: t.billing.statusOpen, tone: 'warn' }
   return { label: t.billing.statusNone, tone: '' }
 }
@@ -68,9 +76,19 @@ function source(m: MarketModule): string | null {
   return null
 }
 
-/** Les droits viennent du jeton et des espaces chargés au démarrage : après un changement de module, on repart d'une page neuve. */
-function reloadDesk(): void {
-  window.setTimeout(() => window.location.reload(), 1200)
+/** Renouvelle le jeton puis les données du shell qui dépendent des droits, sans quitter la page. */
+async function refreshDesk(): Promise<void> {
+  try {
+    if ((await session.refresh()) !== 'ok') {
+      notify.warn(t.billing.refreshFailed)
+      return
+    }
+    meta.reset()
+    await Promise.all([session.loadPermissions(), meta.loadSummaries(true), workspaces.load(true)])
+  } catch {
+    // L’action de licence est déjà validée : les droits finiront par suivre à la prochaine connexion, sans interrompre l’écran.
+    notify.warn(t.billing.refreshFailed)
+  }
 }
 
 async function run(m: MarketModule): Promise<void> {
@@ -88,7 +106,7 @@ async function run(m: MarketModule): Promise<void> {
       accept: () => void act(m, async () => {
         await license.drop(m.code)
         notify.success(t.billing.dropped(m.label))
-        reloadDesk()
+        await refreshDesk()
       }),
     })
   }
@@ -96,11 +114,24 @@ async function run(m: MarketModule): Promise<void> {
     return act(m, async () => {
       await license.take(m.code)
       notify.success(t.billing.taken(m.label))
-      reloadDesk()
+      await refreshDesk()
     })
   }
-  if (what === 'subscribe') return act(m, async () => host.leave((await license.checkout(m.code)).url))
+  if (what === 'subscribe' || what === 'reactivate') return act(m, async () => host.leave((await license.checkout(m.code)).url))
   if (what === 'portal') return act(m, async () => host.leave(await license.portal()))
+}
+
+/** Le bandeau d'une licence coupée : l'abonnement se règle chez le prestataire, pas module par module. */
+async function openPortal(): Promise<void> {
+  if (!license || busy.value) return
+  busy.value = 'license'
+  try {
+    await host.leave(await license.portal())
+  } catch (e) {
+    notify.error(e)
+  } finally {
+    busy.value = null
+  }
 }
 
 async function act(m: MarketModule, work: () => Promise<void>): Promise<void> {
@@ -118,6 +149,7 @@ async function act(m: MarketModule, work: () => Promise<void>): Promise<void> {
 const LABELS: Record<Exclude<ModuleAction, null>, { label: () => string; icon: string; outlined: boolean; severity?: string }> = {
   take: { label: () => t.billing.take, icon: 'pi pi-plus', outlined: false },
   subscribe: { label: () => t.billing.subscribe, icon: 'pi pi-credit-card', outlined: false },
+  reactivate: { label: () => t.billing.reactivate, icon: 'pi pi-refresh', outlined: false },
   drop: { label: () => t.billing.drop, icon: 'pi pi-minus-circle', outlined: true, severity: 'secondary' },
   portal: { label: () => t.billing.manage, icon: 'pi pi-external-link', outlined: true, severity: 'secondary' },
 }
@@ -131,7 +163,20 @@ const LABELS: Record<Exclude<ModuleAction, null>, { label: () => string; icon: s
     <Message v-if="failure" severity="error" :closable="false" data-testid="modules-failed">{{ failure }}</Message>
     <p v-else-if="!data" class="desk-muted">{{ t.loading }}</p>
     <template v-else>
-      <Message v-if="!data.valid" severity="error" :closable="false" data-testid="modules-blocked">{{ t.billing.licenseBlocked }}</Message>
+      <Message v-if="!data.valid" severity="error" :closable="false" data-testid="modules-blocked">
+        <span>{{ t.billing.licenseBlocked }}</span>
+        <Button
+          v-if="data.can_manage"
+          :label="t.billing.renewLicense"
+          icon="pi pi-external-link"
+          size="small"
+          class="blocked-action"
+          :loading="busy === 'license'"
+          :disabled="!!busy && busy !== 'license'"
+          data-testid="license-portal"
+          @click="openPortal"
+        />
+      </Message>
       <Message v-else-if="data.trial" severity="info" :closable="false" data-testid="modules-trial">{{ t.billing.trial }}</Message>
       <p v-if="!data.can_manage" class="desk-muted" data-testid="modules-readonly">{{ t.billing.notManager }}</p>
       <p v-if="!modules.length" class="desk-muted" data-testid="modules-empty">{{ t.billing.empty }}</p>
@@ -208,5 +253,8 @@ const LABELS: Record<Exclude<ModuleAction, null>, { label: () => string; icon: s
 .module-actions {
   margin-top: auto;
   padding-top: 0.5rem;
+}
+.blocked-action {
+  margin-inline-start: 0.75rem;
 }
 </style>

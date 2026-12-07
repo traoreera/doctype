@@ -4,6 +4,7 @@ import FileField from '@/components/FileField.vue'
 import FileThumb from '@/components/FileThumb.vue'
 import { ApiClient, ApiError } from '@/lib/api'
 import { formatBytes } from '@/lib/format'
+import { browserHost } from '@/lib/host'
 import { FetchTransport } from '@/lib/transport'
 import type { FieldMeta, FileLink } from '@/lib/types'
 import { useFiles } from '@/stores/files'
@@ -280,6 +281,21 @@ describe('cellules fichier', () => {
     const file = await show(contract, ID)
     expect(file.find('[data-testid="cell-file"]').text()).toBe('contrat.pdf')
     expect(file.find('a').attributes('download')).toBe('contrat.pdf')
+  })
+
+  it('un clic sur une cellule fichier passe par le dialogue natif du bureau', async () => {
+    const host = { ...browserHost(), kind: 'desktop' as const, saveUrl: vi.fn(async () => 'saved' as const) }
+    const fileLinks = vi.fn(async () => ({ [ID]: link({ filename: 'contrat.pdf' }) }))
+    const { w } = mountWith(CellValue, { field: contract, value: ID }, withFiles(fileLinks), undefined, { host })
+    await flushPromises()
+
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true })
+    await w.find('[data-testid="cell-file"]').element.dispatchEvent(click)
+    await flushPromises()
+
+    expect(click.defaultPrevented).toBe(true)
+    expect(fileLinks).toHaveBeenLastCalledWith([ID])
+    expect(host.saveUrl).toHaveBeenCalledWith(expect.stringContaining(`files/acme/${ID}`), 'contrat.pdf')
   })
 
   it('sans valeur : rien', async () => {

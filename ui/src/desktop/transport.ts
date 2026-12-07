@@ -1,18 +1,18 @@
 /**
- * Le transport NATIF de l'application de bureau : le contrat `Transport` (`lib/transport.ts`) servi par le processus Rust de Tauri
- * (`@tauri-apps/plugin-http`), jamais par le `fetch` de la WebView.
+ * Le transport NATIF de l'application de bureau : JSON et multipart passent par `api_request` (Rust/reqwest), qui prend le jeton dans le
+ * coffre ; le plugin HTTP de Tauri ne sert que les flux SSE (ou le transport direct sans pont de processus). Jamais le `fetch` de la WebView.
  *
  * Pourquoi pas le `fetch` de la WebView : la page d'une application Tauri vit sur `tauri://localhost` (ou `http://tauri.localhost`
  * sous Windows), une AUTRE origine que le serveur. Chaque appel serait soumis à CORS (que le serveur n'ouvre pas pour une origine
- * d'application) et à la CSP de la page. Par le processus Rust, il n'y a ni l'un ni l'autre : ce qui borne le réseau est la liste
- * d'origines ci-dessous ET la portée du plugin (`src-tauri/capabilities/`), deux verrous indépendants.
+ * d'application) et à la CSP de la page. `api_request` revérifie côté Rust la liste d'origines ci-dessous ; les appels directs au plugin
+ * HTTP sont en plus bornés par les capacités (`src-tauri/capabilities/`).
  *
  * Ce module ne dépend PAS de `@tauri-apps/*` : il reçoit son `NativeFetch` (`desktop/tauri.ts` lui donne celui du plugin, les tests un
  * faux). Ce qu'il doit à un transport natif, et que `FetchTransport` n'a pas à faire :
  *
  * - **refuser ce qui sort du serveur configuré** (`TransportRefusal`, qui nomme l'origine) avant tout appel ;
  * - **traduire l'annulation** : le plugin rejette avec `Error('Request cancelled')`, le Desk attend un `AbortError` (`lib/realtime.ts`,
- *   les recherches annulées) — sans cela une saisie rapide afficherait « serveur injoignable » ;
+ *   les flux annulés) — sans cela une saisie rapide afficherait « serveur injoignable » ;
  * - **nommer une lecture interrompue** : un corps coupé en route est une panne de réseau, pas une exception anonyme.
  *
  * Le reste est la même sémantique que le transport web, vérifiée par les MÊMES cas (`tests/transport-contract.spec.ts`).
@@ -31,7 +31,7 @@ export interface NativeResponse {
 export interface NativeInit {
   method: string
   headers: Record<string, string>
-  /** Du JSON déjà sérialisé, ou un formulaire multipart que le plugin sérialise lui-même (il pose l'en-tête avec sa frontière). */
+  /** Du JSON déjà sérialisé, ou un multipart envoyé directement quand aucun `api_request` du processus n'est fourni. */
   body?: string | FormData
   signal?: AbortSignal
 }
@@ -43,8 +43,10 @@ export interface ApiCall {
   method: string
   url: string
   headers: Record<string, string>
-  /** Le corps déjà sérialisé. `api_request` ne prend que du texte : voir `viaProcess` pour ce qui ne passe pas par là. */
+  /** Le corps JSON déjà sérialisé. Les fichiers voyagent séparément dans `upload`. */
   body?: string
+  /** Un téléversement en un seul champ `file`, construit par Rust en multipart après avoir posé le jeton du coffre. */
+  upload?: { filename: string; content_type: string; content_base64: string }
 }
 
 export interface ApiReply {
@@ -62,6 +64,15 @@ function decodeBytes(encoded: string): Uint8Array {
   const out = new Uint8Array(binary.length)
   for (let i = 0; i < binary.length; i++) out[i] = binary.charCodeAt(i)
   return out
+}
+
+/** Octets -> base64 compact pour l'IPC JSON (un tableau de nombres multiplie fortement la taille des gros fichiers). */
+function encodeBytes(bytes: Uint8Array): string {
+  let binary = ''
+  for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000))
+  }
+  return btoa(binary)
 }
 
 /** La requête n'est pas partie : son adresse n'est pas celle du serveur configuré. Une `NetworkError`, pour que chaque écran sache déjà la dire. */
@@ -90,17 +101,9 @@ export class NativeTransport implements Transport {
     this.origins = new Set(origins)
   }
 
-  /**
-   * Cette requête peut-elle passer par le processus ? Deux ne le peuvent pas encore, et c'est là que le jeton doit
-   * encore être écrit par la page :
-   *
-   * - un TÉLÉVERSEMENT (`FormData`) : `api_request` ne prend qu'un corps texte, un multipart est des octets ;
-   * - le FLUX SSE (`stream`) : le processus rend un corps complet, pas un flux (il faudrait un canal Tauri).
-   *
-   * Tant qu'ils existent, `desktop/host.ts` doit continuer de fournir un jeton pour ces deux cas-là — et seulement eux.
-   */
+  /** Le flux SSE reste sur le plugin, car `api_request` rend un corps complet plutôt qu'un flux. */
   private viaProcess(req: HttpRequest): boolean {
-    return this.api !== null && !(typeof FormData !== 'undefined' && req.body instanceof FormData)
+    return this.api !== null
   }
 
   /** Une adresse absolue, http(s), sur une origine configurée — sinon un refus qui dit laquelle. */
@@ -172,7 +175,21 @@ export class NativeTransport implements Transport {
     const url = this.check(req.url)
     if (req.signal?.aborted) throw abortError()
     const call: ApiCall = { method: req.method, url, headers: { ...req.headers } }
-    if (req.body !== undefined) call.body = JSON.stringify(req.body)
+    if (typeof FormData !== 'undefined' && req.body instanceof FormData) {
+      const entries = Array.from(req.body.entries())
+      const [field, value] = entries[0] ?? []
+      if (entries.length !== 1 || field !== 'file' || !(value instanceof File)) {
+        throw new TransportRefusal('Téléversement refusé : un seul fichier est attendu')
+      }
+      call.upload = {
+        filename: value.name,
+        content_type: value.type,
+        content_base64: encodeBytes(new Uint8Array(await value.arrayBuffer())),
+      }
+    } else if (req.body !== undefined) {
+      call.body = JSON.stringify(req.body)
+    }
+    if (req.signal?.aborted) throw abortError()
     let reply: ApiReply
     try {
       reply = await this.api!(call)

@@ -73,9 +73,9 @@ describe('les accès directs au navigateur sont inventoriés', () => {
   })
 
   it('ce qui reste au navigateur de la WebView, en connaissance de cause', () => {
-    // Recharger la page (changement d'organisation, de langue, de module ; « Réessayer » du démarrage de bureau) : la session est dans
+    // Recharger la page (changement d'organisation, de langue ; « Réessayer » du démarrage de bureau) : la session est dans
     // le coffre (bureau) ou l'onglet (web), elle y survit, et la page rechargée est toujours celle de l'application.
-    expect(users(/location\.reload\(/)).toEqual(['components/AppShell.vue', 'components/admin/OrganisationSettings.vue', 'desktop/main.ts', 'views/ModulesView.vue'])
+    expect(users(/location\.reload\(/)).toEqual(['components/AppShell.vue', 'components/admin/OrganisationSettings.vue', 'desktop/main.ts'])
     // Imprimer l'aperçu : l'iframe de PrintDialog. En bureau, le PDF (transport + dialogue natif) est la voie sûre (docs/desktop.md).
     expect(users(/\.print\(\)/)).toEqual(['components/PrintDialog.vue'])
     expect(users(/navigator\.clipboard/)).toEqual(['components/admin/ApiSettings.vue', 'views/ApiDocsView.vue'])

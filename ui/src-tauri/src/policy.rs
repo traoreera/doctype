@@ -27,6 +27,14 @@ pub fn internal(url: &Url, dev: Option<&Url>) -> bool {
     }
 }
 
+/// Indice de destination pour les journaux : jamais les identifiants, le chemin, la requête ni le fragment.
+pub fn destination_hint(url: &Url) -> String {
+    match url.host_str() {
+        Some(host) => format!("{}://{host}", url.scheme()),
+        None => format!("{}:", url.scheme()),
+    }
+}
+
 /// Une route du Desk pour une nouvelle fenêtre : un chemin du routeur (`/app/Client/new`), rien qui change de page.
 pub fn route(raw: &str) -> Result<&str, String> {
     if raw.starts_with('/') && !raw.starts_with("//") && raw.len() <= 2048 && !raw.chars().any(char::is_control) {
@@ -59,6 +67,13 @@ mod tests {
             assert!(external(bad).is_err(), "{bad}");
         }
         assert!(external("file:///etc/passwd").unwrap_err().contains("file:"));
+    }
+
+    #[test]
+    fn les_journaux_de_navigation_n_incluent_pas_les_identifiants_ou_la_requete() {
+        let url = Url::parse("https://alice:secret@example.com/path?access_token=secret#callback")
+            .unwrap();
+        assert_eq!(destination_hint(&url), "https://example.com");
     }
 
     #[test]

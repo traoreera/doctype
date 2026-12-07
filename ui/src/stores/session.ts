@@ -119,7 +119,7 @@ export const useSession = defineStore('session', () => {
   const tabs = injected ?? host.tabs?.() ?? NO_TABS
   /**
    * L'hôte tient-il la session LUI-MÊME ? Bureau : oui — les jetons sont dans le trousseau de l'OS et la page n'en
-   * voit aucun. Elle ne garde alors que ce que l'hôte lui dit (les claims, qui ne sont pas secrètes), et chaque geste
+   * voit aucun. Elle ne garde alors que les champs d'identité autorisés par l'hôte, et chaque geste
    * qui consomme un jeton — connexion, étape, renouvellement, déconnexion — passe par lui.
    *
    * Navigateur : absent, et tout ce qui suit se comporte comme depuis toujours (jetons dans `sessionStorage`, lignée

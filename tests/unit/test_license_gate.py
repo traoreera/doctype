@@ -5,7 +5,8 @@ préfixes exclus. Une organisation sans licence active (essai fini, impayé) rec
 et les documents en direct, alors que le moteur et le Desk eux-mêmes restent servis. xpulse est un plugin de plateforme, jamais vendu
 (`seed.PLATFORM_PLUGINS`) : il est exclu comme le moteur, dans les deux listes (le manifeste livré et la liste par défaut).
 
-Un module vendu, lui, reste gardé : la même organisation reçoit 402 ailleurs.
+Un module vendu, lui, reste gardé : la même organisation reçoit 402 ailleurs. Un module GRATUIT du catalogue,
+en revanche, reste ouvert sans licence : il ne se vend pas (`free_modules` joint par `xlicense.verify`).
 """
 
 from __future__ import annotations
@@ -38,7 +39,8 @@ def _app(config: dict | None) -> Starlette:
     async def emit(name, data):
         if name == "xlicense.config":
             return [config] if config is not None else []
-        return [{"state": "expired", "id": "lic-1", "modules": []}]  # la licence de l'organisation n'est plus utilisable
+        # La licence de l'organisation n'est plus utilisable ; le catalogue dit que `crm` est GRATUIT.
+        return [{"state": "expired", "id": "lic-1", "modules": [], "free_modules": ["crm"]}]
 
     async def ok(request):
         return PlainTextResponse("ok")
@@ -56,6 +58,8 @@ async def test_the_real_time_stream_is_platform_and_a_sold_module_stays_gated(co
         assert stream.status_code == 200, stream.text  # le temps réel suit le Desk, licence ou pas
         engine = await client.get("/app/xcore-doctype/list/Customer")
         assert engine.status_code == 200
+        free = await client.get("/app/crm/list/Lead")
+        assert free.status_code == 200, free.text  # un module GRATUIT reste ouvert sans licence
         sold = await client.get("/app/caisse/session")
         assert sold.status_code == 402 and sold.json()["error"] == "license_required"  # un module vendu reste gardé
 

@@ -12,10 +12,20 @@ import { moduleAction, type MarketModule, type MyModules } from '@/lib/xlicense'
 import ModulesView from '@/views/ModulesView.vue'
 
 const asked = vi.hoisted(() => [] as { accept?: () => unknown }[])
+const entitlements = vi.hoisted(() => ({
+  refresh: vi.fn(async () => 'ok' as const),
+  loadPermissions: vi.fn(async () => undefined),
+  resetMeta: vi.fn(),
+  loadSummaries: vi.fn(async () => []),
+  loadWorkspaces: vi.fn(async () => []),
+}))
 vi.mock('primevue/useconfirm', async (original) => ({
   ...(await original<object>()),
   useConfirm: () => ({ require: (o: { accept?: () => unknown }) => asked.push(o) }),
 }))
+vi.mock('@/stores/session', () => ({ useSession: () => ({ refresh: entitlements.refresh, loadPermissions: entitlements.loadPermissions }) }))
+vi.mock('@/stores/meta', () => ({ useMeta: () => ({ reset: entitlements.resetMeta, loadSummaries: entitlements.loadSummaries }) }))
+vi.mock('@/stores/workspaces', () => ({ useWorkspaces: () => ({ load: entitlements.loadWorkspaces }) }))
 
 const mod = (o: Partial<MarketModule> & Pick<MarketModule, 'code'>): MarketModule => ({
   label: o.code, description: null, free: true, price: 0, currency: 'EUR', period: 'month', active: true, sellable: true,
@@ -35,7 +45,19 @@ describe('moduleAction : ce que l’écran propose', () => {
   it('un payant sans tarif, un module retiré du catalogue, un module résilié en fin de période : aucun geste', () => {
     expect(moduleAction(mod({ code: 'pos', free: false, sellable: false }), true)).toBeNull()
     expect(moduleAction(mod({ code: 'old', active: false }), true)).toBeNull()
-    expect(moduleAction(mod({ code: 'x', taken: true, source: 'granted', expires_at: '2026-12-01T00:00:00+00:00' }), true)).toBeNull()
+    expect(moduleAction(mod({ code: 'x', free: false, taken: true, source: 'granted', expires_at: '2026-12-01T00:00:00+00:00' }), true)).toBeNull()
+  })
+  it('un gratuit reste offert sans licence ; un abonnement échu se rouvre par la caisse', () => {
+    // Le gratuit ne consulte ni la licence ni l’état « utilisable » : il se prend ou se rend.
+    expect(moduleAction(mod({ code: 'crm', usable: false }), true)).toBe('take')
+    expect(moduleAction(mod({ code: 'crm', taken: true, source: 'free', usable: false }), true)).toBe('drop')
+    // Payant pris : le portail gère l’abonnement, sauf quand l’échéance du module est passée (réactiver).
+    const expired = mod({ code: 'pos', free: false, taken: true, source: 'paid', usable: false, expires_at: '2020-01-01T00:00:00+00:00' })
+    expect(moduleAction(expired, true)).toBe('reactivate')
+    const future = mod({ code: 'pos', free: false, taken: true, source: 'paid', usable: false, expires_at: '2999-01-01T00:00:00+00:00' })
+    expect(moduleAction(future, true)).toBe('portal')
+    const inactive = mod({ code: 'pos', free: false, taken: true, source: 'paid', usable: false })
+    expect(moduleAction(inactive, true)).toBe('portal')
   })
 })
 
@@ -57,6 +79,23 @@ describe('la page « Mes modules »', () => {
     asked.length = 0
     document.body.innerHTML = ''
     vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  })
+
+  it('active un module sans recharger la page et actualise les droits et la navigation', async () => {
+    const reload = vi.fn()
+    vi.stubGlobal('location', { ...window.location, reload })
+    const { w } = await open({ ...base, modules: [mod({ code: 'crm' })] })
+
+    await w.find('[data-module="crm"] [data-testid="module-take"]').trigger('click')
+    await flushPromises()
+
+    expect(reload).not.toHaveBeenCalled()
+    expect(entitlements.refresh).toHaveBeenCalledOnce()
+    expect(entitlements.loadPermissions).toHaveBeenCalledOnce()
+    expect(entitlements.resetMeta).toHaveBeenCalledOnce()
+    expect(entitlements.loadSummaries).toHaveBeenCalledWith(true)
+    expect(entitlements.loadWorkspaces).toHaveBeenCalledWith(true)
   })
 
   async function open(data: MyModules, extra: Record<string, unknown> = {}) {
@@ -106,9 +145,50 @@ describe('la page « Mes modules »', () => {
     expect(w.find('[data-testid="modules-readonly"]').exists()).toBe(true)
     expect(w.find('[data-testid="modules-trial"]').exists()).toBe(true)
     expect(w.find('[data-module="crm"] button').exists()).toBe(false)
-    expect(w.find('[data-testid="module-status"]').text()).toBe('Ouvert (essai)')
+    expect(w.find('[data-testid="module-status"]').text()).toBe('Disponible')
     const blocked = await open({ ...base, valid: false, state: 'expired' })
     expect(blocked.w.find('[data-testid="modules-blocked"]').exists()).toBe(true)
+  })
+
+  it('licence coupée : renouveler au portail, les gratuits restent accessibles et les payants coupés se gèrent', async () => {
+    const assign = vi.fn()
+    vi.stubGlobal('location', { ...window.location, assign, reload: vi.fn() })
+    const { w, license } = await open({
+      ...base,
+      valid: false,
+      state: 'expired',
+      modules: [
+        mod({ code: 'crm', label: 'CRM', usable: true }),
+        mod({ code: 'pos', label: 'Caisse', free: false, price: 20, taken: true, source: 'paid', usable: false }),
+      ],
+    })
+    expect(w.find('[data-testid="modules-blocked"]').text()).toContain('modules gratuits')
+    expect(w.find('[data-module="crm"] [data-testid="module-status"]').text()).toBe('Disponible')
+    expect(w.find('[data-module="crm"] [data-testid="module-take"]').exists()).toBe(true) // le gratuit se prend même sans licence
+    expect(w.find('[data-module="pos"] [data-testid="module-status"]').text()).toBe('Licence inactive')
+    expect(w.find('[data-module="pos"] [data-testid="module-reactivate"]').exists()).toBe(false) // pas échu : gérer au portail
+    await w.find('[data-module="pos"] [data-testid="module-portal"]').trigger('click')
+    await flushPromises()
+    expect(assign).toHaveBeenCalledWith('https://pay.example/portal')
+    await w.find('[data-testid="license-portal"]').trigger('click')
+    await flushPromises()
+    expect(license.portal).toHaveBeenCalled()
+    vi.unstubAllGlobals()
+  })
+
+  it('un abonnement de module échu se rouvre par la caisse', async () => {
+    const assign = vi.fn()
+    vi.stubGlobal('location', { ...window.location, assign, reload: vi.fn() })
+    const { w, license } = await open({
+      ...base,
+      modules: [mod({ code: 'pos', label: 'Caisse', free: false, price: 20, taken: true, source: 'paid', usable: false, expires_at: '2020-01-01T00:00:00+00:00' })],
+    })
+    expect(w.find('[data-module="pos"] [data-testid="module-status"]').text()).toBe('Expiré')
+    await w.find('[data-module="pos"] [data-testid="module-reactivate"]').trigger('click')
+    await flushPromises()
+    expect(license.checkout).toHaveBeenCalledWith('pos')
+    expect(assign).toHaveBeenCalledWith('https://pay.example/s/1')
+    vi.unstubAllGlobals()
   })
 
   it('sans xlicense, la page le dit au lieu d’échouer', async () => {

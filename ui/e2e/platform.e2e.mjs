@@ -109,7 +109,8 @@ try {
     await page.locator('[data-module="crm"]').waitFor()
     const price = await page.locator('[data-module="caisse"] [data-testid="module-price"]').innerText()
     assert(/15\s?000/.test(price) && /mois/.test(price), `prix de la caisse : ${price}`)
-    assert((await page.locator('[data-module="crm"] [data-testid="module-status"]').innerText()) === 'Non pris', 'CRM non pris au départ')
+    // Un module GRATUIT non pris est « Disponible » : il ne dépend pas de la licence.
+    assert((await page.locator('[data-module="crm"] [data-testid="module-status"]').innerText()) === 'Disponible', 'CRM disponible au départ')
     // Cette organisation n'a pas de licence active : la page doit le DIRE, lisiblement (mesuré : la boîte était rendue vide).
     const blocked = page.getByTestId('modules-blocked')
     await blocked.waitFor()
@@ -125,7 +126,7 @@ try {
     await page.locator('[data-module="crm"] [data-testid="module-take"]').click()
     await page.waitForFunction(() => {
       const s = document.querySelector('[data-module="crm"] [data-testid="module-status"]')
-      return s && /Actif|Pris/.test(s.textContent ?? '')
+      return s && /Accessible|Actif|Pris/.test(s.textContent ?? '')
     }, null, { timeout: 10_000 })
     await page.locator('[data-module="crm"] [data-testid="module-drop"]').waitFor({ timeout: 10_000 })
     // La page se recharge d'elle-même (droits et espaces changent) : on attend ce rechargement avant la suite.

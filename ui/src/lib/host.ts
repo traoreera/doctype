@@ -44,7 +44,7 @@ export type SaveOutcome = 'saved' | 'cancelled'
 /** Ce que le Desk sait d'une session que l'HÔTE tient à sa place. Jamais un jeton : seulement de quoi afficher et dater. */
 export interface ManagedState {
   authenticated: boolean
-  /** La charge utile du jeton d'accès (`sub`, `tenant_id`, `exp`…), ou `null`. Rien de secret. */
+  /** Claims autorisés pour l'identité xauth et le renouvellement (`sub`, e-mail, tenant, `exp`), ou `null`. */
   claims: Record<string, unknown> | null
   /** La session survivra-t-elle à la fermeture ? Faux : pas de trousseau sur cette machine, et le Desk le dit. */
   persistent: boolean
