@@ -29,6 +29,7 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Resp
 
 from ..desk_extensions import DeskExtensions
 from ..errors import ConfigurationError
+from ..pwa import PwaSettings
 
 DEFAULT_DIST = Path(__file__).resolve().parent.parent / "ui" / "dist"
 # Le dossier sous lequel xcore monte ce plugin : sert à situer le plugin `auth` sur le même préfixe que l'API.
@@ -51,6 +52,7 @@ _MEDIA = {
     ".woff": "font/woff",
     ".ttf": "font/ttf",
     ".txt": "text/plain; charset=utf-8",
+    ".webmanifest": "application/manifest+json; charset=utf-8",
     ".map": "application/json",
 }
 
@@ -70,13 +72,15 @@ class DeskSettings:
     # Le constructeur de DocTypes (mode développeur, devtools.py) : il ne fait que juger une définition et en rendre le YAML, mais c'est
     # un outil de développement — fermé par défaut, comme le developer mode de Frappe.
     developer_mode: bool = False
+    # Le Desk installable (manifeste, icônes, texte de la page) : le bloc `pwa` du YAML, lu par `pwa.py`.
+    pwa: PwaSettings = field(default_factory=PwaSettings)
 
     @classmethod
     def from_plugin_config(cls, config: Mapping[str, Any]) -> "DeskSettings":
         block = ((config or {}).get("doctype") or {}).get("desk") or {}
         if not isinstance(block, Mapping):
             raise ConfigurationError("doctype.desk doit être un objet")
-        unknown = sorted(set(block) - {"enabled", "login_url", "dist_dir", "extensions", "developer_mode"})
+        unknown = sorted(set(block) - {"enabled", "login_url", "dist_dir", "extensions", "developer_mode", "pwa"})
         if unknown:
             raise ConfigurationError(f"doctype.desk: clé(s) inconnue(s) {unknown}")
         out: dict[str, Any] = {}
@@ -108,6 +112,8 @@ class DeskSettings:
             if not isinstance(names, list) or not all(isinstance(n, str) and (n == "*" or re.fullmatch(r"[a-z0-9_]+", n)) for n in names):
                 raise ConfigurationError("doctype.desk.extensions doit être une liste de noms de plugins (ou [\"*\"] : tous)")
             out["extensions"] = tuple(names)
+        # Après `dist_dir` : les icônes par défaut sont celles du build qu'il désigne.
+        out["pwa"] = PwaSettings.from_block(block.get("pwa"), out.get("dist_dir", DEFAULT_DIST))
         return cls(**out)
 
 
@@ -137,6 +143,8 @@ def _csp(login_url: str | None, script_hashes: tuple[str, ...] = (), api_base: s
             "default-src 'self'",
             " ".join(["script-src", *scripts, *(f"'sha256-{h}'" for h in script_hashes)]),
             "style-src 'self' 'unsafe-inline'",
+            "manifest-src 'self'",  # PWA : le manifeste vient du Desk, jamais d'une autre origine
+            "worker-src 'self'",  # PWA : le service worker vient du Desk (sans cette ligne, `script-src` l'autoriserait depuis l'API)
             "img-src 'self' data:",
             "font-src 'self' data:",
             f"connect-src {' '.join(connect)}",
@@ -265,12 +273,34 @@ def build_desk_router(
             headers={**common, "Cache-Control": "no-store"},
         )
 
+    def index_response(index: Path) -> Response:
+        # L'index porte le titre, la couleur de thème et l'icône du YAML (`pwa.py`) ; la CSP reste celle du fichier.
+        page = settings.pwa.page_head(index.read_text(encoding="utf-8"))
+        return Response(page, media_type=_MEDIA[".html"], headers=html_headers(index))
+
     @router.get(f"{base}/")
     async def desk_index() -> Response:
         index = dist / "index.html"
         if not index.is_file():
             return not_built()
-        return FileResponse(index, media_type=_MEDIA[".html"], headers=html_headers(index))
+        return index_response(index)
+
+    # PWA : le manifeste et les icônes viennent du YAML (`pwa.py`), pour le plugin comme pour un Desk monté.
+    @router.get(f"{base}/manifest.webmanifest")
+    async def desk_manifest() -> Response:
+        return JSONResponse(
+            settings.pwa.manifest(),
+            headers={**common, "Cache-Control": "no-cache"},
+            media_type="application/manifest+json; charset=utf-8",
+        )
+
+    @router.get(f"{base}/pwa/icon/{{index}}")
+    async def desk_icon(index: int) -> Response:
+        icons = settings.pwa.icons
+        if not 0 <= index < len(icons):
+            return missing()
+        icon = icons[index]
+        return FileResponse(icon.path, media_type=icon.media, headers={**common, "Cache-Control": "no-cache"})
 
     if extensions is not None:
 
@@ -291,6 +321,8 @@ def build_desk_router(
         target = _safe_file(dist, asset_path)
         if target is None:
             return missing() if dist.is_dir() else not_built()
+        if target == dist / "index.html":
+            return index_response(target)
         if target.suffix.lower() == ".html":
             # `desk/index.html` est le Desk lui-même : mêmes en-têtes que `desk/` (CSP avec l'empreinte de SON import map, X-Frame-Options),
             # sinon il tournerait, extensions comprises, sans la politique de D28.
@@ -313,6 +345,11 @@ def build_desk_router(
         @router.get(f"{base}/index.html")
         async def desk_index_file() -> Response:
             return serve("index.html")
+
+        # PWA : le service worker est à la racine du Desk monté (les autres fichiers passent par `shared/`/`assets/`).
+        @router.get(f"{base}/sw.js")
+        async def desk_service_worker() -> Response:
+            return serve("sw.js")
 
         def build_file(folder: str):
             # Une fermeture, pas un paramètre par défaut : FastAPI ferait de `folder` un paramètre de requête choisi par le client.

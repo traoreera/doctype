@@ -19,7 +19,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Mapping
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI
@@ -40,6 +40,8 @@ class Config:
     developer: bool = False
     # Le build du Desk ; None : celui du paquet (`src/xcore_doctype/ui/dist`, embarqué dans le wheel).
     dist_dir: Path | str | None = None
+    # Le Desk installable (PWA) : le même bloc `pwa` que dans le YAML du plugin (nom, textes, couleurs, icônes). None : les défauts.
+    pwa: Mapping[str, Any] | None = None
 
 
 def _check_api_base(url: str) -> str:
@@ -56,6 +58,8 @@ def mount_desk(app: FastAPI, config: Config | None = None, **route: Any) -> None
     config = config or Config()
     # Les mêmes règles que le bloc `doctype.desk` du manifeste : une seule validation de `login_url` et du build.
     block = {"login_url": config.login_url, "developer_mode": config.developer, "dist_dir": str(config.dist_dir or DEFAULT_DIST)}
+    if config.pwa is not None:
+        block["pwa"] = config.pwa
     settings = DeskSettings.from_plugin_config({"doctype": {"desk": block}})
     router = build_desk_router(settings, at=config.path, api_base=_check_api_base(config.api_base), catch_all=False, extensions_from=True)
     app.include_router(router, include_in_schema=False, **route)
