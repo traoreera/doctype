@@ -51,6 +51,7 @@ _MEDIA = {
     ".woff": "font/woff",
     ".ttf": "font/ttf",
     ".txt": "text/plain; charset=utf-8",
+    ".webmanifest": "application/manifest+json; charset=utf-8",
     ".map": "application/json",
 }
 
@@ -137,6 +138,8 @@ def _csp(login_url: str | None, script_hashes: tuple[str, ...] = (), api_base: s
             "default-src 'self'",
             " ".join(["script-src", *scripts, *(f"'sha256-{h}'" for h in script_hashes)]),
             "style-src 'self' 'unsafe-inline'",
+            "manifest-src 'self'",  # PWA : le manifeste vient du Desk, jamais d'une autre origine
+            "worker-src 'self'",  # PWA : le service worker vient du Desk (sans cette ligne, `script-src` l'autoriserait depuis l'API)
             "img-src 'self' data:",
             "font-src 'self' data:",
             f"connect-src {' '.join(connect)}",
@@ -313,6 +316,15 @@ def build_desk_router(
         @router.get(f"{base}/index.html")
         async def desk_index_file() -> Response:
             return serve("index.html")
+
+        # PWA : le manifeste et le service worker sont à la racine du Desk monté (les autres fichiers passent par `shared/`/`assets/`).
+        @router.get(f"{base}/manifest.webmanifest")
+        async def desk_manifest() -> Response:
+            return serve("manifest.webmanifest")
+
+        @router.get(f"{base}/sw.js")
+        async def desk_service_worker() -> Response:
+            return serve("sw.js")
 
         def build_file(folder: str):
             # Une fermeture, pas un paramètre par défaut : FastAPI ferait de `folder` un paramètre de requête choisi par le client.

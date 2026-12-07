@@ -369,3 +369,43 @@ def test_install_warns_when_the_installed_manifest_still_closes_every_extension(
     assert any("AUCUNE extension du Desk" in m for m in said("doctype:\n  desk:\n    extensions: []\n"))
     assert not any("AUCUNE extension du Desk" in m for m in said("doctype:\n  desk:\n    extensions: [sales]\n"))
     assert not any("AUCUNE extension du Desk" in m for m in said("doctype:\n  desk:\n    enabled: true\n"))
+
+
+class TestInstallable:
+    """PWA : le manifeste, les icônes et le service worker sont servis comme le navigateur les exige (et seulement comme cela)."""
+
+    async def test_the_policy_names_the_manifest_and_the_worker_origin(self, c):
+        csp = (await c.get(f"{PREFIX}/desk/")).headers["content-security-policy"]
+        assert "manifest-src 'self'" in csp and "worker-src 'self'" in csp
+
+    async def test_the_manifest_and_the_worker_are_served_with_their_media_types(self, c, dist):
+        (dist / "manifest.webmanifest").write_text("{}")
+        (dist / "sw.js").write_text("self.addEventListener('fetch', () => {})")
+        m = await c.get(f"{PREFIX}/desk/manifest.webmanifest")
+        assert m.status_code == 200 and m.headers["content-type"].startswith("application/manifest+json")
+        w = await c.get(f"{PREFIX}/desk/sw.js")
+        assert w.status_code == 200 and w.headers["content-type"].startswith("text/javascript")
+        # Le navigateur recontrôle le sw à chaque visite : jamais figé dans un cache.
+        assert w.headers["cache-control"] == "no-cache" and m.headers["cache-control"] == "no-cache"
+
+    async def test_a_root_mounted_desk_serves_them_at_its_root(self, dist):
+        app = FastAPI()
+        app.include_router(build_desk_router(DeskSettings(dist_dir=dist), at="/", api_base="https://api.example.com", catch_all=False))
+        (dist / "manifest.webmanifest").write_text("{}")
+        (dist / "sw.js").write_text("self.addEventListener('fetch', () => {})")
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as client:
+            assert (await client.get("/manifest.webmanifest")).headers["content-type"].startswith("application/manifest+json")
+            assert (await client.get("/sw.js")).headers["content-type"].startswith("text/javascript")
+
+    def test_the_manifest_meets_the_install_criteria(self):
+        import json
+        from pathlib import Path
+
+        ui = Path(__file__).resolve().parents[2] / "ui" / "public"
+        manifest = json.loads((ui / "manifest.webmanifest").read_text(encoding="utf-8"))
+        assert manifest["start_url"] == "./" and manifest["scope"] == "./"
+        assert manifest["display"] in {"standalone", "fullscreen", "minimal-ui"}
+        sizes = {i["sizes"] for i in manifest["icons"] if i["type"] == "image/png"}
+        assert {"192x192", "512x512"} <= sizes
+        for icon in manifest["icons"]:
+            assert (ui / icon["src"]).is_file(), icon["src"]
