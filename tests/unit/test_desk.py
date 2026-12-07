@@ -26,9 +26,11 @@ def dist(tmp_path):
     return d
 
 
-def client_for(dist, prefix=PREFIX, **settings):
+def client_for(dist, prefix=PREFIX, pwa=None, **settings):
+    # Les réglages passent par le même chemin que le manifeste (`from_plugin_config`), bloc `pwa` compris.
+    block = {"dist_dir": str(dist), **settings, **({"pwa": pwa} if pwa is not None else {})}
     app = FastAPI()
-    app.include_router(build_desk_router(DeskSettings(dist_dir=dist, **settings)), prefix=prefix)
+    app.include_router(build_desk_router(DeskSettings.from_plugin_config({"doctype": {"desk": block}})), prefix=prefix)
     return httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t"), app
 
 
@@ -372,40 +374,145 @@ def test_install_warns_when_the_installed_manifest_still_closes_every_extension(
 
 
 class TestInstallable:
-    """PWA : le manifeste, les icônes et le service worker sont servis comme le navigateur les exige (et seulement comme cela)."""
+    """PWA : manifeste, icônes et page viennent du bloc `pwa` du YAML (src/xcore_doctype/pwa.py), servis par le serveur."""
+
+    PNG = bytes.fromhex("89504e470d0a1a0a") + b"\x00" * 16  # une signature PNG suffit : le serveur ne décode pas l'image
+
+    @pytest.fixture
+    def icons(self, tmp_path):
+        d = tmp_path / "branding"
+        d.mkdir()
+        (d / "icon-192.png").write_bytes(self.PNG)
+        (d / "icon-512.png").write_bytes(self.PNG + b"512")
+        return d
+
+    def pwa_client(self, dist, pwa, **settings):
+        return client_for(dist, pwa=pwa, **settings)
 
     async def test_the_policy_names_the_manifest_and_the_worker_origin(self, c):
         csp = (await c.get(f"{PREFIX}/desk/")).headers["content-security-policy"]
         assert "manifest-src 'self'" in csp and "worker-src 'self'" in csp
 
-    async def test_the_manifest_and_the_worker_are_served_with_their_media_types(self, c, dist):
-        (dist / "manifest.webmanifest").write_text("{}")
-        (dist / "sw.js").write_text("self.addEventListener('fetch', () => {})")
-        m = await c.get(f"{PREFIX}/desk/manifest.webmanifest")
-        assert m.status_code == 200 and m.headers["content-type"].startswith("application/manifest+json")
-        w = await c.get(f"{PREFIX}/desk/sw.js")
-        assert w.status_code == 200 and w.headers["content-type"].startswith("text/javascript")
-        # Le navigateur recontrôle le sw à chaque visite : jamais figé dans un cache.
-        assert w.headers["cache-control"] == "no-cache" and m.headers["cache-control"] == "no-cache"
+    async def test_the_manifest_is_built_from_the_yaml(self, dist, icons):
+        block = {
+            "name": "Mon ERP",
+            "short_name": "ERP",
+            "lang": "fr-FR",
+            "display": "fullscreen",
+            "theme_color": "#112233",
+            "background_color": "#fafafa",
+            "icons": [{"src": str(icons / "icon-192.png"), "sizes": "192x192"}, {"src": str(icons / "icon-512.png"), "sizes": "512x512", "purpose": "maskable"}],
+        }
+        client, _ = self.pwa_client(dist, block)
+        async with client:
+            r = await client.get(f"{PREFIX}/desk/manifest.webmanifest")
+        assert r.status_code == 200 and r.headers["content-type"].startswith("application/manifest+json")
+        m = r.json()
+        assert (m["name"], m["short_name"], m["lang"], m["display"]) == ("Mon ERP", "ERP", "fr-FR", "fullscreen")
+        assert (m["theme_color"], m["background_color"]) == ("#112233", "#fafafa")
+        assert m["start_url"] == "./" and m["scope"] == "./"
+        assert m["icons"] == [
+            {"src": "pwa/icon/0", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+            {"src": "pwa/icon/1", "sizes": "512x512", "type": "image/png", "purpose": "maskable"},
+        ]
 
-    async def test_a_root_mounted_desk_serves_them_at_its_root(self, dist):
+    async def test_each_declared_icon_is_served_by_the_desk(self, dist, icons):
+        block = {"icons": [{"src": str(icons / "icon-192.png"), "sizes": "192x192"}, {"src": str(icons / "icon-512.png"), "sizes": "512x512"}]}
+        client, _ = self.pwa_client(dist, block)
+        async with client:
+            first = await client.get(f"{PREFIX}/desk/pwa/icon/0")
+            second = await client.get(f"{PREFIX}/desk/pwa/icon/1")
+            missing = await client.get(f"{PREFIX}/desk/pwa/icon/2")
+        assert first.content == self.PNG and first.headers["content-type"] == "image/png"
+        assert second.content == self.PNG + b"512"
+        assert missing.status_code == 404
+
+    async def test_the_page_carries_the_configured_title_colour_and_icon(self, dist, icons):
+        block = {"name": "Mon <ERP>", "theme_color": "#112233", "icons": [{"src": str(icons / "icon-192.png"), "sizes": "192x192"}]}
+        (dist / "index.html").write_text(
+            '<!doctype html><title>Desk</title><meta name="theme-color" content="#1f3a5f" />'
+            '<link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />'
+            '<link rel="apple-touch-icon" href="./icons/icon-192.png" /><script type=importmap>{"imports":{}}</script>'
+        )
+        client, _ = self.pwa_client(dist, block)
+        async with client:
+            r = await client.get(f"{PREFIX}/desk/")
+        assert "<title>Mon &lt;ERP&gt;</title>" in r.text
+        assert '<meta name="theme-color" content="#112233"' in r.text
+        assert 'rel="apple-touch-icon" href="pwa/icon/0"' in r.text and 'rel="icon" href="pwa/icon/0"' in r.text
+        assert "<script type=importmap>" in r.text  # le reste du document est intact
+
+    async def test_the_policy_still_allows_the_import_map_after_the_page_is_rewritten(self, dist, icons):
+        import hashlib
+
+        (dist / "index.html").write_text('<!doctype html><title>Desk</title><script type="importmap">{"imports":{"vue":"./shared/vue.js"}}</script>')
+        digest = hashlib.sha256(b'{"imports":{"vue":"./shared/vue.js"}}').digest()
+        import base64
+
+        client, _ = self.pwa_client(dist, {"name": "Autre", "icons": [{"src": str(icons / "icon-192.png"), "sizes": "192x192"}]})
+        async with client:
+            csp = (await client.get(f"{PREFIX}/desk/")).headers["content-security-policy"]
+        assert f"'sha256-{base64.b64encode(digest).decode()}'" in csp
+
+    async def test_defaults_use_the_icons_of_the_build(self, dist):
+        (dist / "icons").mkdir()
+        (dist / "icons" / "icon-192.png").write_bytes(self.PNG)
+        (dist / "icons" / "icon-512.png").write_bytes(self.PNG)
+        client, _ = client_for(dist)
+        async with client:
+            m = (await client.get(f"{PREFIX}/desk/manifest.webmanifest")).json()
+        assert m["name"] == "Desk" and [i["sizes"] for i in m["icons"]] == ["192x192", "512x512"]
+
+    async def test_the_worker_and_the_manifest_of_a_root_mounted_desk(self, dist, icons):
+        from xcore_doctype.mount import Config, mount_desk
+
         app = FastAPI()
-        app.include_router(build_desk_router(DeskSettings(dist_dir=dist), at="/", api_base="https://api.example.com", catch_all=False))
-        (dist / "manifest.webmanifest").write_text("{}")
+        mount_desk(app, Config(path="/", api_base="https://api.example.com", dist_dir=dist, pwa={"name": "Racine", "icons": [{"src": str(icons / "icon-192.png"), "sizes": "192x192"}]}))
         (dist / "sw.js").write_text("self.addEventListener('fetch', () => {})")
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as client:
-            assert (await client.get("/manifest.webmanifest")).headers["content-type"].startswith("application/manifest+json")
+            m = (await client.get("/manifest.webmanifest")).json()
+            assert m["name"] == "Racine" and m["icons"][0]["src"] == "pwa/icon/0"
+            assert (await client.get("/pwa/icon/0")).content == self.PNG
             assert (await client.get("/sw.js")).headers["content-type"].startswith("text/javascript")
 
-    def test_the_manifest_meets_the_install_criteria(self):
-        import json
-        from pathlib import Path
+    async def test_the_worker_is_served_with_its_media_type_and_no_cache(self, c, dist):
+        (dist / "sw.js").write_text("self.addEventListener('fetch', () => {})")
+        w = await c.get(f"{PREFIX}/desk/sw.js")
+        assert w.status_code == 200 and w.headers["content-type"].startswith("text/javascript")
+        assert w.headers["cache-control"] == "no-cache"
 
-        ui = Path(__file__).resolve().parents[2] / "ui" / "public"
-        manifest = json.loads((ui / "manifest.webmanifest").read_text(encoding="utf-8"))
-        assert manifest["start_url"] == "./" and manifest["scope"] == "./"
-        assert manifest["display"] in {"standalone", "fullscreen", "minimal-ui"}
-        sizes = {i["sizes"] for i in manifest["icons"] if i["type"] == "image/png"}
-        assert {"192x192", "512x512"} <= sizes
-        for icon in manifest["icons"]:
-            assert (ui / icon["src"]).is_file(), icon["src"]
+    @pytest.mark.parametrize(
+        "block",
+        [
+            {"colour": "red"},  # clé inconnue : faute de frappe
+            {"theme_color": "red"},
+            {"background_color": "#abc"},
+            {"display": "kiosk"},
+            {"lang": "français"},
+            {"name": "   "},
+            {"name": "x" * 81},
+            {"icons": []},
+            {"icons": [{"src": "/does/not/exist.png", "sizes": "192x192"}]},
+            {"icons": [{"src": "icon.gif", "sizes": "192x192"}]},
+            {"icons": [{"src": "x.png", "sizes": "big"}]},
+            {"icons": [{"src": "x.png", "sizes": "192x192", "purpose": "fancy"}]},
+            {"icons": [{"src": "x.png"}]},
+        ],
+    )
+    def test_a_wrong_block_refuses_at_startup(self, tmp_path, icons, block):
+        from xcore_doctype.pwa import PwaSettings
+
+        if block.get("icons") and block["icons"][0].get("src") == "x.png":
+            block = {**block, "icons": [{**block["icons"][0], "src": str(icons / "icon-192.png")}]}
+        with pytest.raises(ConfigurationError):
+            PwaSettings.from_block(block, tmp_path)
+
+    def test_an_icon_smaller_than_192_is_refused(self, tmp_path, icons):
+        from xcore_doctype.pwa import PwaSettings
+
+        with pytest.raises(ConfigurationError, match="192"):
+            PwaSettings.from_block({"icons": [{"src": str(icons / "icon-192.png"), "sizes": "96x96"}]}, tmp_path)
+
+    def test_the_yaml_block_is_read_by_the_desk_settings(self, tmp_path, icons):
+        settings = DeskSettings.from_plugin_config({"doctype": {"desk": {"pwa": {"name": "Depuis le YAML", "icons": [{"src": str(icons / "icon-192.png"), "sizes": "192x192"}]}}}})
+        assert settings.pwa.name == "Depuis le YAML" and settings.pwa.icons[0].sizes == "192x192"

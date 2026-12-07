@@ -76,4 +76,17 @@ doctype:
     # Le constructeur de DocTypes (mode développeur, devtools.py) : bâtir un type à l'écran et le télécharger en YAML pour un plugin.
     # Il n'enregistre rien, mais c'est un outil de DÉVELOPPEMENT : laissez-le fermé en production.
     # developer_mode: true
+    # Le Desk installable (PWA) : nom, textes, couleurs et icônes, lus ICI et servis par le serveur (manifeste, icônes, page).
+    # Les chemins d'icône sont relatifs au répertoire de lancement, comme dist_dir ; une icône d'au moins 192x192 est exigée.
+    # pwa:
+    #   name: Mon ERP
+    #   short_name: ERP
+    #   description: Gestion de l'organisation
+    #   lang: fr
+    #   display: standalone        # standalone | fullscreen | minimal-ui | browser
+    #   theme_color: "#1f3a5f"
+    #   background_color: "#ffffff"
+    #   icons:
+    #     - {src: branding/icon-192.png, sizes: 192x192}
+    #     - {src: branding/icon-512.png, sizes: 512x512, purpose: maskable}
 
