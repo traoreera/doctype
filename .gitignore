@@ -13,7 +13,9 @@ log/
 /main.py
 node_modules/
 conf/
-app/
+# Le dossier des plugins de l'hôte de développement, À LA RACINE seulement : sans la barre, la règle ignorait tout dossier nommé `app`,
+# à toute profondeur — dont `ui/src-tauri/src/app/`, le module de démarrage de l'application de bureau.
+/app/
 # Fichiers téléversés pendant le développement (jamais du code)
 data/
 alembic/
