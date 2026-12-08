@@ -70,24 +70,35 @@ pub(crate) struct Secrets {
     pub available: bool,
 }
 
+/// Le compte de la SONDE d'ouverture : jamais celui d'une session (qui est l'origine d'un serveur, `https://…`).
+///
+/// La sonde écrit puis supprime. Sur le compte des jetons, elle remplaçait ce que le trousseau tenait par une valeur
+/// vide, puis la supprimait : la session enregistrée ne survivait pas au lancement suivant.
+const PROBE_ACCOUNT: &str = "__sonde__";
+
+/// Le trousseau répond-il ? On ÉCRIT pour s'en assurer : sous Linux, construire une entrée réussit même sans Secret
+/// Service, et l'échec n'apparaîtrait qu'à la connexion. Ne touche qu'au compte de la sonde.
+fn answers(backend: &dyn Backend) -> bool {
+    let answered = backend.write(PROBE_ACCOUNT, "").is_ok();
+    backend.clear(PROBE_ACCOUNT);
+    answered
+}
+
 impl Secrets {
     /// Ouvre le trousseau pour cette origine, ou retombe en mémoire s'il ne répond pas.
     pub(crate) fn open(account: &str) -> Self {
-        let probe = Keyring;
-        match probe.write(account, "") {
-            Ok(()) => {
-                probe.clear(account);
-                Self {
-                    backend: Box::new(Keyring),
-                    account: account.to_string(),
-                    available: true,
-                }
+        if answers(&Keyring) {
+            Self {
+                backend: Box::new(Keyring),
+                account: account.to_string(),
+                available: true,
             }
-            Err(_) => Self {
+        } else {
+            Self {
                 backend: Box::new(Memory::default()),
                 account: account.to_string(),
                 available: false,
-            },
+            }
         }
     }
 
@@ -113,5 +124,78 @@ impl Secrets {
 
     pub(crate) fn clear(&self) {
         self.backend.clear(&self.account);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Arc;
+
+    /// Un MÊME magasin vu par plusieurs coffres : sans lui, le test ci-dessous ne prouverait rien (deux `Memory` séparés).
+    #[derive(Clone, Default)]
+    struct Shared(Arc<Memory>);
+
+    impl Backend for Shared {
+        fn read(&self, account: &str) -> Option<String> {
+            self.0.read(account)
+        }
+        fn write(&self, account: &str, value: &str) -> Result<(), String> {
+            self.0.write(account, value)
+        }
+        fn clear(&self, account: &str) {
+            self.0.clear(account);
+        }
+    }
+
+    /// Un trousseau qui ne répond pas (Linux sans Secret Service).
+    struct Refuses;
+
+    impl Backend for Refuses {
+        fn read(&self, _: &str) -> Option<String> {
+            None
+        }
+        fn write(&self, _: &str, _: &str) -> Result<(), String> {
+            Err("aucun Secret Service".into())
+        }
+        fn clear(&self, _: &str) {}
+    }
+
+    #[test]
+    fn sonder_le_trousseau_laisse_intacte_la_session_enregistree() {
+        let store = Shared::default();
+        let secrets = Secrets::with_backend(Box::new(store.clone()), "https://erp.example", true);
+        let tokens = Tokens {
+            access: "a.b.c".into(),
+            refresh: "r".into(),
+        };
+        secrets.save(&tokens).unwrap();
+
+        assert!(
+            answers(&store),
+            "un trousseau qui répond doit être déclaré disponible"
+        );
+
+        assert_eq!(
+            secrets.load(),
+            Some(tokens),
+            "la sonde a effacé la session enregistrée"
+        );
+        assert_eq!(
+            store.read(PROBE_ACCOUNT),
+            None,
+            "la sonde ne doit rien laisser"
+        );
+    }
+
+    #[test]
+    fn un_trousseau_qui_refuse_est_annonce_absent() {
+        assert!(!answers(&Refuses));
+    }
+
+    #[test]
+    fn le_compte_de_la_sonde_n_est_jamais_celui_d_une_session() {
+        // Le compte d'une session est l'origine du serveur (`origin_of` : http ou https) : le nom de la sonde n'en est pas une.
+        assert!(url::Url::parse(PROBE_ACCOUNT).is_err());
     }
 }
