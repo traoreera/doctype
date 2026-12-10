@@ -44,16 +44,18 @@ from .q_collabstore import _CollabStore
 from .q_aclstore import _AclStore
 from .q_tagsstore import _TagsStore
 from .q_series import _Series
+from .q_backup import _BackupStore
 from .q_sql import _Sql
 
 
-class Query(_Sql, _Reads, _Writes, _Trash, _Refs, _Unique, _Versions, _ViewStore, _FileStore, _CollabStore, _AclStore, _TagsStore, _Series):
+class Query(_Sql, _Reads, _Writes, _Trash, _Refs, _Unique, _Versions, _ViewStore, _FileStore, _CollabStore, _AclStore, _TagsStore, _Series, _BackupStore):
     def __init__(self, session: AsyncSession, ctx: RequestContext, tables: SystemTables) -> None:
         if not isinstance(ctx, RequestContext):
             raise TypeError("Query exige un RequestContext")
         self._session = session
         self._tenant = ctx.tenant_id
         self._owner = ctx.owner_id
+        self._tables = tables
         self._t = tables.documents
         self._naming = tables.naming
         self._versions = tables.versions

@@ -895,6 +895,44 @@ async def scenario_people(env: Env):
         assert f"user-{B}" in found and f"user-{A}" not in found
 
 
+async def scenario_dump_table(env: Env):
+    """Le dump brut d'une table ne sort que les lignes du tenant (les vues sauvegardées de A, de même doctype, restent absentes)."""
+    async with env.q(B) as q:
+        docs = await q.dump_table("documents")
+        assert sorted(r["name"] for r in docs) == ["only-b", "shared"]
+        assert all(r["tenant_id"] == B for r in docs)
+        assert [r["name"] for r in await q.dump_table("saved_views")] == [f"view-{B}"]
+
+
+async def scenario_dump_documents_by_doctype(env: Env):
+    """Les documents groupés par type ne contiennent que le tenant : l'« Order » de A n'apparaît pas chez B."""
+    async with env.q(B) as q:
+        grouped = await q.dump_documents_by_doctype()
+        assert set(grouped) == {"Customer"}
+        assert sorted(r["name"] for r in grouped["Customer"]) == ["only-b", "shared"]
+
+
+async def scenario_table_count(env: Env):
+    """Le compte annoncé par le manifeste ne compte que les lignes du tenant (A a de l'historique, B non)."""
+    async with env.q(B) as q:
+        assert await q.table_count("documents") == 2
+        assert await q.table_count("saved_views") == 1
+        assert await q.table_count("versions") == 0
+
+
+async def scenario_restore_table(env: Env):
+    """La restauration réécrit `tenant_id` avec celui de l'appelant : le tenant de l'archive (A) n'est jamais écrit."""
+    row = {
+        "tenant_id": A,  # volontairement celui de A : il doit être ignoré
+        "doctype": "Customer", "name": "restored", "owner": f"user-{B}", "label": "Restauration", "kind": "list",
+        "config": {"columns": []}, "is_default": False,
+        "creation": "2026-01-01T00:00:00+00:00", "modified": "2026-01-01T00:00:00+00:00",
+    }
+    async with env.q(B) as q:
+        assert await q.restore_table("saved_views", [row]) == 1
+        assert "restored" in [r["name"] for r in await q.dump_table("saved_views")]
+
+
 SCENARIOS = {
     "put_trash": scenario_put_trash,
     "trash_page": scenario_trash_page,
@@ -920,6 +958,10 @@ SCENARIOS = {
     "delete_attachment": scenario_delete_attachment,
     "remove_collaboration": scenario_remove_collaboration,
     "people": scenario_people,
+    "dump_table": scenario_dump_table,
+    "dump_documents_by_doctype": scenario_dump_documents_by_doctype,
+    "table_count": scenario_table_count,
+    "restore_table": scenario_restore_table,
     "tags_of": scenario_tags,
     "add_tag": scenario_tags,
     "remove_tag": scenario_remove_tag,
@@ -998,11 +1040,24 @@ async def check_isolation(method: str, env: Env) -> None:
     # 2. Chaque instruction émise est bornée au tenant de l'appelant.
     assert env.captured, f"{method}: aucun SQL capturé, le garde-fou ne vérifie rien"
     for statement, params in env.captured:
-        bound = list(params.values()) if isinstance(params, dict) else list(params)
+        bound = _bound_values(params)
         assert "tenant_id" in statement, f"{method}: instruction sans filtre de tenant :\n{statement}"
         # Égalité exacte, pas de sous-chaîne : une valeur de filtre peut légitimement contenir « acme ».
         assert B in bound, f"{method}: le tenant de l'appelant n'est pas lié :\n{statement}\n{params}"
         assert A not in bound, f"{method}: le tenant {A} est lié dans une instruction de {B} :\n{params}"
+
+
+def _bound_values(params) -> list:
+    """Les valeurs liées d'une instruction, que la base reçoive un dict (une ligne) ou une liste de dicts (executemany)."""
+    if isinstance(params, dict):
+        return list(params.values())
+    out: list = []
+    for item in params:
+        if isinstance(item, dict):
+            out.extend(item.values())
+        else:
+            out.append(item)
+    return out
 
 
 @pytest.mark.parametrize("method", sorted(SCENARIOS))

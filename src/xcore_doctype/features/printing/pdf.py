@@ -21,10 +21,10 @@ from __future__ import annotations
 
 import asyncio
 import io
-import weakref
 from typing import Any, Callable
 
 from xcore_doctype.core.errors import DoctypeError
+from xcore_doctype.core.offloop import Offloader
 
 MISSING = "pdf_engine_missing"
 
@@ -77,10 +77,11 @@ def to_pdf(html: str) -> bytes:
 
 
 MAX_PARALLEL_RENDERS = 4
-# Un sémaphore PAR BOUCLE : `asyncio.Semaphore` se lie à la boucle qui l'attend, et un seul objet de processus levait
-# `RuntimeError` dès qu'une seconde boucle s'en servait (un test par fonction, un worker qui redémarre sa boucle, un outil qui
-# appelle `asyncio.run` deux fois). Une boucle qui s'arrête libère son sémaphore avec elle (clés faibles).
-_slots: "weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Semaphore]" = weakref.WeakKeyDictionary()
+# Le mécanisme (sémaphore par boucle, place rendue quand le fil a fini) vit dans `core/offloop.py` : les sauvegardes en ont
+# besoin pour la même raison, et ses deux règles ne doivent exister qu'en UN endroit. Le plafond, lui, reste celui des rendus
+# — une archive de plusieurs secondes ne doit pas prendre la place d'une impression. Lu par `lambda` et non par valeur : comme
+# avant, un test qui change la constante avant le premier rendu de sa boucle est suivi.
+_RENDERS = Offloader(lambda: MAX_PARALLEL_RENDERS)
 
 
 def render_slot() -> asyncio.Semaphore:
@@ -90,11 +91,7 @@ def render_slot() -> asyncio.Semaphore:
     la queue. Le plafond est par boucle, donc par processus en service (uvicorn n'en tient qu'une) ; plusieurs boucles dans un même
     processus sont le fait des tests et des outils, où le cumul n'a pas d'importance.
     """
-    loop = asyncio.get_running_loop()
-    slot = _slots.get(loop)
-    if slot is None:
-        slot = _slots[loop] = asyncio.Semaphore(MAX_PARALLEL_RENDERS)
-    return slot
+    return _RENDERS.slot()
 
 
 async def to_pdf_async(html: str) -> bytes:
@@ -119,11 +116,7 @@ async def off_loop(render: Callable[..., bytes], *args: Any, **kwargs: Any) -> b
     un délai d'attente dépassé) suffisait alors à le dépasser, et une rafale d'abandons à saturer le processus. L'appelant qui
     abandonne reçoit bien son `CancelledError` ; c'est seulement la PLACE qui reste prise jusqu'au bout du rendu.
     """
-    slot = render_slot()
-    await slot.acquire()
-    rendering = asyncio.ensure_future(asyncio.to_thread(render, *args, **kwargs))
-    rendering.add_done_callback(lambda _: slot.release())
-    return await asyncio.shield(rendering)
+    return await _RENDERS.run(render, *args, **kwargs)
 
 
 def overlay(content: bytes, background: bytes, *, every_page: bool) -> bytes:

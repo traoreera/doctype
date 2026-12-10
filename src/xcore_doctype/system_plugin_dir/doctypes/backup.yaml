@@ -1,0 +1,26 @@
+# Une archive produite pour l'organisation (process/sauvegarde.md) : sa politique d'origine, sa date, sa taille, son état et l'objet de
+# stockage qui la contient. La ligne est écrite par le moteur (features/backups/service.py) en contexte système, jamais par l'écran ; ses
+# champs sont donc en lecture seule. `Backup` est EXCLU des archives : une sauvegarde ne se sauvegarde pas elle-même (restaurée, elle
+# pointerait vers un fichier qui n'est pas dans l'archive).
+schema_version: 1
+name: Backup
+label: Sauvegarde
+module: system
+icon: cloud-download
+naming: { series: "BK-{YYYY}-{#####}" }
+fields:
+  - { fieldname: policy, label: Politique, fieldtype: Text, in_list_view: true, read_only: true, description: "Vide pour une sauvegarde lancée à la main" }
+  - { fieldname: created_at, label: Date, fieldtype: Datetime, in_list_view: true, read_only: true }
+  - { fieldname: status, label: État, fieldtype: Select, options: [Succès, Échec], default: Succès, in_list_view: true, read_only: true }
+  - { fieldname: size_bytes, label: Taille (octets), fieldtype: Int, in_list_view: true, read_only: true }
+  - { fieldname: blob_id, label: Identifiant de stockage, fieldtype: Text, read_only: true }
+  - { fieldname: stored_name, label: Nom de stockage, fieldtype: Text, read_only: true }
+  - { fieldname: namespace, label: Espace de stockage, fieldtype: Text, read_only: true }
+  - { fieldname: error, label: Erreur, fieldtype: LongText, read_only: true, depends_on: "status == 'Échec'" }
+layout:
+  - section: Archive
+    columns: [[policy, created_at, status], [size_bytes]]
+  - section: Stockage
+    columns: [[blob_id, stored_name, namespace]]
+  - section: Erreur
+    columns: [[error]]

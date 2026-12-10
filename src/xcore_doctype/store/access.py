@@ -33,6 +33,14 @@ async def ensure_async_database(db: Any) -> str:
             await session.execute(text("SELECT 1"))
     except ConfigurationError:
         raise
+    except RuntimeError as e:
+        # Depuis xcore 2.11, TenantAwareDB refuse en RuntimeError avant même qu'on ouvre la
+        # session : soit l'adaptateur encapsulé n'est pas async (« sessions SQL asynchrones »),
+        # soit l'isolation tenant exige PostgreSQL (« seul le dialecte PostgreSQL »). Les deux
+        # sont des erreurs de configuration à nommer, pas des adaptateurs synchrones à deviner.
+        if "asynchrones" in str(e):
+            raise ConfigurationError(f"adaptateur synchrone détecté ({e}). " + _HINT) from e
+        raise ConfigurationError(f"base indisponible en l'état ({e}).") from e
     except (TypeError, AttributeError) as e:
         # L'adaptateur synchrone fournit un context manager sans `__aenter__`.
         raise ConfigurationError(f"adaptateur synchrone détecté ({e}). " + _HINT) from e

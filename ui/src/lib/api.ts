@@ -479,6 +479,35 @@ export class ApiClient {
     return this.call('POST', `/jobs/${encodeURIComponent(id)}/retry`)
   }
 
+  // ── Sauvegardes (process/sauvegarde.md) ─────────────────
+  /** DÉPOSE une sauvegarde et rend la TÂCHE : une archive dure des secondes, la requête ne l'attend pas. Suivre par `job(id)`.
+   *
+   * Scellée par `passphrase`, ou par la phrase de la politique (scellée au repos). Une sauvegarde déjà en cours est RENDUE
+   * telle quelle (`created: false`) au lieu d'en lancer une seconde.
+   */
+  runBackup(body: { policy?: string | null; passphrase?: string | null }): Promise<Job & { created?: boolean }> {
+    return this.call('POST', '/backups/run', { body })
+  }
+
+  /** L'archive chiffrée d'une sauvegarde réussie. N'existe qu'ici : le serveur la relit dans son stockage. */
+  async backupArchive(name: string): Promise<{ bytes: Uint8Array; filename: string }> {
+    const res = await this.bytes('GET', `/backups/download/${encodeURIComponent(name)}`)
+    return { bytes: res.bytes, filename: filenameFromDisposition(res.disposition) ?? `${name}.xdtbk` }
+  }
+
+  /** Restaure une archive dans l'organisation COURANTE, qui doit être vierge. Le contenu est envoyé en base64.
+   *
+   * `allow_foreign` : reprendre l'archive d'une AUTRE organisation. Sans lui le serveur refuse (`backup_foreign_tenant`) —
+   * se tromper d'archive pendant une reprise peuplait l'organisation en silence avec les documents d'une autre.
+   */
+  restoreBackup(body: { content: string; passphrase: string; allow_foreign?: boolean }): Promise<{ tenant: string; documents: number; files: number; tables: Record<string, number> }> {
+    return this.call('POST', '/backups/restore', { body })
+  }
+
+  async purgeBackup(name: string): Promise<void> {
+    await this.call('DELETE', `/backups/${encodeURIComponent(name)}`)
+  }
+
   /** Un document d'exemple pour l'aperçu, ou `null` : le gabarit s'édite alors sans aperçu. */
   printExample(doctype: string): Promise<{ doctype: string; name: string | null }> {
     return this.call('GET', `/print-example/${encodeURIComponent(doctype)}`)

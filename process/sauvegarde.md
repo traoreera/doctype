@@ -86,6 +86,32 @@ features/backups/
 Le download réutilise la signature d'URL des fichiers (`get_signed_url` côté `ext.storage`,
 ou route authentifiée qui streame).
 
+### 5.1 Le calcul quitte la boucle d'événements
+
+Mesuré sur une organisation modeste — 20 000 documents, 157 Mo de pièces jointes — le zip prend **4,4 s** et le
+scellé **0,4 s**, avec ~500 Mo vivants ensemble (JSONL + blobs + zip + scellé). Laissés dans la boucle, ils
+faisaient attendre toutes les requêtes des autres utilisateurs pendant près de cinq secondes. `_zip`,
+`_read_archive`, `seal` et `open` passent donc par `features/backups/offload.py`, qui s'appuie sur
+`core/offloop.py` — le mécanisme extrait de `pdf.off_loop` (sémaphore **par boucle**, place rendue quand le **fil**
+a fini et non à l'annulation), désormais en un seul endroit pour les deux usages.
+
+Le plafond des archives vaut **1** et il est SÉPARÉ de celui des impressions : la raison est la mémoire, pas le
+processeur, et une archive de plusieurs secondes ne doit pas occuper une place de rendu.
+
+### 5.2 `run` est une TÂCHE DE FOND
+
+`POST /backups/run` (et `doc.backup.run`) **déposent** la tâche `system.backup_now` et rendent son état (202) :
+une organisation chargée dépassait `resources.timeout_seconds: 30`. Les droits sont jugés au dépôt, avec le
+contexte de l'appelant ; `max_attempts=1`, car un essai raté laisse déjà sa ligne `Backup` en « Échec » et
+réessayer produirait une seconde archive. Tant qu'une sauvegarde de la même politique est active, `key` rend
+celle-là au lieu d'en lancer une deuxième.
+
+**La phrase ne va jamais dans le payload.** Un payload est écrit dans `xdt_job`, donc en base, et §3 promet le
+contraire d'une phrase apportée par une requête. Elle reste en mémoire du processus sous un jeton opaque que le
+payload transporte à sa place. Conséquence assumée : un redémarrage entre le dépôt et l'exécution perd la phrase,
+et la tâche le DIT (`backup_secret_lost`) au lieu de sceller avec autre chose. La phrase d'une politique, déjà
+scellée au repos, survit à tout.
+
 ## 6. Restauration — insertion directe
 
 `restore.py` réinsère les lignes **telles quelles** dans `xdt_document` et les tables système
@@ -98,6 +124,16 @@ ou route authentifiée qui streame).
 
 Mode « import dans un tenant existant » (merge) : **phase 2**, avec stratégie de conflit à
 décider (`skip` / `overwrite` / `rename`) — hors du premier jet.
+
+### 6.1 Une archive d'une AUTRE organisation se demande
+
+`restore_table` réécrit `tenant_id` avec celui de l'appelant : une archive d'ACME restaurée depuis GLOBEX y
+peuplait donc l'organisation **en silence** avec les documents d'ACME. Le manifeste porte son `tenant` ; il est
+maintenant comparé, et une archive étrangère est refusée (`ForeignArchive` → 422 `backup_foreign_tenant`) à moins
+d'un `allow_foreign` explicite — reprendre une autre organisation reste possible (cloner, migrer), mais se
+demande. Le refus NOMME l'organisation d'origine : qui tient l'archive et sa phrase lit déjà son manifeste, donc
+rien n'est divulgué. Une reprise étrangère acceptée est journalisée. Le Desk n'envoie `allow_foreign` qu'APRÈS un
+refus du serveur, en montrant sa raison.
 
 ## 7. Décisions techniques tranchées
 

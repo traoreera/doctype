@@ -1,0 +1,23 @@
+# Quand et comment sauvegarder une organisation (process/sauvegarde.md §3). Une seule tâche récurrente (system.backup) relit ces
+# politiques ; chacune décide de son échéance (`every_minutes`, sinon `daily_at`), de ce qu'elle garde (`keep_last`) et de la phrase
+# secrète qui scelle ses archives. La phrase est un champ Password : le moteur la scelle au repos et la relit en contexte système.
+# Le stockage est celui de l'application (`ext.storage` s'il est là, sinon un dossier local) : il n'y a pas de destination à choisir.
+schema_version: 1
+name: Backup Policy
+label: Politique de sauvegarde
+module: system
+icon: shield
+title_field: policy_name
+naming: { field: policy_name }
+fields:
+  - { fieldname: policy_name, label: Nom, fieldtype: Text, required: true, in_list_view: true }
+  - { fieldname: enabled, label: Active, fieldtype: Boolean, default: true, in_list_view: true }
+  - { fieldname: every_minutes, label: Toutes les (minutes), fieldtype: Int, default: 0, in_list_view: true, description: "0 = une fois par jour, à l'heure ci-dessous ; sinon, au plus toutes les N minutes" }
+  - { fieldname: daily_at, label: Heure quotidienne, fieldtype: Text, default: "02:30", in_list_view: true, mandatory_depends_on: "every_minutes == 0", description: "Format HH:MM, dans le fuseau de l'organisation (ex. : 02:30)" }
+  - { fieldname: keep_last, label: Archives conservées, fieldtype: Int, default: 7, in_list_view: true, description: "Les plus récentes ; les autres partent, fichier compris" }
+  - { fieldname: secret, label: Phrase secrète, fieldtype: Password, required: true, description: "Elle scelle chaque archive : sans elle, aucune ne se rouvre. Conservez-la hors de l'application" }
+layout:
+  - section: Rythme
+    columns: [[policy_name, enabled, keep_last], [every_minutes, daily_at]]
+  - section: Sécurité
+    columns: [[secret]]

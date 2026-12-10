@@ -1,0 +1,158 @@
+"""Dump et restauration BRUTS des lignes d'une organisation (features/backups, process/sauvegarde.md §1-§3).
+
+La sauvegarde n'est pas une lecture métier : elle prend les lignes telles qu'elles sont, colonne par colonne, et les remet
+telles quelles. Ce mixin garde ce va-et-vient dans la couche requêtes — `archive.py` ne voit jamais un objet `Table`, il
+nomme une table logique (`documents`, `versions`, …). Le tenant est toujours imposé par le contexte : on ne sauvegarde
+que l'organisation de l'appelant, et une restauration réécrit `tenant_id` avec le sien, jamais celui de l'archive.
+
+`documents` est rendu à part, groupé par DocType par l'appelant ; les autres tables système sont rendues entières.
+`xdt_version.id` est auto-incrémenté : il n'est pas restauré (les lignes sont lues dans l'ordre des `id`, la base en
+redonne d'équivalents dans le même ordre) — les identifiants des autres tables sont des clés désignées par d'autres
+lignes (pièce jointe → fichier), ils sont donc conservés.
+
+Les seules conversions JSON portent sur les COLONNES DateTime (repérées par leur type, jamais par la forme d'une valeur) :
+sans cela une colonne texte qui ressemble à une date — `due_date`, `AAAA-MM-JJ` — serait relue en `datetime` et refusée
+par la base. Les colonnes JSON traversent intactes.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any
+
+from sqlalchemy import DateTime, func, insert, select
+
+from .qbase import *  # noqa: F401,F403
+
+# Tables système sauvegardées, par nom logique. `documents` est traitée à part (une ligne par document, groupée par type).
+BACKUP_TABLES = (
+    "naming",
+    "versions",
+    "saved_views",
+    "overrides",
+    "files",
+    "comments",
+    "assignments",
+    "attachments",
+    "uniques",
+    "tags",
+    "shares",
+    "trash",
+    "jobs",
+    "presence",
+    "schedules",
+)
+
+# La seule clé que la base se réattribue : un identifiant d'historique n'est cité nulle part.
+_AUTOINCREMENT = {"versions": "id"}
+
+# Ordre stable du dump (sinon deux sauvegardes du même état diffèrent, et une restauration ne rejoue pas dans l'ordre).
+_ORDER = {
+    "documents": ("doctype", "name"),
+    "naming": ("doctype", "series_key"),
+    "versions": ("id",),
+    "saved_views": ("doctype", "name"),
+    "overrides": ("kind", "target"),
+    "files": ("id",),
+    "comments": ("doctype", "docname", "creation"),
+    "assignments": ("doctype", "docname", "creation"),
+    "attachments": ("doctype", "docname", "id"),
+    "uniques": ("doctype", "fieldname", "value"),
+    "tags": ("doctype", "docname", "folded"),
+    "shares": ("doctype", "docname", "member"),
+    "trash": ("doctype", "deleted_at", "id"),
+    "jobs": ("name", "creation"),
+    "presence": ("doctype",),
+    "schedules": ("name",),
+}
+
+
+def _datetime_columns(table: Any) -> set[str]:
+    """Les colonnes DATETIME de la table (le SEUL type que le JSON déforme)."""
+    return {column.name for column in table.columns if isinstance(column.type, DateTime)}
+
+
+class _BackupStore:
+    # ── Tables logiques ───────────────────────────────────────
+    def _tables_by_name(self) -> dict[str, Any]:
+        return {
+            "documents": self._t,
+            "naming": self._naming,
+            "versions": self._versions,
+            "saved_views": self._views,
+            "overrides": self._overrides,
+            "files": self._files,
+            "comments": self._comments,
+            "assignments": self._assignments,
+            "attachments": self._attachments,
+            "uniques": self._uniques,
+            "tags": self._tags,
+            "shares": self._shares,
+            "trash": self._trash,
+            "jobs": self._tables.jobs,
+            "presence": self._tables.presence,
+            "schedules": self._tables.schedules,
+        }
+
+    # ── Dump ─────────────────────────────────────────────────
+    async def dump_table(self, name: str) -> list[dict[str, Any]]:
+        """Toutes les lignes du tenant de cette table logique, sérialisables en JSON (dates en ISO 8601)."""
+        tables = self._tables_by_name()
+        if name not in tables:
+            raise KeyError(name)
+        table = tables[name]
+        order = [table.c[column] for column in _ORDER.get(name, ())]
+        stmt = select(table).where(table.c.tenant_id == self._tenant)
+        if order:
+            stmt = stmt.order_by(*order)
+        dates = _datetime_columns(table)
+        rows: list[dict[str, Any]] = []
+        for mapping in (await self._session.execute(stmt)).mappings().all():
+            row = dict(mapping)
+            for column in dates:
+                value = row.get(column)
+                if isinstance(value, datetime):
+                    row[column] = value.isoformat()
+            rows.append(row)
+        return rows
+
+    async def dump_documents_by_doctype(self) -> dict[str, list[dict[str, Any]]]:
+        """Les documents du tenant, groupés par DocType (le nom de fichier `documents/<DocType>.jsonl`)."""
+        grouped: dict[str, list[dict[str, Any]]] = {}
+        for row in await self.dump_table("documents"):
+            grouped.setdefault(row["doctype"], []).append(row)
+        return grouped
+
+    # ── Restauration ─────────────────────────────────────────
+    async def restore_table(self, name: str, rows: list[dict[str, Any]]) -> int:
+        """Insère les lignes sous le tenant de l'appelant. Rend le nombre de lignes écrites (0 pour une liste vide)."""
+        tables = self._tables_by_name()
+        if name not in tables:
+            raise KeyError(name)
+        if not rows:
+            return 0
+        table = tables[name]
+        drop = _AUTOINCREMENT.get(name)
+        dates = _datetime_columns(table)
+        prepared = []
+        for raw in rows:
+            row = dict(raw)
+            row["tenant_id"] = self._tenant
+            if drop is not None:
+                row.pop(drop, None)
+            for column in dates:
+                value = row.get(column)
+                if isinstance(value, str):
+                    row[column] = datetime.fromisoformat(value)
+            prepared.append(row)
+        await self._session.execute(insert(table), prepared)
+        return len(prepared)
+
+    async def table_count(self, name: str) -> int:
+        """Le nombre de lignes du tenant dans une table logique (ce que le manifeste annonce)."""
+        tables = self._tables_by_name()
+        if name not in tables:
+            raise KeyError(name)
+        table = tables[name]
+        stmt = select(func.count()).select_from(table).where(table.c.tenant_id == self._tenant)
+        return int((await self._session.execute(stmt)).scalar_one())

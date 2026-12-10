@@ -165,6 +165,8 @@ function skipToContent(): void {
 /** Un compte qui peut lire au moins un document unique voit « Paramètres ». */
 const hasSettings = computed(() => (meta.summaries ?? []).some((d) => d.single))
 const hasAutomations = computed(() => !!services.automations)
+/** Le plugin `system` apporte « Sauvegardes » : l'entrée n'a de sens que pour qui peut lire ce qu'elle montre. */
+const hasBackups = computed(() => (meta.summaries ?? []).some((d) => d.name === 'Backup'))
 
 const currentSpace = computed(() => {
   if (route.name === 'workspace') return String(route.params.name)
@@ -363,6 +365,7 @@ const items = computed(() => [
         <span v-if="tasks.openCount" class="nav-badge" data-testid="tasks-count" :aria-label="`${tasks.openCount}`">{{ tasks.openCount }}</span>
       </RouterLink>
       <RouterLink class="desk-link" :to="{ name: 'shared' }" data-testid="nav-shared"><i class="pi pi-share-alt" />{{ t.share.withMe }}</RouterLink>
+      <RouterLink v-if="hasBackups" class="desk-link" :to="{ name: 'backups' }" data-testid="nav-backups"><i class="pi pi-cloud-upload" />{{ t.backups.title }}</RouterLink>
       <!-- xflow installé : les automatisations sont une entrée à part entière, comme tout plugin apporté au Desk. -->
       <RouterLink v-if="hasAutomations" class="desk-link" :to="{ name: 'automations' }" data-testid="nav-automations">
         <i class="pi pi-bolt" />{{ t.automations.title }}

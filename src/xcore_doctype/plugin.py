@@ -20,12 +20,15 @@ from fastapi import APIRouter
 from xcore.kernel.tenancy.services import TenantAwareDB
 from xcore.sdk import AutoDispatchMixin, TrustedBase, action, error, ok
 
+from xcore_doctype import __version__
+
 from .api.desk import DeskSettings, build_desk_router
 from xcore_doctype.features.desk_extensions import DeskExtensions
 from .api.collab import build_collab_router
 from .api.files import build_file_library_router, build_files_router, build_preferences_router, build_public_files_router
 from .api.http import build_router
 from .api.jobs import build_jobs_router
+from .api.backups import build_backups_router
 from .api.print import build_print_router
 from xcore_doctype.security.context import ContextSettings, RequestContext, ipc_operator
 from xcore_doctype.store.access import create_system_tables, ensure_async_database
@@ -35,6 +38,7 @@ from .document import DocumentService, SystemReaders
 from xcore_doctype.document.writer import DocumentWriters
 from xcore_doctype.features.files.file_library import FileLibrary
 from xcore_doctype.features.files.file_service import FileService
+from xcore_doctype.features.backups.service import BackupService
 from xcore_doctype.features.jobs import JobService
 from xcore_doctype.features.printing.print_service import DataPrinters, PrintService
 from xcore_doctype.features.files.files import BlobStore, LocalBlobStore, UrlSigner
@@ -67,11 +71,12 @@ from .api.actions.trash import _TrashActions
 from .api.actions.printing import _PrintActions
 from .api.actions.overrides import _OverrideActions
 from .api.actions.flow_nodes import _FlowNodeActions
+from .api.actions.backups import _BackupActions
 from .api.actions.misc import _MiscActions
 from .api.actions._base import *
 
 
-class Plugin(_MetaActions, _DocActions, _TagActions, _ShareActions, _ViewActions, _TrashActions, _PrintActions, _OverrideActions, _FlowNodeActions, _MiscActions, AutoDispatchMixin, TrustedBase):
+class Plugin(_MetaActions, _DocActions, _TagActions, _ShareActions, _ViewActions, _TrashActions, _PrintActions, _OverrideActions, _FlowNodeActions, _BackupActions, _MiscActions, AutoDispatchMixin, TrustedBase):
     registry: DocTypeRegistry | None = None
     hook_registry: HookRegistry | None = None
     grant_catalog: GrantCatalog | None = None
@@ -80,6 +85,7 @@ class Plugin(_MetaActions, _DocActions, _TagActions, _ShareActions, _ViewActions
     file_library: FileLibrary | None = None
     printer: PrintService | None = None
     jobs: JobService | None = None
+    backups: BackupService | None = None
     channels: ChannelRegistry | None = None
     documents: DocumentService | None = None
     _tables: SystemTables | None = None
@@ -233,7 +239,8 @@ class Plugin(_MetaActions, _DocActions, _TagActions, _ShareActions, _ViewActions
             hooks=hook_registry, actions=actions, events=self.ctx.events, hook_settings=hook_settings,
             timezone=_timezone(block.get("timezone", "UTC")), rls=rls, sources=sources, sealer=self._sealer(block.get("secret_key")),
         )
-        file_service = FileService(self.documents, self._blob_store(block.get("files")), self._url_signer(block.get("files")))
+        store = self._blob_store(block.get("files"))  # le même stockage pour les fichiers et pour les archives de sauvegarde
+        file_service = FileService(self.documents, store, self._url_signer(block.get("files")))
         self.documents.files = file_service  # pour libérer les fichiers qu'un document ne cite plus
         desk = DeskSettings.from_plugin_config(config)
         self._developer = desk.developer_mode
@@ -262,6 +269,9 @@ class Plugin(_MetaActions, _DocActions, _TagActions, _ShareActions, _ViewActions
         root.include_router(build_file_library_router(self.file_library, self._settings))  # l'écran « Fichiers » : lister, détacher
         root.include_router(build_preferences_router(Preferences(self.documents, file_service), self._settings))  # nom, logo, couleur de l'organisation
         self.printer = PrintService(self.documents, file_service)
+        # Les sauvegardes (process/sauvegarde.md) : les archives vivent dans le MÊME stockage que les fichiers, sous `backups/<tenant>`.
+        self.backups = BackupService(self.documents, store, version=__version__, timezone=_timezone(block.get("timezone", "UTC")), logger=self.logger)
+        root.include_router(build_backups_router(self.backups, self._settings))
         root.include_router(build_print_router(self.printer, self._settings))  # imprimer : aperçu HTML et PDF (process/impression.md)
         root.include_router(build_public_files_router(file_service))  # servir : la signature de l'URL fait foi (pas de jeton dans une balise <img>)
         desk_extensions = DeskExtensions(desk.extensions, self.logger)  # D28 : ce que les plugins livrent au Desk, filtré par l'opérateur
@@ -303,6 +313,15 @@ class Plugin(_MetaActions, _DocActions, _TagActions, _ShareActions, _ViewActions
         )
         self.documents.jobs = self.jobs
         self.ctx.services[JOBS_SERVICE] = self.jobs
+        # Une politique de sauvegarde n'est pas une tâche : UNE tâche récurrente relit les politiques de l'organisation et n'exécute
+        # que celles dont l'échéance est venue (le rythme est porté par la politique). Elle vise la tâche `system` : le moteur ne
+        # sauvegarde que les organisations qui ont des documents du plugin `system` (où vivent `Backup` et `Backup Policy`).
+        self.jobs.register("system", "backup", self.backups.scheduled, every=3600, keep_days=30)
+        # La sauvegarde demandée MAINTENANT (le bouton de l'écran) est aussi une tâche : une archive est un calcul de plusieurs
+        # secondes, et une organisation chargée dépassait le délai d'un appel. `max_attempts=1` : un essai raté laisse déjà sa
+        # ligne `Backup` en « Échec », et réessayer produirait une seconde archive au lieu de reprendre la première.
+        self.backups.jobs = self.jobs  # le service de tâches naît après le service de sauvegarde (motif de `documents.jobs`)
+        self.jobs.register("system", "backup_now", self.backups.queued, max_attempts=1, timeout=3600.0)
         root.include_router(build_jobs_router(self.jobs, self._settings))
         if jobs_block.get("enabled", True) is not False:
             self.jobs.start()  # c'est aussi la REPRISE : ce qu'un arrêt a laissé en cours repart ici

@@ -48,4 +48,11 @@ async def test_missing_database_refused():
 
 async def test_async_adapter_accepted_and_dialect_returned(async_adapter):
     assert await ensure_async_database(async_adapter) == "sqlite"
-    assert await ensure_async_database(TenantAwareDB(async_adapter)) == "sqlite"
+
+
+async def test_tenant_aware_db_needs_postgresql(async_adapter):
+    """xcore ≥ 2.11 : TenantAwareDB (tenancy.isolate_db) n'isole que par search_path PostgreSQL —
+    un adaptateur sqlite enveloppé est refusé explicitement, et doit le dire au on_load."""
+    with pytest.raises(ConfigurationError) as e:
+        await ensure_async_database(TenantAwareDB(async_adapter))
+    assert "PostgreSQL" in str(e.value)
