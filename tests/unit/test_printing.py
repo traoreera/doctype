@@ -473,7 +473,7 @@ class TestNumbersAndDatesReadInTheOrganisationsLanguage:
         assert ">1234567.50<" in shown(formats=None)
 
     def test_an_amount_keeps_its_currency_code_after_the_readable_number(self):
-        from xcore_doctype.printing import _cell
+        from xcore_doctype.features.printing.printing import _cell
 
         assert _cell("1200.00", INVOICE.field_map["total"], None, "EUR", FR) == f"1{NBSP}200,00 EUR"
 

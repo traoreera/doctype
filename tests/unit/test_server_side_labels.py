@@ -16,7 +16,7 @@ import threading
 
 import pytest
 
-from xcore_doctype import pdf as engine
+from xcore_doctype.features.printing import pdf as engine
 from xcore_doctype.registry import DocTypeChannel, DocTypeRegistry
 from xcore_doctype.schema import parse_definition
 from xcore_doctype.translations import Translations

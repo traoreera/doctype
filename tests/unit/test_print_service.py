@@ -278,7 +278,7 @@ class TestTheOrganisationBackground:
         assert out["background"] is True and "@page{margin-top:60mm;margin-bottom:35mm}" in out["html"]
 
     async def test_first_page_only_and_the_pdf_itself(self, env, monkeypatch):
-        from xcore_doctype import print_service as S
+        from xcore_doctype.features.printing import print_service as S
 
         seen = {}
         monkeypatch.setattr(S, "_pdf_bytes", lambda html, background: seen.setdefault("bg", background) and b"%PDF-1.7")
@@ -287,7 +287,7 @@ class TestTheOrganisationBackground:
         assert seen["bg"].content == b"%PDF-1.4 papier" and seen["bg"].every_page is False
 
     async def test_a_template_s_own_background_wins(self, env, monkeypatch):
-        from xcore_doctype import print_service as S
+        from xcore_doctype.features.printing import print_service as S
 
         seen = {}
         monkeypatch.setattr(S, "_pdf_bytes", lambda html, background: seen.setdefault("bg", background) and b"%PDF-1.7")
@@ -334,7 +334,7 @@ class TestTheOrganisationBackground:
 
     async def test_only_the_background_fields_are_read(self, env):
         """La liste est FERMÉE : un réglage sensible ajouté plus tard à `System Settings` ne sort pas par l'impression."""
-        from xcore_doctype import print_service
+        from xcore_doctype.features.printing import print_service
 
         assert set(print_service.BACKGROUND_FIELDS) == {"print_background", "print_background_pages", "print_offset_top", "print_offset_bottom"}
 
@@ -347,7 +347,7 @@ class TestTheOrganisationBackground:
 
 class TestThePdfRoute:
     async def test_without_the_package_the_pdf_is_a_503_and_the_preview_still_works(self, env, monkeypatch):
-        from xcore_doctype import pdf as engine
+        from xcore_doctype.features.printing import pdf as engine
 
         monkeypatch.setattr(engine, "_module", lambda name: None)
         name = await invoice(env)
@@ -357,7 +357,7 @@ class TestThePdfRoute:
         assert e.value.code == "pdf_engine_missing" and e.value.status == 503 and "plutoprint" in e.value.message
 
     async def test_the_pdf_is_judged_on_the_read_right_too(self, env, monkeypatch):
-        from xcore_doctype import pdf as engine
+        from xcore_doctype.features.printing import pdf as engine
 
         monkeypatch.setattr(engine, "_module", lambda name: None)
         name = await invoice(env, ctx=BOB)
@@ -366,7 +366,7 @@ class TestThePdfRoute:
 
     async def test_the_engine_is_reported_to_the_desk(self, env):
         out = await env.printer.templates(ALICE, "Facture")
-        from xcore_doctype import pdf as engine
+        from xcore_doctype.features.printing import pdf as engine
 
         assert out["pdf"] is engine.engine_available()
 
@@ -416,7 +416,7 @@ class TestThePdfBackground:
 
     async def test_a_draft_previews_as_a_pdf_with_its_background(self, env, monkeypatch):
         """L'aperçu PDF d'un BROUILLON : le seul qui montre le fond. Même droit que l'aperçu HTML (lire)."""
-        from xcore_doctype import print_service as S
+        from xcore_doctype.features.printing import print_service as S
 
         seen = {}
         monkeypatch.setattr(S, "_pdf_bytes", lambda html, background: seen.setdefault("args", (html, background)) and b"%PDF-1.7")

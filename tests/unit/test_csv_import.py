@@ -328,7 +328,7 @@ class TestImport:
         assert (await svc.get(ADA, "Client", made["name"]))["data"]["age"] == 40
 
     async def test_past_the_time_limit_the_remaining_rows_are_reported_not_processed(self, svc, monkeypatch):
-        import xcore_doctype.csv_import as module
+        import xcore_doctype.features.csv_import as module
 
         ticks = [0.0, 0.0, 0.0]  # l'échéance, la ligne 2, la ligne 3 ; ensuite le temps est écoulé
         monkeypatch.setattr(module, "_clock", lambda: ticks.pop(0) if ticks else 999.0)

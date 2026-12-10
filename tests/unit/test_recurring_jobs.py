@@ -19,7 +19,7 @@ from xcore.configurations.sections import DatabaseConfig
 from xcore.services.database.adapters.async_sql import AsyncSQLAdapter
 
 from tests.conftest import make_ctx
-from xcore_doctype import presence as presence_module
+from xcore_doctype.features.notifications import presence as presence_module
 from xcore_doctype.db.access import create_system_tables
 from xcore_doctype.db.rls import RLS_EXEMPT, ensure_rls
 from xcore_doctype.db.tables import DOCUMENT_TABLE, JOB_TABLE, PRESENCE_TABLE, SCHEDULE_TABLE, build_system_tables

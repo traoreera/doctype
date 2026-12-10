@@ -28,7 +28,7 @@ import threading
 
 import pytest
 
-from xcore_doctype import pdf as engine
+from xcore_doctype.features.printing import pdf as engine
 from xcore_doctype.printing import parse_template, render_html
 from xcore_doctype.schema import parse_definition
 

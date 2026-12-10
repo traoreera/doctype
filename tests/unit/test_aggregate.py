@@ -11,7 +11,7 @@ from decimal import Decimal
 import pytest
 
 from tests.conftest import make_ctx
-from xcore_doctype import aggregation
+from xcore_doctype.features import aggregation
 from xcore_doctype.aggregation import Metric
 from xcore_doctype.document import DocumentService
 from xcore_doctype.errors import NotFound, PermissionDenied, ValidationFailed
