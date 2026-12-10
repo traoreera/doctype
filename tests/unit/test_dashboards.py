@@ -10,12 +10,12 @@ import pytest
 import yaml
 
 from tests.conftest import make_ctx
-from xcore_doctype.dashboards import ChartBlock, NumberCardBlock, default_dashboard
+from xcore_doctype.features.dashboards import ChartBlock, NumberCardBlock, default_dashboard
 from xcore_doctype.document import DocumentService
-from xcore_doctype.errors import InvalidDefinition
-from xcore_doctype.registry import DocTypeRegistry
-from xcore_doctype.schema import parse_definition
-from xcore_doctype.workspaces import parse_workspace
+from xcore_doctype.core.errors import InvalidDefinition
+from xcore_doctype.core.registry import DocTypeRegistry
+from xcore_doctype.core.schema import parse_definition
+from xcore_doctype.features.workspaces import parse_workspace
 
 
 class Log:
@@ -258,7 +258,7 @@ class TestViewsDefinition:
 class TestDoctypeDashboard:
     def test_the_generated_dashboard_is_always_computable(self):
         # Chaque bloc généré doit passer le contrôle que subissent ceux qu'un plugin écrit : il ne peut pas tomber en panne tout seul.
-        from xcore_doctype.dashboards import check_measured
+        from xcore_doctype.features.dashboards import check_measured
 
         for raw in (dt(), dt(submittable=True), dt(fields=[{"fieldname": "x", "fieldtype": "Text"}])):
             defn = parse_definition(raw)
@@ -417,7 +417,7 @@ class TestShippedApps:
 
     def test_every_shipped_doctype_has_a_computable_dashboard(self):
         from xcore_doctype import system_plugin_dir
-        from xcore_doctype.dashboards import check_measured
+        from xcore_doctype.features.dashboards import check_measured
         from tests.support import FIXTURES
 
         reg = DocTypeRegistry()

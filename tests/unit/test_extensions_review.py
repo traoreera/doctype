@@ -7,11 +7,11 @@ import yaml
 
 from tests.conftest import make_ctx
 from xcore_doctype.document import DocumentService
-from xcore_doctype.errors import InvalidDefinition, ValidationFailed
-from xcore_doctype.registry import DocTypeChannel, DocTypeRegistry
-from xcore_doctype.schema import parse_definition
-from xcore_doctype.sealing import MASK, PREFIX, Sealer
-from xcore_doctype.workspaces import parse_workspace
+from xcore_doctype.core.errors import InvalidDefinition, ValidationFailed
+from xcore_doctype.core.registry import DocTypeChannel, DocTypeRegistry
+from xcore_doctype.core.schema import parse_definition
+from xcore_doctype.security.sealing import MASK, PREFIX, Sealer
+from xcore_doctype.features.workspaces import parse_workspace
 
 KEY = "k" * 32
 

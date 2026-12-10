@@ -27,7 +27,7 @@ from typing import Any, Callable, Iterable, Sequence
 from sqlalchemy import DateTime, literal, select
 from sqlalchemy.dialects import postgresql, sqlite
 
-from xcore_doctype.db.tables import SystemTables
+from xcore_doctype.store.tables import SystemTables
 
 MARK = "*"  # (`*`, `*`) : la reprise a eu lieu. Ni un tenant ni un DocType ne peuvent s'appeler ainsi.
 MAX_KNOWN = 50_000  # la mémoire du processus est bornée : au-delà on l'oublie, et les lignes se reposent (sans effet) au besoin

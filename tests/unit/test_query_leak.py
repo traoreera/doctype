@@ -18,15 +18,15 @@ import pytest
 from sqlalchemy import event, text
 
 from tests.conftest import make_ctx
-from xcore_doctype.aggregation import Group, Metric
-from xcore_doctype.db.tables import (
+from xcore_doctype.features.aggregation import Group, Metric
+from xcore_doctype.store.tables import (
     ASSIGNMENT_TABLE, ATTACHMENT_TABLE, COMMENT_TABLE, DOCUMENT_TABLE, FILE_TABLE, NAMING_TABLE, OVERRIDE_TABLE, SAVED_VIEW_TABLE, SHARE_TABLE, TAG_TABLE, UNIQUE_TABLE,
     TRASH_TABLE, VERSION_TABLE,
 )
-from xcore_doctype.errors import AlreadyExists, DocumentLocked, InvalidDocStatus, NotFound, VersionConflict
-from xcore_doctype.builder import Filter
-from xcore_doctype.permissions import USER_PERMISSION, Facts, Scope
-from xcore_doctype.query import FileCiters, Query, StoredDoc, UniqueViolation
+from xcore_doctype.core.errors import AlreadyExists, DocumentLocked, InvalidDocStatus, NotFound, VersionConflict
+from xcore_doctype.core.builder import Filter
+from xcore_doctype.security.permissions import USER_PERMISSION, Facts, Scope
+from xcore_doctype.store.query import FileCiters, Query, StoredDoc, UniqueViolation
 
 A, B = "acme", "globex"
 ALL = Scope.everything("read")

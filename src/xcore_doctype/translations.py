@@ -1,3 +1,0 @@
-"""Ré-export temporaire : le module a déménagé dans `features.translations` (process/architecture.md). À supprimer quand les imports seront migrés."""
-
-from xcore_doctype.features.translations import *  # noqa: F401,F403

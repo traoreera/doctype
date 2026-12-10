@@ -22,10 +22,10 @@ from sqlalchemy import event as sa_event
 
 from tests.conftest import make_ctx
 from xcore_doctype.document import MAX_FIND, DocumentService
-from xcore_doctype.errors import ValidationFailed
-from xcore_doctype.hooks import HookRegistry
-from xcore_doctype.registry import DocTypeRegistry
-from xcore_doctype.schema import parse_definition
+from xcore_doctype.core.errors import ValidationFailed
+from xcore_doctype.document.hooks import HookRegistry
+from xcore_doctype.core.registry import DocTypeRegistry
+from xcore_doctype.core.schema import parse_definition
 
 VOUCHER = {
     "schema_version": 1, "name": "Voucher", "module": "erp", "submittable": True,

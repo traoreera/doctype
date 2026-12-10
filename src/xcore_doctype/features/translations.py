@@ -31,7 +31,7 @@ from typing import Any, Mapping
 
 import yaml
 
-from xcore_doctype.errors import InvalidDefinition
+from xcore_doctype.core.errors import InvalidDefinition
 
 LANGUAGE_RE = re.compile(r"^[a-z]{2}$")
 MAX_TEXT = 2000

@@ -24,9 +24,9 @@ Un plugin métier apporte aussi ses DocTypes (leur `module` doit être le nom du
 from importlib import metadata, resources
 from pathlib import Path
 
-from .errors import DocumentValidationError, HookRegistrationError
-from .hooks import HookEvent, HookRegistry
-from .mount import Config, mount_desk
+from xcore_doctype.core.errors import DocumentValidationError, HookRegistrationError
+from xcore_doctype.document.hooks import HookEvent, HookRegistry
+from xcore_doctype.features.mount import Config, mount_desk
 
 try:
     __version__ = metadata.version("xcore-doctype")

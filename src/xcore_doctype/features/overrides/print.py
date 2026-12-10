@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from typing import Any
-from xcore_doctype.errors import InvalidDefinition, ValidationFailed
+from xcore_doctype.core.errors import InvalidDefinition, ValidationFailed
 
 from ._common import *
 
@@ -15,7 +15,7 @@ def validate_print_override(compiled: Any, config: object) -> dict[str, Any]:
     garantit qu'un gabarit édité à l'écran ne peut pas être moins sûr qu'un gabarit versionné — en particulier le
     refus des URL externes et des champs qui ne s'impriment pas (§6, §8).
     """
-    from xcore_doctype.printing import parse_template, template_fields_problems
+    from xcore_doctype.features.printing import parse_template, template_fields_problems
 
     if not isinstance(config, dict):
         raise ValidationFailed("gabarit d'impression : le corps doit être un objet")

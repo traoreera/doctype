@@ -26,7 +26,7 @@ from decimal import Decimal
 from typing import Any, Awaitable, Callable, Iterable
 
 from xcore_doctype import DocumentValidationError, HookEvent
-from xcore_doctype.decimals import canonical
+from xcore_doctype.core.decimals import canonical
 
 RECEIPT, ISSUE, TRANSFER = "Réception", "Sortie", "Transfert"
 DECIMALS = 3  # = `decimals` de tous les champs de quantité de doctypes/*.yaml

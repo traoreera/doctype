@@ -21,9 +21,9 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
 
-from xcore_doctype.errors import InvalidDefinition
-from xcore_doctype.schema import HOOK_EVENTS, MAX_TABS, DocTypeDef, FieldDef, HooksDef, parse_definition
-from xcore_doctype.workspaces import module_label
+from xcore_doctype.core.errors import InvalidDefinition
+from xcore_doctype.core.schema import HOOK_EVENTS, MAX_TABS, DocTypeDef, FieldDef, HooksDef, parse_definition
+from xcore_doctype.features.workspaces import module_label
 
 # Ce qu'une extension ne peut pas poser sur un champ : les documents existants et le code du propriétaire (ses `tx.create`) l'ignorent.
 # `mandatory_depends_on` est un `required` conditionnel (il casserait les créations du propriétaire) ; `in_list_view` remplacerait les

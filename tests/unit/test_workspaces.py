@@ -7,10 +7,10 @@ import yaml
 
 from tests.conftest import make_ctx
 from xcore_doctype.document import DocumentService
-from xcore_doctype.errors import InvalidDefinition
-from xcore_doctype.registry import DocTypeChannel, DocTypeRegistry
-from xcore_doctype.schema import parse_definition
-from xcore_doctype.workspaces import module_label, parse_workspace
+from xcore_doctype.core.errors import InvalidDefinition
+from xcore_doctype.core.registry import DocTypeChannel, DocTypeRegistry
+from xcore_doctype.core.schema import parse_definition
+from xcore_doctype.features.workspaces import module_label, parse_workspace
 
 
 class Log:

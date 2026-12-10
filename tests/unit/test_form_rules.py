@@ -15,11 +15,11 @@ import pytest
 import yaml
 
 from tests.conftest import make_ctx
-from xcore_doctype.builder import NO_RULES
+from xcore_doctype.core.builder import NO_RULES
 from xcore_doctype.document import DocumentService
-from xcore_doctype.errors import ValidationFailed
-from xcore_doctype.hooks import HookRegistry
-from xcore_doctype.overrides import (
+from xcore_doctype.core.errors import ValidationFailed
+from xcore_doctype.document.hooks import HookRegistry
+from xcore_doctype.features.overrides import (
     MAX_FORM_TWEAKS,
     MAX_OVERRIDE_BYTES,
     apply_form_override,
@@ -29,10 +29,10 @@ from xcore_doctype.overrides import (
     validate_form_override,
     validate_workspace_override,
 )
-from xcore_doctype.query import StoredDoc
-from xcore_doctype.registry import DocTypeRegistry
-from xcore_doctype.schema import parse_definition
-from xcore_doctype.sources import DocumentSources, ReadOnlySource, content_version
+from xcore_doctype.store.query import StoredDoc
+from xcore_doctype.core.registry import DocTypeRegistry
+from xcore_doctype.core.schema import parse_definition
+from xcore_doctype.features.sources import DocumentSources, ReadOnlySource, content_version
 
 # 23 h 30 UTC le 17 : déjà le 18 à Auckland (UTC+13 en octobre). Un défaut `today` d'habillage suit le fuseau de l'organisation.
 NOW = datetime(2026, 10, 17, 23, 30, tzinfo=UTC)

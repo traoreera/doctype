@@ -37,7 +37,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError, model_validator
 
-from xcore_doctype.errors import InvalidDefinition
+from xcore_doctype.core.errors import InvalidDefinition
 
 FIELD_TYPES = ("text", "longtext", "email", "number", "boolean", "select", "date")
 _NAME = r"^[a-z][a-z0-9_]{0,59}$"

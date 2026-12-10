@@ -12,10 +12,10 @@ from datetime import datetime, timezone, tzinfo
 from decimal import Decimal
 from typing import Annotated, Any, Literal, Mapping, Sequence
 from pydantic import BaseModel, ConfigDict, Field as PydanticField, PrivateAttr, StringConstraints, TypeAdapter, ValidationError, model_validator
-from xcore_doctype import print_document, qrcodes
-from xcore_doctype.errors import InvalidDefinition
-from xcore_doctype.notification_rules import SPECIALS, template_problems
-from xcore_doctype.schema import DECIMAL_TYPES, FILE_TYPES, PARENT_PREFIX, DocTypeDef
+from xcore_doctype.features.printing import print_document, qrcodes
+from xcore_doctype.core.errors import InvalidDefinition
+from xcore_doctype.features.notifications.notification_rules import SPECIALS, template_problems
+from xcore_doctype.core.schema import DECIMAL_TYPES, FILE_TYPES, PARENT_PREFIX, DocTypeDef
 
 
 # Un gabarit reste lisible d'un coup d'œil : au-delà, ce n'est plus une facture.

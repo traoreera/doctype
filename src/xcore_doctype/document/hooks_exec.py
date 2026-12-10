@@ -17,7 +17,9 @@ from functools import cached_property
 from types import MappingProxyType
 from typing import Any, AsyncIterator, Awaitable, Callable, Mapping, Protocol, Sequence, overload
 
-from xcore_doctype import aggregation, compute, fieldtypes, integrity, memory
+from xcore_doctype.core import compute, fieldtypes, integrity
+
+from xcore_doctype.features import aggregation, memory
 from xcore_doctype.core.builder import NO_RULES, NO_WORKFLOW_RULES, CompiledDocType, FormRules, WorkflowRules, required_defaults, same_value
 from xcore_doctype.core.expr import evaluate
 from xcore_doctype.core.decimals import MAX_DIGITS, canonical

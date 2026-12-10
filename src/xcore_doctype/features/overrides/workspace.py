@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 from typing import Any
-from xcore_doctype.dashboards import check_measured
-from xcore_doctype.errors import InvalidDefinition, ValidationFailed
-from xcore_doctype.workspaces import WorkspaceDef, parse_workspace
+from xcore_doctype.features.dashboards import check_measured
+from xcore_doctype.core.errors import InvalidDefinition, ValidationFailed
+from xcore_doctype.features.workspaces import WorkspaceDef, parse_workspace
 
 from ._common import *
 

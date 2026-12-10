@@ -29,8 +29,8 @@ import threading
 import pytest
 
 from xcore_doctype.features.printing import pdf as engine
-from xcore_doctype.printing import parse_template, render_html
-from xcore_doctype.schema import parse_definition
+from xcore_doctype.features.printing import parse_template, render_html
+from xcore_doctype.core.schema import parse_definition
 
 pytestmark = pytest.mark.skipif(
     not engine.engine_available(),
@@ -346,7 +346,7 @@ class TestAQrCodePrints:
     def test_the_qr_reaches_the_pdf_as_an_image_of_its_modules(self):
         """Le QR d'une facture certifiée : une image `data:` comme le logo, donc à l'abri du verrou réseau, et à la taille de
         sa matrice (un module = `SCALE` pixels) — c'est l'XObject qui le prouve, pas le poids du PDF."""
-        from xcore_doctype import qrcodes
+        from xcore_doctype.features.printing import qrcodes
 
         text = "BFSECEF01;DT02200401;FV;20261123120000;SECEF-0001;118000"
         defn = parse_definition({"schema_version": 1, "name": "Facture", "module": "ventes",

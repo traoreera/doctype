@@ -22,7 +22,7 @@ from pydantic import Field as PydanticField
 from xcore_doctype.features.dashboards import VIEW_NAMES, ViewsDef, default_dashboard
 from xcore_doctype.core.decimals import MAX_DECIMALS, MAX_DIGITS, canonical
 from xcore_doctype.core.errors import InvalidDefinition
-from xcore_doctype import fieldtypes
+from xcore_doctype.core import fieldtypes
 from xcore_doctype.core.expr import ExprError, compile_expr, referenced_fields
 
 from xcore_doctype.core.naming import SeriesPattern

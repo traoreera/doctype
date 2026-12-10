@@ -17,16 +17,16 @@ from __future__ import annotations
 
 from typing import Any
 
-from xcore_doctype.builder import NO_RULES, CompiledDocType, FormRules
-from xcore_doctype.collaboration import CollaborationService
-from xcore_doctype.context import RequestContext
+from xcore_doctype.core.builder import NO_RULES, CompiledDocType, FormRules
+from xcore_doctype.features.collaboration import CollaborationService
+from xcore_doctype.security.context import RequestContext
 from xcore_doctype.document import DEFAULT_PAGE, MAX_PAGE, DocumentService
-from xcore_doctype.errors import DoctypeError, NotFound, ValidationFailed
-from xcore_doctype.memory import visible
-from xcore_doctype.permissions import field_access, scope_for
-from xcore_doctype.query import DRAFT, FILE_SORTABLE, SUBMITTED, FileCiters
-from xcore_doctype.schema import FILE_TYPES
-from xcore_doctype.sealing import MASK
+from xcore_doctype.core.errors import DoctypeError, NotFound, ValidationFailed
+from xcore_doctype.features.memory import visible
+from xcore_doctype.security.permissions import field_access, scope_for
+from xcore_doctype.store.query import DRAFT, FILE_SORTABLE, SUBMITTED, FileCiters
+from xcore_doctype.core.schema import FILE_TYPES
+from xcore_doctype.security.sealing import MASK
 
 MAX_SEARCH = 100
 

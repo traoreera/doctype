@@ -21,14 +21,14 @@ import pytest
 
 from tests.conftest import make_ctx
 from tests.unit.test_print_service import MemoryStore, png
-from xcore_doctype import files as F
+from xcore_doctype.features.files import files as F
 from xcore_doctype.document import DocumentService, SystemReader
-from xcore_doctype.errors import AlreadyExists, DoctypeError, NotFound, PermissionDenied, ValidationFailed
-from xcore_doctype.file_service import FileService
-from xcore_doctype.registry import DocTypeRegistry
-from xcore_doctype.schema import parse_definition
-from xcore_doctype.sealing import Sealer
-from xcore_doctype.context import RequestContext
+from xcore_doctype.core.errors import AlreadyExists, DoctypeError, NotFound, PermissionDenied, ValidationFailed
+from xcore_doctype.features.files.file_service import FileService
+from xcore_doctype.core.registry import DocTypeRegistry
+from xcore_doctype.core.schema import parse_definition
+from xcore_doctype.security.sealing import Sealer
+from xcore_doctype.security.context import RequestContext
 
 CUSTOMER = {
     "schema_version": 1, "name": "Customer", "module": "crm", "title_field": "customer_name", "naming": "prompt",

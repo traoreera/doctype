@@ -21,12 +21,12 @@ from datetime import UTC, date, datetime, timedelta, tzinfo
 from decimal import ROUND_HALF_EVEN, Decimal
 from typing import TYPE_CHECKING, Any, Collection, Mapping, Sequence
 
-from xcore_doctype.decimals import canonical
-from xcore_doctype.errors import FieldNotReadable, ValidationFailed
-from xcore_doctype.tags import TAG_FILTER, supports_tags
+from xcore_doctype.core.decimals import canonical
+from xcore_doctype.core.errors import FieldNotReadable, ValidationFailed
+from xcore_doctype.features.tags import TAG_FILTER, supports_tags
 
 if TYPE_CHECKING:  # pragma: no cover - schema importe dashboards, qui importe ce module
-    from xcore_doctype.schema import DocTypeDef
+    from xcore_doctype.core.schema import DocTypeDef
 
 FUNCTIONS = ("count", "sum", "avg", "min", "max")
 BUCKETS = ("day", "month", "year")
@@ -258,7 +258,7 @@ def validate_filters(compiled: Any, filters: Mapping[str, Any] | None, *, hidden
     cachée (`items.qty`) — est REFUSÉ (`field_not_readable`), pour la liste, les agrégats, la recherche, les vues enregistrées et
     les compteurs d'étiquettes à la fois (c'est leur seule porte) : « salaire > 5000 » répond à la question sans montrer la colonne.
     Un hook de confiance (`tx.find`) ne passe rien : il lit tout."""
-    from xcore_doctype.builder import ROW_SEP, SYSTEM_FILTERS  # import tardif : builder importe schema, comme ce module
+    from xcore_doctype.core.builder import ROW_SEP, SYSTEM_FILTERS  # import tardif : builder importe schema, comme ce module
 
     defn = compiled.definition
     if filters is None:

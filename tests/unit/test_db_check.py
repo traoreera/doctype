@@ -8,8 +8,8 @@ from xcore.kernel.tenancy.services import TenantAwareDB
 from xcore.services.database.adapters.async_sql import AsyncSQLAdapter
 from xcore.services.database.adapters.sql import SQLAdapter
 
-from xcore_doctype.db.access import ensure_async_database
-from xcore_doctype.errors import ConfigurationError
+from xcore_doctype.store.access import ensure_async_database
+from xcore_doctype.core.errors import ConfigurationError
 
 
 @pytest.fixture

@@ -3,9 +3,9 @@ mêmes méthodes, dispatch inchangé via `AutoDispatchMixin.handle`)."""
 
 from ._base import _need
 from xcore.sdk import action, error, ok
-from xcore_doctype.context import RequestContext
-from xcore_doctype.errors import DoctypeError, NotFound
-from xcore_doctype.csv_import import import_csv
+from xcore_doctype.security.context import RequestContext
+from xcore_doctype.core.errors import DoctypeError, NotFound
+from xcore_doctype.features.csv_import import import_csv
 
 
 

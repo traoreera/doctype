@@ -22,18 +22,18 @@ from datetime import date
 from typing import Any
 from urllib.parse import quote
 
-from xcore_doctype import aggregation
-from xcore_doctype import files as F
-from xcore_doctype.context import RequestContext
-from xcore_doctype.directory import Directory, NoDirectory, Person
+from xcore_doctype.features import aggregation
+from xcore_doctype.features.files import files as F
+from xcore_doctype.security.context import RequestContext
+from xcore_doctype.security.directory import Directory, NoDirectory, Person
 from xcore_doctype.document import DocumentService
-from xcore_doctype.errors import DoctypeError, NotFound, PermissionDenied, ValidationFailed
-from xcore_doctype.file_service import FileService
-from xcore_doctype.files import ATTACHMENT_FIELD
-from xcore_doctype.notifier import NoNotifier, Notifier
-from xcore_doctype.permissions import Scope, scope_for, stored_kind
-from xcore_doctype.query import StoredDoc
-from xcore_doctype.tags import MAX_TAG, MAX_TAGS_PER_DOC, normalize_tag, supports_tags
+from xcore_doctype.core.errors import DoctypeError, NotFound, PermissionDenied, ValidationFailed
+from xcore_doctype.features.files.file_service import FileService
+from xcore_doctype.features.files.files import ATTACHMENT_FIELD
+from xcore_doctype.features.notifications.notifier import NoNotifier, Notifier
+from xcore_doctype.security.permissions import Scope, scope_for, stored_kind
+from xcore_doctype.store.query import StoredDoc
+from xcore_doctype.features.tags import MAX_TAG, MAX_TAGS_PER_DOC, normalize_tag, supports_tags
 
 MAX_COMMENT = 4000
 MAX_COMMENTS_PER_DOC = 1000

@@ -9,11 +9,11 @@ from __future__ import annotations
 import pytest
 
 from tests.conftest import make_ctx
-from xcore_doctype.builder import CompiledDocType
+from xcore_doctype.core.builder import CompiledDocType
 from xcore_doctype.document import DocumentService
-from xcore_doctype.errors import InvalidDefinition, ValidationFailed
-from xcore_doctype.registry import DocTypeRegistry
-from xcore_doctype.schema import parse_definition
+from xcore_doctype.core.errors import InvalidDefinition, ValidationFailed
+from xcore_doctype.core.registry import DocTypeRegistry
+from xcore_doctype.core.schema import parse_definition
 
 LINE = {
     "schema_version": 1,

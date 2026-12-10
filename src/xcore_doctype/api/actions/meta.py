@@ -3,8 +3,8 @@ mêmes méthodes, dispatch inchangé via `AutoDispatchMixin.handle`)."""
 
 from ._base import _need
 from xcore.sdk import action
-from xcore_doctype.context import RequestContext
-from xcore_doctype.flow_nodes_service import FlowNodes
+from xcore_doctype.security.context import RequestContext
+from xcore_doctype.features.workflows.flow_nodes_service import FlowNodes
 
 
 

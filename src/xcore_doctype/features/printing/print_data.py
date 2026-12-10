@@ -31,8 +31,8 @@ from typing import Annotated, Any, Literal, Mapping
 from pydantic import BaseModel, ConfigDict, StringConstraints, ValidationError
 from pydantic import Field as PydanticField
 
-from xcore_doctype.errors import InvalidDefinition
-from xcore_doctype.schema import DocTypeDef, parse_definition
+from xcore_doctype.core.errors import InvalidDefinition
+from xcore_doctype.core.schema import DocTypeDef, parse_definition
 
 # Ce qu'un état peut porter. Fermé : chaque type ajouté ici doit avoir un rendu dans `printing._cell`.
 DATA_TYPES = ("Text", "LongText", "Int", "Number", "Percent", "Decimal", "Currency", "Date", "Datetime", "Boolean", "Select")

@@ -25,12 +25,12 @@ from typing import TYPE_CHECKING, Annotated, Any, Callable, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StringConstraints, model_validator
 
-from xcore_doctype import aggregation
-from xcore_doctype.errors import ValidationFailed
+from xcore_doctype.features import aggregation
+from xcore_doctype.core.errors import ValidationFailed
 
 if TYPE_CHECKING:  # pragma: no cover
-    from xcore_doctype.builder import CompiledDocType
-    from xcore_doctype.schema import DocTypeDef
+    from xcore_doctype.core.builder import CompiledDocType
+    from xcore_doctype.core.schema import DocTypeDef
 
 _Label = Annotated[str, StringConstraints(min_length=1, max_length=80)]
 _DocTypeRef = Annotated[str, StringConstraints(min_length=1, max_length=63)]

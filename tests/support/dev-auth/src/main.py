@@ -3,7 +3,7 @@
 xcore ne stocke ni utilisateurs ni rôles : il faut un plugin d'auth. Celui-ci vérifie des jetons
 signés en HMAC-SHA256 avec un secret configuré, pour que les tests du moteur puissent fabriquer n'importe quel
 principal (grants, claim de tenant) sans démarrer xauth. Le fichier est AUTONOME (il ne dépend que d'xcore et de
-`xcore_doctype.errors`) : les tests le posent tel quel comme plugin `auth` dans un hôte de test (c'est le nom d'xauth : les plugins du dépôt le `requires`).
+`xcore_doctype.core.errors`) : les tests le posent tel quel comme plugin `auth` dans un hôte de test (c'est le nom d'xauth : les plugins du dépôt le `requires`).
 
 Le plugin refuse de se charger sans secret explicite : pas de secret par défaut.
 """
@@ -20,7 +20,7 @@ from typing import Any
 
 from xcore.sdk import AuthPayload, TrustedBase, error, ok, register_auth_backend, unregister_auth_backend
 
-from xcore_doctype.errors import ConfigurationError
+from xcore_doctype.core.errors import ConfigurationError
 
 
 def _b64(raw: bytes) -> str:

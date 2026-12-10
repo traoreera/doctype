@@ -5,12 +5,12 @@ from __future__ import annotations
 import secrets
 from typing import Any, Mapping, Sequence
 
-from xcore_doctype import files as F
-from xcore_doctype.context import RequestContext
+from xcore_doctype.features.files import files as F
+from xcore_doctype.security.context import RequestContext
 from xcore_doctype.document import DocumentService
-from xcore_doctype.errors import FieldNotWritable, NotFound, PermissionDenied, ValidationFailed
-from xcore_doctype.permissions import Scope, field_access, scope_for
-from xcore_doctype.schema import FILE_TYPES, FieldDef
+from xcore_doctype.core.errors import FieldNotWritable, NotFound, PermissionDenied, ValidationFailed
+from xcore_doctype.security.permissions import Scope, field_access, scope_for
+from xcore_doctype.core.schema import FILE_TYPES, FieldDef
 
 
 def _namespace(tenant: str, doctype: str) -> str:

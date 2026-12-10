@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from xcore_doctype.expr import ExprError, compile_expr, evaluate, referenced_fields
+from xcore_doctype.core.expr import ExprError, compile_expr, evaluate, referenced_fields
 
 VECTORS = Path(__file__).resolve().parents[1] / "vectors"
 DOC = json.loads((VECTORS / "expr_cases.json").read_text())

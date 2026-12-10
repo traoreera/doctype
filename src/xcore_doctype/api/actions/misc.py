@@ -5,9 +5,9 @@ from ._base import OPS_HISTORY_PURGE, OPS_TRASH_PURGE, _need
 
 from datetime import UTC, datetime
 from xcore.sdk import action, error, ok
-from xcore_doctype import devtools
-from xcore_doctype.context import RequestContext, ipc_operator
-from xcore_doctype.errors import DoctypeError, ValidationFailed
+from xcore_doctype.features import devtools
+from xcore_doctype.security.context import RequestContext, ipc_operator
+from xcore_doctype.core.errors import DoctypeError, ValidationFailed
 
 
 class _MiscActions:

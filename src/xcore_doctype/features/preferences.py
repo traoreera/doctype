@@ -10,11 +10,11 @@ from __future__ import annotations
 
 from typing import Any
 
-from xcore_doctype.context import RequestContext
+from xcore_doctype.security.context import RequestContext
 from xcore_doctype.document import DocumentService
-from xcore_doctype.errors import DoctypeError, ValidationFailed
-from xcore_doctype.overrides import user_target
-from xcore_doctype.file_service import FileService
+from xcore_doctype.core.errors import DoctypeError, ValidationFailed
+from xcore_doctype.features.overrides import user_target
+from xcore_doctype.features.files.file_service import FileService
 
 SETTINGS_DOCTYPE = "System Settings"
 # Champ -> ce que le Desk en fait. Une liste fermée : on ne renvoie jamais « tout le document ».

@@ -19,7 +19,7 @@ from xcore_doctype.features.extensions import Extension, merge, parse_extension,
 from xcore_doctype.core.mapping import mappable_types, same_number_kind
 from xcore_doctype.core.compute import compute_order, compute_problems, parse_compute
 from xcore_doctype.features.printing.print_data import PrintSource, compile_source
-from xcore_doctype.features.printing.printing import parse_template, template_fields_problems
+from xcore_doctype.features.printing.template import parse_template, template_fields_problems
 from xcore_doctype.core.schema import LINK_FILTER_REF, NAMING_FIELD_TYPES, PARENT_PREFIX, DocTypeDef, NamingTemplate, parse_definition
 from xcore_doctype.features.translations import Translations
 from xcore_doctype.features.workspaces import WorkspaceContribution, WorkspaceDef, parse_contribution, parse_workspace, with_contributions

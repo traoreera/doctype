@@ -17,8 +17,8 @@ from xcore.kernel.tenancy import _current_tenant_id
 # Import privé : à exposer publiquement côté xcore (process/doctype.md §14, point 3).
 from xcore.kernel.tenancy.services import _validate_tenant
 
-from ..translations import parse_language
-from ..errors import ConfigurationError, ContextError
+from xcore_doctype.features.translations import parse_language
+from xcore_doctype.core.errors import ConfigurationError, ContextError
 
 Source = Literal["http", "ipc", "system"]
 

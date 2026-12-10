@@ -29,16 +29,16 @@ from typing import Any, Mapping, NamedTuple
 
 from fastapi import HTTPException, Request
 
-from xcore_doctype import pdf as pdf_engine
-from xcore_doctype import printing
-from xcore_doctype.context import ContextError, ContextSettings, RequestContext, get_current_user
+from xcore_doctype.features.printing import pdf as pdf_engine
+from xcore_doctype.features import printing
+from xcore_doctype.security.context import ContextError, ContextSettings, RequestContext, get_current_user
 from xcore_doctype.document import DocumentService
-from xcore_doctype.errors import DoctypeError, InvalidDefinition, NotFound, PermissionDenied, ValidationFailed
-from xcore_doctype.file_service import FileService
-from xcore_doctype.overrides import KIND_PRINT, validate_print_override
-from xcore_doctype.permissions import scope_for
-from xcore_doctype.print_data import PrintSource, data_problems
-from xcore_doctype.printing import PrintTemplate
+from xcore_doctype.core.errors import DoctypeError, InvalidDefinition, NotFound, PermissionDenied, ValidationFailed
+from xcore_doctype.features.files.file_service import FileService
+from xcore_doctype.features.overrides import KIND_PRINT, validate_print_override
+from xcore_doctype.security.permissions import scope_for
+from xcore_doctype.features.printing.print_data import PrintSource, data_problems
+from xcore_doctype.features.printing import PrintTemplate
 
 # Le fond PDF de l'ORGANISATION vit dans ses réglages de base. Les champs que l'impression en lit, et AUCUN
 # autre : un réglage sensible ajouté plus tard à `System Settings` ne sortira jamais par ici (la règle de

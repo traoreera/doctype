@@ -9,9 +9,9 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-from ..context import ContextSettings, RequestContext, http_context
-from ..errors import DoctypeError
-from ..jobs import MAX_LIST, JobService
+from xcore_doctype.security.context import ContextSettings, RequestContext, http_context
+from xcore_doctype.core.errors import DoctypeError
+from xcore_doctype.features.jobs import MAX_LIST, JobService
 
 
 def build_jobs_router(jobs: JobService, settings: ContextSettings) -> APIRouter:

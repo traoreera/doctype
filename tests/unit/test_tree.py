@@ -8,10 +8,10 @@ import pytest
 
 from tests.conftest import make_ctx
 from xcore_doctype.document.service import DocumentService, _tree
-from xcore_doctype.errors import PermissionDenied, ValidationFailed
-from xcore_doctype.query import StoredDoc
-from xcore_doctype.registry import DocTypeRegistry
-from xcore_doctype.schema import parse_definition
+from xcore_doctype.core.errors import PermissionDenied, ValidationFailed
+from xcore_doctype.store.query import StoredDoc
+from xcore_doctype.core.registry import DocTypeRegistry
+from xcore_doctype.core.schema import parse_definition
 
 NOW = datetime(2026, 10, 17, 9, 30, tzinfo=UTC)
 

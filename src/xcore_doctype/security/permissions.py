@@ -40,8 +40,8 @@ from dataclasses import dataclass, field
 from typing import Literal, Mapping
 
 from .context import RequestContext
-from ..errors import PermissionDenied
-from ..schema import AUTHENTICATED, DocTypeDef
+from xcore_doctype.core.errors import PermissionDenied
+from xcore_doctype.core.schema import AUTHENTICATED, DocTypeDef
 
 Action = Literal["read", "write", "create", "delete", "submit", "cancel"]
 ACTIONS: tuple[Action, ...] = ("read", "write", "create", "delete", "submit", "cancel")

@@ -17,7 +17,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
-from xcore_doctype.errors import ConfigurationError
+from xcore_doctype.core.errors import ConfigurationError
 
 # Le type de chaque format d'icône accepté ; un autre suffixe est refusé au démarrage (le navigateur ne l'afficherait pas).
 ICON_MEDIA = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".svg": "image/svg+xml", ".ico": "image/x-icon"}

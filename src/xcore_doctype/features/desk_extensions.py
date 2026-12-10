@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Iterable
 
-from xcore_doctype.errors import InvalidDefinition
+from xcore_doctype.core.errors import InvalidDefinition
 
 ENTRY = "index.js"
 _NAME_RE = re.compile(r"^[a-z0-9_]+$")  # un nom de plugin qui peut aussi préfixer ses composants (`sales.pipeline`)

@@ -78,10 +78,10 @@ from typing import Any, Awaitable, Callable, Mapping, Sequence
 from sqlalchemy import and_, delete, or_, select, update
 from sqlalchemy.dialects import postgresql, sqlite
 
-from xcore_doctype.context import RequestContext
-from xcore_doctype.db.tables import SystemTables
-from xcore_doctype.errors import DoctypeError, NotFound, PermissionDenied, ValidationFailed
-from xcore_doctype.presence import Presence
+from xcore_doctype.security.context import RequestContext
+from xcore_doctype.store.tables import SystemTables
+from xcore_doctype.core.errors import DoctypeError, NotFound, PermissionDenied, ValidationFailed
+from xcore_doctype.features.notifications.presence import Presence
 
 PENDING, RUNNING, DONE, FAILED = "pending", "running", "done", "failed"
 ACTIVE = (PENDING, RUNNING)

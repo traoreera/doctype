@@ -27,10 +27,10 @@ import binascii
 import json
 from typing import Any, Mapping, Protocol
 
-from xcore_doctype.context import RequestContext
-from xcore_doctype.errors import ValidationFailed
-from xcore_doctype.query import StoredDoc
-from xcore_doctype.schema import DocTypeDef
+from xcore_doctype.security.context import RequestContext
+from xcore_doctype.core.errors import ValidationFailed
+from xcore_doctype.store.query import StoredDoc
+from xcore_doctype.core.schema import DocTypeDef
 
 
 class DocumentSource(Protocol):

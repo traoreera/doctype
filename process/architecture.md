@@ -130,6 +130,9 @@ Le split se fait **par responsabilité**, jamais par numéro de ligne : `documen
 lifecycle/hooks/links, pas en `document_part1.py`. `DocumentService` reste la façade publique :
 les imports existants (`from xcore_doctype.document import DocumentService`) survivent via ré-export.
 
+*Note (9 déc.) : les shims racine de transition ont été supprimés une fois la migration terminée —
+tous les imports visent les chemins canoniques ; il n'y a plus de double chemin.*
+
 ## 5. Ce qui ne change pas
 
 - **`store/query.py` reste le SEUL producteur de SQL** — la règle d'architecture la plus importante.
@@ -145,7 +148,10 @@ les imports existants (`from xcore_doctype.document import DocumentService`) sur
 
 - `test_module_size.py` posé dès le premier commit (`fe89829`), liste blanche **vide** depuis
   `644f1d1` — plus aucun `.py` > 800 lignes hors `platform/` et `ext/` (vendor, exemptés).
-- Déplacements mécaniques avec shims racine (`5648ba4`, `0dd274d`, `37bb629`, `66cc91a`).
+- Déplacements mécaniques avec shims racine (`5648ba4`, `0dd274d`, `37bb629`, `66cc91a`),
+  **shims supprimés ensuite** : les 52 ré-exports + `db/` + `features/printing/printing.py` ont été
+  retirés et tous les imports (src, tests, scripts, vendor xlicense via `sync_vendor.py`) visent
+  les chemins canoniques.
 - Les 7 découpes du §4 sont faites, dans l'ordre prévu : `document/service.py` → 9 mixins
   (`6ffd99a`), `store/query.py` → `Query` + 13 mixins `q_*.py` (`ba535af`), `core/schema.py` →
   paquet (`11afddc`), `core/registry.py` → paquet (`cc8d1ca`), `plugin.py` → 76 `@action` en
@@ -165,4 +171,5 @@ pré-existants). Aucun `.vue` ne dépasse ; la découpe des `.vue` > 1200 n'a pa
 - `features/overrides/` : le moteur d'habillage par organisation, déjà extrait de la racine.
 
 Règle pour la suite : **un nouveau module naît dans son paquet**, jamais à la racine — la racine
-ne garde que `plugin.py`, `cli.py`, `context.py` (ré-export), `__init__.py` et les paquets.
+ne garde que `plugin.py`, `cli.py`, `__init__.py` et les paquets (`core/`, `store/`,
+`security/`, `document/`, `features/`, `api/`).

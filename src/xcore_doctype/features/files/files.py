@@ -27,7 +27,7 @@ import time
 from pathlib import Path
 from typing import Any, Protocol
 
-from xcore_doctype.errors import DoctypeError, ValidationFailed
+from xcore_doctype.core.errors import DoctypeError, ValidationFailed
 
 DEFAULT_MAX_MB = 10
 MAX_MB = 50

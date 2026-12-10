@@ -6,7 +6,7 @@ import hashlib
 import json
 from typing import Any
 
-from xcore_doctype.errors import ValidationFailed
+from xcore_doctype.core.errors import ValidationFailed
 
 KIND_WORKSPACE = "workspace"
 KIND_FORM = "form"

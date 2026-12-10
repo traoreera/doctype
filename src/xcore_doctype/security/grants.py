@@ -17,8 +17,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from ..registry import DocTypeRegistry
-from ..schema import GrantSpec
+from xcore_doctype.core.registry import DocTypeRegistry
+from xcore_doctype.core.schema import GrantSpec
 
 
 class GrantCatalog:

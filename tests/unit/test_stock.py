@@ -23,9 +23,9 @@ from tests.conftest import make_ctx
 from tests.support import FIXTURES
 from xcore_doctype import DocumentValidationError
 from xcore_doctype.document import DocumentService
-from xcore_doctype.errors import DoctypeError, InvalidDocStatus, PermissionDenied, ValidationFailed
-from xcore_doctype.hooks import HookRegistry
-from xcore_doctype.registry import DocTypeRegistry
+from xcore_doctype.core.errors import DoctypeError, InvalidDocStatus, PermissionDenied, ValidationFailed
+from xcore_doctype.document.hooks import HookRegistry
+from xcore_doctype.core.registry import DocTypeRegistry
 
 STOCK, GEO = FIXTURES / "stock", FIXTURES / "geo"
 
@@ -104,7 +104,7 @@ class Env:
 
     async def audit(self, tenant="acme"):
         """Le recalcul du solde depuis le journal, lu sans filtre de permission (contexte système)."""
-        from xcore_doctype.context import RequestContext
+        from xcore_doctype.security.context import RequestContext
 
         system = RequestContext.system(tenant, "stock.verify")
 
@@ -405,7 +405,7 @@ class TestVerification:
     async def test_a_drifting_bin_is_reported_never_silently_fixed(self, world):
         env, vis, paris, _ = world
         await env.receive(vis, paris, "10")
-        from xcore_doctype.context import RequestContext
+        from xcore_doctype.security.context import RequestContext
 
         system = RequestContext.system("acme", "corruption-test")
         name = ledger.bin_name(vis, paris)
@@ -418,7 +418,7 @@ class TestVerification:
     async def test_a_missing_bin_and_a_negative_bin_are_reported(self, world):
         env, vis, paris, lyon = world
         await env.receive(vis, paris, "10")
-        from xcore_doctype.context import RequestContext
+        from xcore_doctype.security.context import RequestContext
 
         system = RequestContext.system("acme", "corruption-test")
         await env.svc.delete(system, "Bin", ledger.bin_name(vis, paris))

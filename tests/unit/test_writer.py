@@ -18,11 +18,11 @@ import pytest
 
 from tests.conftest import make_ctx
 from xcore_doctype.document import DocumentService
-from xcore_doctype.errors import DoctypeError, NotFound, ValidationFailed
-from xcore_doctype.hooks import HookRegistry
-from xcore_doctype.registry import DocTypeRegistry
-from xcore_doctype.schema import parse_definition
-from xcore_doctype.writer import DocumentWriter, DocumentWriters
+from xcore_doctype.core.errors import DoctypeError, NotFound, ValidationFailed
+from xcore_doctype.document.hooks import HookRegistry
+from xcore_doctype.core.registry import DocTypeRegistry
+from xcore_doctype.core.schema import parse_definition
+from xcore_doctype.document.writer import DocumentWriter, DocumentWriters
 
 # Le plugin `assets` : une dotation aux amortissements par actif et par mois, numérotée par série (nom imprévisible).
 DEPRECIATION = {

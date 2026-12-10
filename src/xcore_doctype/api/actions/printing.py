@@ -4,7 +4,7 @@ mêmes méthodes, dispatch inchangé via `AutoDispatchMixin.handle`)."""
 from ._base import _need
 import base64
 from xcore.sdk import action
-from xcore_doctype.context import RequestContext
+from xcore_doctype.security.context import RequestContext
 
 
 

@@ -5,10 +5,10 @@ from __future__ import annotations
 import re
 from typing import Any, Mapping, Sequence
 from pydantic import ValidationError
-from xcore_doctype.builder import NO_WORKFLOW_RULES, WorkflowRules
-from xcore_doctype.errors import ValidationFailed
-from xcore_doctype.expr import ExprError, compile_expr, referenced_fields
-from xcore_doctype.schema import DECIMAL_TYPES, FLOW_NAME
+from xcore_doctype.core.builder import NO_WORKFLOW_RULES, WorkflowRules
+from xcore_doctype.core.errors import ValidationFailed
+from xcore_doctype.core.expr import ExprError, compile_expr, referenced_fields
+from xcore_doctype.core.schema import DECIMAL_TYPES, FLOW_NAME
 
 from ._common import *
 
@@ -36,7 +36,7 @@ def workflow_grant_choices(compiled: Any) -> dict[str, str]:
 def _merged_workflow(compiled: Any, states: Sequence[Mapping[str, Any]], added: Sequence[Mapping[str, Any]]) -> Any:
     """L'automate du YAML augmenté de ce que l'organisation ajoute, vérifié par le MÊME schéma que le YAML (noms en double, état
     inconnu, état qu'aucun chemin n'atteint, boucle sur soi). Lève `ValueError` / `ValidationError`."""
-    from xcore_doctype.schema import WorkflowDef
+    from xcore_doctype.core.schema import WorkflowDef
 
     wf = compiled.definition.workflow
     base = wf.model_dump(mode="json", exclude_none=True, by_alias=True)
@@ -145,7 +145,7 @@ def validate_workflow_override(compiled: Any, config: object) -> dict[str, Any]:
 def _validate_additions(compiled: Any, raw_states: Any, raw_added: Any) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """Les états et transitions que l'organisation ajoute, sous forme canonique. Mêmes règles que le YAML, plus deux propres à un
     ajout : un grant que le type déclare déjà, et un état soumis ou annulé seulement sur un type soumettable."""
-    from xcore_doctype.schema import WorkflowState, WorkflowTransition
+    from xcore_doctype.core.schema import WorkflowState, WorkflowTransition
 
     if raw_states in (None, []) and raw_added in (None, []):
         return [], []

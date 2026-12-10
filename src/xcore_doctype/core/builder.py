@@ -26,7 +26,7 @@ from pydantic import (
     create_model,
 )
 
-from xcore_doctype import fieldtypes
+from xcore_doctype.core import fieldtypes
 from xcore_doctype.core.decimals import canonical
 from xcore_doctype.core.errors import ValidationFailed
 from xcore_doctype.core.expr import ExprError, Node, compile_expr, evaluate, referenced_fields

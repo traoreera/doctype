@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from xcore_doctype.directory import NoDirectory, Person, XauthDirectory
+from xcore_doctype.security.directory import NoDirectory, Person, XauthDirectory
 
 
 class Clock:

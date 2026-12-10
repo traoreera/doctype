@@ -19,12 +19,12 @@ from typing import TYPE_CHECKING, Any
 
 import yaml
 
-from xcore_doctype.errors import InvalidDefinition, NotFound, ValidationFailed
-from xcore_doctype.registry import DocTypeRegistry
-from xcore_doctype.schema import DocTypeDef, parse_definition
+from xcore_doctype.core.errors import InvalidDefinition, NotFound, ValidationFailed
+from xcore_doctype.core.registry import DocTypeRegistry
+from xcore_doctype.core.schema import DocTypeDef, parse_definition
 
 if TYPE_CHECKING:
-    from xcore_doctype.context import RequestContext
+    from xcore_doctype.security.context import RequestContext
     from xcore_doctype.document import DocumentService
 
 SOURCE = "<constructeur>"

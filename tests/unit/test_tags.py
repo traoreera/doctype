@@ -19,15 +19,15 @@ import pytest
 
 from tests.conftest import make_ctx
 from tests.unit.test_files import MemoryStore, _Log
-from xcore_doctype import files as F
-from xcore_doctype.collaboration import CollaborationService
+from xcore_doctype.features.files import files as F
+from xcore_doctype.features.collaboration import CollaborationService
 from xcore_doctype.document import DocumentService
-from xcore_doctype.errors import NotFound, PermissionDenied, ValidationFailed
-from xcore_doctype.file_service import FileService
-from xcore_doctype.query import Query
-from xcore_doctype.registry import DocTypeRegistry
-from xcore_doctype.schema import parse_definition
-from xcore_doctype.tags import MAX_TAGS_PER_DOC, normalize_tag
+from xcore_doctype.core.errors import NotFound, PermissionDenied, ValidationFailed
+from xcore_doctype.features.files.file_service import FileService
+from xcore_doctype.store.query import Query
+from xcore_doctype.core.registry import DocTypeRegistry
+from xcore_doctype.core.schema import parse_definition
+from xcore_doctype.features.tags import MAX_TAGS_PER_DOC, normalize_tag
 
 NOTE = {
     "schema_version": 1, "name": "Note", "module": "crm", "naming": "prompt", "allow_rename": True,

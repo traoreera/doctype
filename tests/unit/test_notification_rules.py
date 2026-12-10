@@ -12,17 +12,17 @@ import pytest
 
 from tests.conftest import make_ctx
 from xcore_doctype import system_plugin_dir
-from xcore_doctype.context import RequestContext
-from xcore_doctype.directory import Person
+from xcore_doctype.security.context import RequestContext
+from xcore_doctype.security.directory import Person
 from xcore_doctype.document import DocumentService
-from xcore_doctype.errors import DocumentValidationError, ValidationFailed
-from xcore_doctype.hooks import HookRegistry
-from xcore_doctype.notification_rules import (
+from xcore_doctype.core.errors import DocumentValidationError, ValidationFailed
+from xcore_doctype.document.hooks import HookRegistry
+from xcore_doctype.features.notifications.notification_rules import (
     RULE_DOCTYPE, RULE_HOOK, DocEvent, ExtensionMailer, NotificationRules, make_rule_hook, render, rule_problems, template_problems,
 )
-from xcore_doctype.registry import DocTypeRegistry
-from xcore_doctype.schema import parse_definition
-from xcore_doctype.sealing import Sealer
+from xcore_doctype.core.registry import DocTypeRegistry
+from xcore_doctype.core.schema import parse_definition
+from xcore_doctype.security.sealing import Sealer
 
 ADA, RITA, LEO = "u-ada", "u-rita", "u-leo"
 MEMBERS = {"acme": [Person(ADA, "ada@acme.test"), Person(RITA, "rita@acme.test"), Person(LEO, "leo@acme.test")], "globex": [Person("u-gus", "gus@globex.test")]}
@@ -415,8 +415,8 @@ class _Host:
 
 
 def test_email_comes_from_the_hosts_extension_and_can_be_switched_off():
-    from xcore_doctype.errors import ConfigurationError
-    from xcore_doctype.notification_rules import NoMailer
+    from xcore_doctype.core.errors import ConfigurationError
+    from xcore_doctype.features.notifications.notification_rules import NoMailer
     from xcore_doctype.plugin import Plugin
 
     class Ext:
@@ -590,7 +590,7 @@ async def test_close_drops_the_evaluation_in_progress(env):
 async def test_an_author_bounded_by_a_user_permission_cannot_broadcast_the_type(db, tables):
     """Rita a le rôle Ticket SANS condition mais une permission utilisateur la limite à un ticket : elle ne lit pas TOUT le type, sa règle
     aurait diffusé (« {{ doc.title }} ») ce qu'elle ne voit pas. Refusée comme celle d'un auteur `if_owner` (constat de la relecture)."""
-    from xcore_doctype.user_permissions import make_user_permission_hooks
+    from xcore_doctype.security.user_permissions import make_user_permission_hooks
 
     e = Env(db, tables)
     for n, h in make_user_permission_hooks(e.svc, People(MEMBERS)).items():

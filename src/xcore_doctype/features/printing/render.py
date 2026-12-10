@@ -9,10 +9,10 @@ import re
 from decimal import Decimal, InvalidOperation
 from html import escape
 from typing import Any, Mapping, Sequence
-from xcore_doctype import print_document, qrcodes
-from xcore_doctype.decimals import canonical, to_decimal
-from xcore_doctype.notification_rules import render as render_text
-from xcore_doctype.schema import DECIMAL_TYPES, DocTypeDef
+from xcore_doctype.features.printing import print_document, qrcodes
+from xcore_doctype.core.decimals import canonical, to_decimal
+from xcore_doctype.features.notifications.notification_rules import render as render_text
+from xcore_doctype.core.schema import DECIMAL_TYPES, DocTypeDef
 
 from .template import *
 

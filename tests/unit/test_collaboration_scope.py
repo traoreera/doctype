@@ -11,13 +11,13 @@ import pytest
 
 from tests.conftest import make_ctx
 from tests.unit.test_files import MemoryStore, _Log
-from xcore_doctype import files as F
-from xcore_doctype.collaboration import CollaborationService
+from xcore_doctype.features.files import files as F
+from xcore_doctype.features.collaboration import CollaborationService
 from xcore_doctype.document import DocumentService
-from xcore_doctype.errors import PermissionDenied
-from xcore_doctype.file_service import FileService
-from xcore_doctype.registry import DocTypeRegistry
-from xcore_doctype.schema import parse_definition
+from xcore_doctype.core.errors import PermissionDenied
+from xcore_doctype.features.files.file_service import FileService
+from xcore_doctype.core.registry import DocTypeRegistry
+from xcore_doctype.core.schema import parse_definition
 
 NOTE = {
     "schema_version": 1, "name": "Note", "module": "crm",

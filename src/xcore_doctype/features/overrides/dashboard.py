@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import Any, Mapping, Sequence
 from pydantic import TypeAdapter, ValidationError
-from xcore_doctype.dashboards import MAX_BLOCKS, DashboardBlock, check_measured
-from xcore_doctype.errors import ValidationFailed
+from xcore_doctype.features.dashboards import MAX_BLOCKS, DashboardBlock, check_measured
+from xcore_doctype.core.errors import ValidationFailed
 
 from ._common import *
 from ._common import *

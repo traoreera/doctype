@@ -15,15 +15,15 @@ import pytest
 import yaml
 
 from tests.conftest import make_ctx
-from xcore_doctype import files as F
+from xcore_doctype.features.files import files as F
 from xcore_doctype.document import DocumentService
-from xcore_doctype.errors import DoctypeError, NotFound, PermissionDenied, ValidationFailed
-from xcore_doctype.file_service import FileService
-from xcore_doctype.overrides import KIND_PRINT, validate_print_override
-from xcore_doctype.print_service import SOURCE_GENERATED, SOURCE_ORG, SOURCE_PLUGIN, PrintService, target_of
-from xcore_doctype.registry import DocTypeRegistry
-from xcore_doctype.sealing import Sealer
-from xcore_doctype.schema import parse_definition
+from xcore_doctype.core.errors import DoctypeError, NotFound, PermissionDenied, ValidationFailed
+from xcore_doctype.features.files.file_service import FileService
+from xcore_doctype.features.overrides import KIND_PRINT, validate_print_override
+from xcore_doctype.features.printing.print_service import SOURCE_GENERATED, SOURCE_ORG, SOURCE_PLUGIN, PrintService, target_of
+from xcore_doctype.core.registry import DocTypeRegistry
+from xcore_doctype.security.sealing import Sealer
+from xcore_doctype.core.schema import parse_definition
 
 
 def png() -> bytes:
@@ -116,7 +116,7 @@ async def invoice(env, ctx=ALICE, **extra):
 
 def ship(env, **extra):
     """Un gabarit LIVRÉ par un plugin, posé directement dans le registre (le chargement depuis un dossier est testé dans `test_printing.py`)."""
-    from xcore_doctype.printing import parse_template
+    from xcore_doctype.features.printing import parse_template
 
     template = parse_template({**TEMPLATE, **extra})
     env.reg._print_templates[(template.doctype, template.name)] = (template, "<test>", "sales")
@@ -503,7 +503,7 @@ class TestALinkPrintsItsTitle:
         docs = DocumentService(reg, db, tables, Log())
         files = FileService(docs, MemoryStore(), F.UrlSigner("s" * 32))
         docs.files = files
-        from xcore_doctype.printing import parse_template
+        from xcore_doctype.features.printing import parse_template
 
         template = parse_template(self.TPL)
         reg._print_templates[("Piece", "standard")] = (template, "<test>", "sales")
@@ -561,7 +561,7 @@ class TestTheEditorsServerSide:
         Il faut un type dont l'écriture est bornée par `if_owner` — la convention, elle, donne un périmètre
         total, et c'est bien ainsi : le verrou ne gêne pas le cas ordinaire.
         """
-        from xcore_doctype.errors import ValidationFailed
+        from xcore_doctype.core.errors import ValidationFailed
 
         env.reg.register(parse_definition({
             "schema_version": 1, "name": "Note Privee", "module": "sales",
@@ -602,7 +602,7 @@ class TestTheEditorsServerSide:
 
     async def test_a_draft_passes_the_SAME_checks_as_a_save(self, env):
         """Un gabarit non enregistré n'est pas une porte : ni champ interdit, ni URL externe (§6, §8)."""
-        from xcore_doctype.errors import ValidationFailed
+        from xcore_doctype.core.errors import ValidationFailed
 
         name = await invoice(env)
         with pytest.raises(ValidationFailed):

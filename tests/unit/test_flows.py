@@ -17,9 +17,9 @@ import pytest
 from tests.conftest import make_ctx
 from tests.unit.test_workflow import APPROUVER, BASE, SOUMETTRE, STATES, TRANSITIONS, doctype
 from xcore_doctype.document import DocumentService
-from xcore_doctype.errors import InvalidDefinition, PermissionDenied
-from xcore_doctype.flows import FlowLauncher
-from xcore_doctype.registry import DocTypeRegistry
+from xcore_doctype.core.errors import InvalidDefinition, PermissionDenied
+from xcore_doctype.features.workflows.flows import FlowLauncher
+from xcore_doctype.core.registry import DocTypeRegistry
 
 FLOWED = [dict(t, flow="commande_fournisseur") if t["action"] == "Approuver" else t for t in TRANSITIONS]
 
@@ -163,7 +163,7 @@ async def test_an_automation_on_an_added_transition_is_launched_too(make):
 
 
 async def test_the_application_s_own_automation_is_not_replaced(make):
-    from xcore_doctype.errors import ValidationFailed
+    from xcore_doctype.core.errors import ValidationFailed
 
     svc, _ = make()
     for bad, words in (({"Approuver": {"flow": "autre"}}, "lance déjà"), ({"Soumettre": {"flow": "pas un nom!"}}, "invalide")):

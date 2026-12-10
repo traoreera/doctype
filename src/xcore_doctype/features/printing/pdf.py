@@ -24,7 +24,7 @@ import io
 import weakref
 from typing import Any, Callable
 
-from xcore_doctype.errors import DoctypeError
+from xcore_doctype.core.errors import DoctypeError
 
 MISSING = "pdf_engine_missing"
 

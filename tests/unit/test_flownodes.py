@@ -2,8 +2,8 @@
 
 import pytest
 
-from xcore_doctype.errors import InvalidDefinition
-from xcore_doctype.flownodes import FlowCatalog, parse_section
+from xcore_doctype.core.errors import InvalidDefinition
+from xcore_doctype.features.workflows.flownodes import FlowCatalog, parse_section
 
 MAILER = {
     "nodes": [

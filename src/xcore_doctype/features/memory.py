@@ -15,12 +15,12 @@ from datetime import UTC
 from decimal import Decimal
 from typing import Any, Mapping, Sequence
 
-from xcore_doctype.aggregation import BUCKET_WIDTH, SYSTEM_CATEGORIES, SYSTEM_TIMES, Group, Metric
-from xcore_doctype.builder import SYSTEM_FILTERS, Filter, RowFilter
-from xcore_doctype.errors import ValidationFailed
-from xcore_doctype.permissions import Scope
-from xcore_doctype.query import SYSTEM_SORTABLE, StoredDoc
-from xcore_doctype.schema import DECIMAL_TYPES, DocTypeDef
+from xcore_doctype.features.aggregation import BUCKET_WIDTH, SYSTEM_CATEGORIES, SYSTEM_TIMES, Group, Metric
+from xcore_doctype.core.builder import SYSTEM_FILTERS, Filter, RowFilter
+from xcore_doctype.core.errors import ValidationFailed
+from xcore_doctype.security.permissions import Scope
+from xcore_doctype.store.query import SYSTEM_SORTABLE, StoredDoc
+from xcore_doctype.core.schema import DECIMAL_TYPES, DocTypeDef
 
 _STRFTIME = {"year": "%Y", "month": "%Y-%m", "day": "%Y-%m-%d"}
 

@@ -8,10 +8,10 @@ import pytest
 
 from tests.conftest import make_ctx
 from xcore_doctype.document import DocumentService
-from xcore_doctype.errors import DocumentInUse, InvalidDefinition, ValidationFailed
-from xcore_doctype.query import Query
-from xcore_doctype.registry import DocTypeRegistry
-from xcore_doctype.schema import parse_definition
+from xcore_doctype.core.errors import DocumentInUse, InvalidDefinition, ValidationFailed
+from xcore_doctype.store.query import Query
+from xcore_doctype.core.registry import DocTypeRegistry
+from xcore_doctype.core.schema import parse_definition
 
 COUNTRY = {
     "schema_version": 1,
@@ -123,7 +123,7 @@ class TestWrite:
             await client(svc, country=fr_globex)  # acme n'a pas ce pays
 
     async def test_the_system_context_still_needs_the_target_to_exist(self, svc):
-        from xcore_doctype.context import RequestContext
+        from xcore_doctype.security.context import RequestContext
 
         system = RequestContext.system("acme", "import")
         with pytest.raises(ValidationFailed):
@@ -146,7 +146,7 @@ class TestUpdate:
         doc = await client(svc, country=fr)
         # Le pays disparaît par un chemin qui contourne le service (import, ancienne donnée) : le lien devient orphelin.
         async with db.session() as s:
-            await Query(s, ctx(), tables).delete("Country", fr, scope=__import__("xcore_doctype.permissions", fromlist=["Scope"]).Scope.everything("delete"))
+            await Query(s, ctx(), tables).delete("Country", fr, scope=__import__("xcore_doctype.security.permissions", fromlist=["Scope"]).Scope.everything("delete"))
         renamed = await svc.update(ctx(), "Client", doc["name"], {"client_name": "ACME 2", "country": fr}, doc["version"])
         assert renamed["data"]["client_name"] == "ACME 2"  # corriger autre chose reste possible
         cleared = await svc.update(ctx(), "Client", doc["name"], {"client_name": "ACME 2"}, renamed["version"])

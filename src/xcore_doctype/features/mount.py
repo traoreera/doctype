@@ -25,7 +25,7 @@ from urllib.parse import urlsplit
 from fastapi import FastAPI
 
 from xcore_doctype.api.desk import DEFAULT_DIST, DeskSettings, build_desk_router
-from xcore_doctype.errors import ConfigurationError
+from xcore_doctype.core.errors import ConfigurationError
 
 
 @dataclass(frozen=True)

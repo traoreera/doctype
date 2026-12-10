@@ -11,13 +11,13 @@ from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict
 
-from ..context import ContextSettings, RequestContext, http_context
+from xcore_doctype.security.context import ContextSettings, RequestContext, http_context
 from ..document import DEFAULT_PAGE
-from ..errors import DoctypeError
-from ..file_library import FileLibrary
-from ..file_service import FileService
-from ..files import MAX_MB, content_disposition
-from ..preferences import Preferences
+from xcore_doctype.core.errors import DoctypeError
+from xcore_doctype.features.files.file_library import FileLibrary
+from xcore_doctype.features.files.file_service import FileService
+from xcore_doctype.features.files.files import MAX_MB, content_disposition
+from xcore_doctype.features.preferences import Preferences
 
 # Un téléversement est lu en mémoire : on borne la lecture à la plus grande taille permise (+1 octet pour détecter l'excès), AVANT de le garder.
 _READ_LIMIT = MAX_MB * 1024 * 1024 + 1

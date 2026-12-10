@@ -17,8 +17,8 @@ import pytest
 from tests.conftest import make_ctx
 from tests.support import FIXTURES
 from xcore_doctype.document import DocumentService
-from xcore_doctype.errors import AlreadyExists, ContextError, DocumentInUse, PermissionDenied, ValidationFailed
-from xcore_doctype.registry import DocTypeRegistry, InvalidDefinition
+from xcore_doctype.core.errors import AlreadyExists, ContextError, DocumentInUse, PermissionDenied, ValidationFailed
+from xcore_doctype.core.registry import DocTypeRegistry, InvalidDefinition
 
 GEO, STOCK, CRM = FIXTURES / "geo", FIXTURES / "stock", FIXTURES / "crm"
 

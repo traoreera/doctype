@@ -10,12 +10,12 @@ import zlib
 import pytest
 
 from tests.conftest import make_ctx
-from xcore_doctype import files as F
+from xcore_doctype.features.files import files as F
 from xcore_doctype.document import DocumentService
-from xcore_doctype.errors import InvalidDefinition, NotFound, PermissionDenied, ValidationFailed
-from xcore_doctype.file_service import FileService
-from xcore_doctype.registry import DocTypeRegistry
-from xcore_doctype.schema import parse_definition
+from xcore_doctype.core.errors import InvalidDefinition, NotFound, PermissionDenied, ValidationFailed
+from xcore_doctype.features.files.file_service import FileService
+from xcore_doctype.core.registry import DocTypeRegistry
+from xcore_doctype.core.schema import parse_definition
 
 
 def png(extra: bytes = b"") -> bytes:
@@ -167,7 +167,7 @@ class TestDefinition:
             parse_definition({"schema_version": 1, "name": "Row", "istable": True, "fields": [{"fieldname": "pic", "fieldtype": "Image"}]})
 
     def test_a_file_cannot_be_filtered(self):
-        from xcore_doctype.builder import CompiledDocType
+        from xcore_doctype.core.builder import CompiledDocType
 
         c = CompiledDocType.compile(parse_definition(EMPLOYEE))
         with pytest.raises(ValidationFailed):

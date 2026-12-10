@@ -11,12 +11,12 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any, Awaitable, Callable
 
-from xcore_doctype.context import RequestContext
-from xcore_doctype.errors import DoctypeError, NotFound, PermissionDenied, ValidationFailed, VersionConflict
-from xcore_doctype.fieldtypes import format_instant
-from xcore_doctype.query import StoredDoc
-from xcore_doctype.schema import DocTypeDef
-from xcore_doctype.sources import ReadOnlySource, content_version
+from xcore_doctype.security.context import RequestContext
+from xcore_doctype.core.errors import DoctypeError, NotFound, PermissionDenied, ValidationFailed, VersionConflict
+from xcore_doctype.core.fieldtypes import format_instant
+from xcore_doctype.store.query import StoredDoc
+from xcore_doctype.core.schema import DocTypeDef
+from xcore_doctype.features.sources import ReadOnlySource, content_version
 
 NEVER = datetime(1970, 1, 1, tzinfo=UTC)  # xauth ne date ni ses permissions ni ses rôles : le Desk n'affiche pas ces colonnes pour un DocType virtuel
 SCOPES = {"platform": "Plateforme", "organisation": "Organisation"}

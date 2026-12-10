@@ -18,9 +18,9 @@ import pytest
 import yaml
 
 from tests.support.erp_set import load_erp_set
-from xcore_doctype.grants import GrantCatalog
-from xcore_doctype.registry import DocTypeRegistry
-from xcore_doctype.schema import RESERVED_GRANT_NAMESPACES
+from xcore_doctype.security.grants import GrantCatalog
+from xcore_doctype.core.registry import DocTypeRegistry
+from xcore_doctype.core.schema import RESERVED_GRANT_NAMESPACES
 
 ERP_DIR = Path(__file__).resolve().parents[2] / "doctypes"
 
@@ -211,7 +211,7 @@ def test_a_quantity_default_is_a_canonical_string(registry: DocTypeRegistry) -> 
     défaut mal écrit casserait le chargement — mais seulement à la création d'un document, pas au chargement du
     type. Ce test le dit tout de suite.
     """
-    from xcore_doctype.decimals import canonical
+    from xcore_doctype.core.decimals import canonical
 
     wrong = []
     for name in registry.names():
@@ -230,7 +230,7 @@ def test_a_sales_invoice_totals_itself(registry: DocTypeRegistry) -> None:
     remplissait — une facture ne pouvait donc pas avoir de total, et un hook de comptabilisation aurait posté
     des montants vides. Ce test est la preuve que ce n'est plus vrai, sur la VRAIE définition de `doctypes/`.
     """
-    from xcore_doctype.compute import apply_computes
+    from xcore_doctype.core.compute import apply_computes
 
     compiled = registry.get("Sales Invoice")
     out = apply_computes(compiled.definition, compiled.children_by_field.get, {
@@ -443,7 +443,7 @@ def _texts_of(defn: dict) -> set[str]:
 def test_every_label_of_the_first_version_has_its_french():
     """Un libellé ajouté à l'un des cinq modules sans traduction se voit ici : il faut le traduire dans un lot et réassembler
     `translations/fr.yaml`, ou le consigner dans `fr-unchanged.txt` s'il ne se traduit pas."""
-    from xcore_doctype.translations import Translations
+    from xcore_doctype.features.translations import Translations
 
     catalog = Translations()
     assert catalog.load_dir("erp", CATALOG_DIR) == ["fr"]  # un catalogue fautif serait une erreur de chargement
@@ -463,7 +463,7 @@ def test_the_french_catalog_turns_an_invoice_s_meta_french(registry: DocTypeRegi
     from dataclasses import replace
 
     from tests.conftest import make_ctx
-    from xcore_doctype.translations import Translations
+    from xcore_doctype.features.translations import Translations
 
     catalog = Translations()
     catalog.load_dir("erp", CATALOG_DIR)

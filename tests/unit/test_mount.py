@@ -20,7 +20,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from xcore_doctype import Config, mount_desk
-from xcore_doctype.errors import ConfigurationError
+from xcore_doctype.core.errors import ConfigurationError
 
 IMPORT_MAP = '{"imports":{"vue":"./shared/vue.js"}}'
 

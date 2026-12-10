@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 
 from tests.integration.conftest import CUSTOMER_MANAGER, DEFAULT_GRANTS
-from xcore_doctype.expr import evaluate
+from xcore_doctype.core.expr import evaluate
 
 
 async def make(h, token, **data):

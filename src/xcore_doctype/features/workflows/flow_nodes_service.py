@@ -13,10 +13,10 @@ from __future__ import annotations
 
 from typing import Any
 
-from xcore_doctype.context import RequestContext
+from xcore_doctype.security.context import RequestContext
 from xcore_doctype.document import DocumentService
-from xcore_doctype.errors import DoctypeError, NotFound, ValidationFailed
-from xcore_doctype.flownodes import DECLARE_GRANTS, KIND_FLOW_NODE, MAX_ORG_NODES, InvalidDefinition, org_target, parse_org_node
+from xcore_doctype.core.errors import DoctypeError, NotFound, ValidationFailed
+from xcore_doctype.features.workflows.flownodes import DECLARE_GRANTS, KIND_FLOW_NODE, MAX_ORG_NODES, InvalidDefinition, org_target, parse_org_node
 
 
 class FlowNodes:

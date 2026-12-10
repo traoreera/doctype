@@ -30,13 +30,13 @@ from collections import Counter
 from datetime import UTC, date, datetime
 from typing import TYPE_CHECKING, Any
 
-from xcore_doctype.decimals import canonical
-from xcore_doctype.errors import DoctypeError, FieldNotWritable, ValidationFailed
-from xcore_doctype.overrides import KIND_FORM
-from xcore_doctype.schema import DECIMAL_TYPES, FILE_TYPES, FieldDef
+from xcore_doctype.core.decimals import canonical
+from xcore_doctype.core.errors import DoctypeError, FieldNotWritable, ValidationFailed
+from xcore_doctype.features.overrides import KIND_FORM
+from xcore_doctype.core.schema import DECIMAL_TYPES, FILE_TYPES, FieldDef
 
 if TYPE_CHECKING:
-    from xcore_doctype.context import RequestContext
+    from xcore_doctype.security.context import RequestContext
     from xcore_doctype.document import DocumentService
 
 MAX_ROWS = 1000

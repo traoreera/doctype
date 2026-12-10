@@ -17,16 +17,16 @@ import yaml
 
 from tests.conftest import make_ctx
 from tests.unit.test_files import MemoryStore, _Log
-from xcore_doctype import files as F
-from xcore_doctype.collaboration import CollaborationService
-from xcore_doctype.directory import Person
+from xcore_doctype.features.files import files as F
+from xcore_doctype.features.collaboration import CollaborationService
+from xcore_doctype.security.directory import Person
 from xcore_doctype.document import DocumentService
-from xcore_doctype.errors import DocumentValidationError, NotFound, PermissionDenied, ValidationFailed
-from xcore_doctype.file_service import FileService
-from xcore_doctype.hooks import HookRegistry
-from xcore_doctype.registry import DocTypeRegistry
-from xcore_doctype.schema import parse_definition
-from xcore_doctype.user_permissions import make_user_permission_hooks
+from xcore_doctype.core.errors import DocumentValidationError, NotFound, PermissionDenied, ValidationFailed
+from xcore_doctype.features.files.file_service import FileService
+from xcore_doctype.document.hooks import HookRegistry
+from xcore_doctype.core.registry import DocTypeRegistry
+from xcore_doctype.core.schema import parse_definition
+from xcore_doctype.security.user_permissions import make_user_permission_hooks
 
 SYSTEM = Path(__file__).resolve().parents[2] / "src" / "xcore_doctype" / "system_plugin_dir" / "doctypes"
 WAREHOUSE = {"schema_version": 1, "name": "Warehouse", "module": "shop", "naming": "prompt", "allow_rename": True, "title_field": "label",
@@ -328,7 +328,7 @@ async def test_a_share_racing_a_deletion_never_outlives_the_document(env, monkey
     """Sans verrou ni relecture, le partage écrit après la suppression restait, et ouvrait le PROCHAIN document de ce nom au membre."""
     import asyncio
 
-    from xcore_doctype.query import Query
+    from xcore_doctype.store.query import Query
 
     await env.docs.create(ADMIN, "Warehouse", {"label": "old"}, name="W9")
     reached, proceed = asyncio.Event(), asyncio.Event()

@@ -17,7 +17,7 @@ import pytest
 from tests.conftest import make_ctx
 from xcore_doctype import DocumentValidationError
 from xcore_doctype.document import DocumentService
-from xcore_doctype.errors import (
+from xcore_doctype.core.errors import (
     DoctypeError,
     DocumentLocked,
     InvalidDocStatus,
@@ -26,9 +26,9 @@ from xcore_doctype.errors import (
     ValidationFailed,
     VersionConflict,
 )
-from xcore_doctype.hooks import HookRegistry
-from xcore_doctype.registry import DocTypeRegistry
-from xcore_doctype.schema import parse_definition
+from xcore_doctype.document.hooks import HookRegistry
+from xcore_doctype.core.registry import DocTypeRegistry
+from xcore_doctype.core.schema import parse_definition
 
 VOUCHER = {
     "schema_version": 1,
@@ -280,7 +280,7 @@ class TestHooksRunInsideTheTransaction:
         PostgreSQL : `tx.get(lock=True)` (FOR UPDATE). SQLite, qui n'a pas de verrou de ligne : le changement d'état est la PREMIÈRE
         écriture de la transaction, il prend le verrou de la base avant que le hook ne lise quoi que ce soit.
         """
-        from xcore_doctype.context import RequestContext
+        from xcore_doctype.security.context import RequestContext
 
         system = RequestContext.system("acme", "test")
         await env.svc.create(system, "Counter", {"n": 0})  # nom aléatoire : on le retrouve

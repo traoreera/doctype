@@ -20,19 +20,19 @@ from xcore.services.database.adapters.async_sql import AsyncSQLAdapter
 
 from tests.conftest import make_ctx
 from xcore_doctype.features.notifications import presence as presence_module
-from xcore_doctype.db.access import create_system_tables
-from xcore_doctype.db.rls import RLS_EXEMPT, ensure_rls
-from xcore_doctype.db.tables import DOCUMENT_TABLE, JOB_TABLE, PRESENCE_TABLE, SCHEDULE_TABLE, build_system_tables
+from xcore_doctype.store.access import create_system_tables
+from xcore_doctype.store.rls import RLS_EXEMPT, ensure_rls
+from xcore_doctype.store.tables import DOCUMENT_TABLE, JOB_TABLE, PRESENCE_TABLE, SCHEDULE_TABLE, build_system_tables
 from xcore_doctype.document import DocumentService
-from xcore_doctype.errors import DocumentValidationError
-from xcore_doctype.hooks import HookRegistry
-from xcore_doctype.jobs import DONE, FAILED, PENDING, RECURRING_KEY, JobService
+from xcore_doctype.core.errors import DocumentValidationError
+from xcore_doctype.document.hooks import HookRegistry
+from xcore_doctype.features.jobs import DONE, FAILED, PENDING, RECURRING_KEY, JobService
 from xcore_doctype.plugin import _stored_types
-from xcore_doctype.presence import MARK
-from xcore_doctype.registry import DocTypeRegistry
-from xcore_doctype.schema import parse_definition
-from xcore_doctype.sealing import Sealer
-from xcore_doctype.writer import DocumentWriters
+from xcore_doctype.features.notifications.presence import MARK
+from xcore_doctype.core.registry import DocTypeRegistry
+from xcore_doctype.core.schema import parse_definition
+from xcore_doctype.security.sealing import Sealer
+from xcore_doctype.document.writer import DocumentWriters
 
 ACCOUNT = {
     "schema_version": 1, "name": "Account", "module": "accounts",

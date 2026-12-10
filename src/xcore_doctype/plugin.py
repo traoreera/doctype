@@ -21,41 +21,41 @@ from xcore.kernel.tenancy.services import TenantAwareDB
 from xcore.sdk import AutoDispatchMixin, TrustedBase, action, error, ok
 
 from .api.desk import DeskSettings, build_desk_router
-from .desk_extensions import DeskExtensions
+from xcore_doctype.features.desk_extensions import DeskExtensions
 from .api.collab import build_collab_router
 from .api.files import build_file_library_router, build_files_router, build_preferences_router, build_public_files_router
 from .api.http import build_router
 from .api.jobs import build_jobs_router
 from .api.print import build_print_router
-from .context import ContextSettings, RequestContext, ipc_operator
-from .db.access import create_system_tables, ensure_async_database
-from .db.rls import ensure_rls
-from .db.tables import SystemTables, build_system_tables
+from xcore_doctype.security.context import ContextSettings, RequestContext, ipc_operator
+from xcore_doctype.store.access import create_system_tables, ensure_async_database
+from xcore_doctype.store.rls import ensure_rls
+from xcore_doctype.store.tables import SystemTables, build_system_tables
 from .document import DocumentService, SystemReaders
-from .writer import DocumentWriters
-from .file_library import FileLibrary
-from .file_service import FileService
-from .jobs import JobService
-from .print_service import DataPrinters, PrintService
-from .files import BlobStore, LocalBlobStore, UrlSigner
-from .errors import ConfigurationError, DoctypeError, NotFound, ValidationFailed
-from .collaboration import CollaborationService
-from .csv_import import import_csv
-from . import devtools
-from .directory import DEFAULT_ACTION, DEFAULT_PLUGIN, DEFAULT_TTL, Directory, NoDirectory, XauthDirectory
-from .grants import GrantCatalog
-from .channels import ChannelNotifier, ChannelRegistry
-from .flows import FlowLauncher, NoFlows
-from .realtime import NoRealtime, Realtime, RealtimeNotifier
-from .notifier import DEFAULT_ACTION as NOTIFY_ACTION, DEFAULT_PLUGIN as NOTIFY_PLUGIN, NoNotifier, Notifier, XauthNotifier
-from .user_permissions import make_user_permission_hooks
-from .notification_rules import RULE_HOOK, ExtensionMailer, Mailer, NoMailer, NotificationRules, make_rule_hook
-from .flow_nodes_service import FlowNodes
-from .preferences import Preferences
-from .hooks import ActionHooks, HookRegistry, HookSettings
-from .registry import DocTypeChannel, DocTypeRegistry
-from .sealing import Sealer
-from .sources import DocumentSources
+from xcore_doctype.document.writer import DocumentWriters
+from xcore_doctype.features.files.file_library import FileLibrary
+from xcore_doctype.features.files.file_service import FileService
+from xcore_doctype.features.jobs import JobService
+from xcore_doctype.features.printing.print_service import DataPrinters, PrintService
+from xcore_doctype.features.files.files import BlobStore, LocalBlobStore, UrlSigner
+from xcore_doctype.core.errors import ConfigurationError, DoctypeError, NotFound, ValidationFailed
+from xcore_doctype.features.collaboration import CollaborationService
+from xcore_doctype.features.csv_import import import_csv
+from xcore_doctype.features import devtools
+from xcore_doctype.security.directory import DEFAULT_ACTION, DEFAULT_PLUGIN, DEFAULT_TTL, Directory, NoDirectory, XauthDirectory
+from xcore_doctype.security.grants import GrantCatalog
+from xcore_doctype.features.notifications.channels import ChannelNotifier, ChannelRegistry
+from xcore_doctype.features.workflows.flows import FlowLauncher, NoFlows
+from xcore_doctype.features.notifications.realtime import NoRealtime, Realtime, RealtimeNotifier
+from xcore_doctype.features.notifications.notifier import DEFAULT_ACTION as NOTIFY_ACTION, DEFAULT_PLUGIN as NOTIFY_PLUGIN, NoNotifier, Notifier, XauthNotifier
+from xcore_doctype.security.user_permissions import make_user_permission_hooks
+from xcore_doctype.features.notifications.notification_rules import RULE_HOOK, ExtensionMailer, Mailer, NoMailer, NotificationRules, make_rule_hook
+from xcore_doctype.features.workflows.flow_nodes_service import FlowNodes
+from xcore_doctype.features.preferences import Preferences
+from xcore_doctype.document.hooks import ActionHooks, HookRegistry, HookSettings
+from xcore_doctype.core.registry import DocTypeChannel, DocTypeRegistry
+from xcore_doctype.security.sealing import Sealer
+from xcore_doctype.features.sources import DocumentSources
 
 
 from .api.actions.meta import _MetaActions

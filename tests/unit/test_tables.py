@@ -5,13 +5,13 @@ from __future__ import annotations
 import pytest
 
 from tests.conftest import make_ctx
-from xcore_doctype.builder import CompiledDocType
+from xcore_doctype.core.builder import CompiledDocType
 from xcore_doctype.document import DocumentService
-from xcore_doctype.errors import DocumentInUse, InvalidDefinition, NotFound, ValidationFailed
-from xcore_doctype.grants import GrantCatalog
-from xcore_doctype.hooks import HookRegistry
-from xcore_doctype.registry import DocTypeRegistry
-from xcore_doctype.schema import MAX_TABLE_ROWS, parse_definition
+from xcore_doctype.core.errors import DocumentInUse, InvalidDefinition, NotFound, ValidationFailed
+from xcore_doctype.security.grants import GrantCatalog
+from xcore_doctype.document.hooks import HookRegistry
+from xcore_doctype.core.registry import DocTypeRegistry
+from xcore_doctype.core.schema import MAX_TABLE_ROWS, parse_definition
 
 ITEM = {
     "schema_version": 1, "name": "Item", "label": "Article", "module": "sales", "title_field": "item_name",
@@ -175,7 +175,7 @@ class TestRegistry:
             reg.validate_links()
 
     def test_referrers_include_links_held_by_rows(self, reg):
-        from xcore_doctype.registry import Referrer
+        from xcore_doctype.core.registry import Referrer
 
         assert reg.referrers("Item") == [Referrer("Invoice", "item", "items")]
         assert reg.referrers("Invoice") == []
@@ -262,8 +262,8 @@ class TestService:
         assert e.value.details[0]["field"] == "items.0.item"
 
     async def test_unchanged_lines_are_not_rechecked_even_when_they_move(self, svc, db, tables):
-        from xcore_doctype.permissions import Scope
-        from xcore_doctype.query import Query
+        from xcore_doctype.security.permissions import Scope
+        from xcore_doctype.store.query import Query
 
         a, b = await item(svc, "A"), await item(svc, "B")
         doc = await invoice(svc, [line(a), line(b)])

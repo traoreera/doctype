@@ -50,7 +50,7 @@ make release-check  # build + scripts/check_dist.py (Desk, shims, platform plugi
 
 ## Architecture
 
-Request path: HTTP route (`api/http.py`) or xcore `@action` (`api/actions/`, mixins of `plugin.py`) → builds an immutable `RequestContext` (`security/context.py`) → `DocumentService` (`document/service.py` + mixins, the only door to data; orchestrates permissions and hooks) → `Query(session, ctx, tables)` (`store/query.py` + `q_*.py`, the only place SQL is built) → generic table `xdt_document` (`store/tables.py`). Layout and the 800-line budget: `process/architecture.md`; root modules are shims over the real packages.
+Request path: HTTP route (`api/http.py`) or xcore `@action` (`api/actions/`, mixins of `plugin.py`) → builds an immutable `RequestContext` (`security/context.py`) → `DocumentService` (`document/service.py` + mixins, the only door to data; orchestrates permissions and hooks) → `Query(session, ctx, tables)` (`store/query.py` + `q_*.py`, the only place SQL is built) → generic table `xdt_document` (`store/tables.py`). Layout and the 800-line budget: `process/architecture.md`; the package root keeps only `plugin.py`, `cli.py`, `__init__.py` and the domain packages — imports go straight to the canonical paths (`security/`, `store/`, `core/`, `document/`, `features/`, `api/`).
 
 Rules that span files:
 

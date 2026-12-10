@@ -23,18 +23,18 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Awaitable, Callable, Mapping, Protocol, Sequence
 from urllib.parse import quote
 
-from xcore_doctype.context import RequestContext
-from xcore_doctype.directory import Directory, NoDirectory, Person
-from xcore_doctype.errors import DocumentValidationError, DoctypeError
-from xcore_doctype.expr import ExprError, compile_expr, evaluate, referenced_fields
-from xcore_doctype.channels import NAME_RE as CHANNEL_NAME_RE, ChannelRegistry, Notification
-from xcore_doctype.notifier import MAX_RECIPIENTS, NoNotifier, Notifier
-from xcore_doctype.permissions import scope_for
-from xcore_doctype.schema import DECIMAL_TYPES, FILE_TYPES
+from xcore_doctype.security.context import RequestContext
+from xcore_doctype.security.directory import Directory, NoDirectory, Person
+from xcore_doctype.core.errors import DocumentValidationError, DoctypeError
+from xcore_doctype.core.expr import ExprError, compile_expr, evaluate, referenced_fields
+from xcore_doctype.features.notifications.channels import NAME_RE as CHANNEL_NAME_RE, ChannelRegistry, Notification
+from xcore_doctype.features.notifications.notifier import MAX_RECIPIENTS, NoNotifier, Notifier
+from xcore_doctype.security.permissions import scope_for
+from xcore_doctype.core.schema import DECIMAL_TYPES, FILE_TYPES
 
 if TYPE_CHECKING:
     from xcore_doctype.document import DocumentService
-    from xcore_doctype.hooks import HookEvent
+    from xcore_doctype.document.hooks import HookEvent
 
 RULE_DOCTYPE = "Notification Rule"
 RULE_HOOK = "doctype.notification_rule"

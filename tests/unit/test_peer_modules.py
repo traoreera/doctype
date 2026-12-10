@@ -22,9 +22,9 @@ import yaml
 from tests.conftest import make_ctx
 from tests.support.erp_set import erp_modules, load_erp_set
 from xcore_doctype.document import DocumentService
-from xcore_doctype.errors import DoctypeError, InvalidDefinition, NotFound
-from xcore_doctype.grants import GrantCatalog
-from xcore_doctype.registry import DocTypeChannel, DocTypeRegistry
+from xcore_doctype.core.errors import DoctypeError, InvalidDefinition, NotFound
+from xcore_doctype.security.grants import GrantCatalog
+from xcore_doctype.core.registry import DocTypeChannel, DocTypeRegistry
 
 ERP = Path(__file__).resolve().parents[2] / "doctypes"
 # Le jeu des 704 définitions est SORTI du dépôt (il vit dans `traoreera/erp`) : les deux tests qui le chargent en entier
@@ -249,7 +249,7 @@ def test_a_waiting_parent_is_still_judged_on_its_module_at_load(env, tmp_path):
 async def test_only_a_peer_loaded_type_can_be_incomplete(env):
     """Un type enregistré SANS `peers` (code, outil, test) qui cite un type absent s'écrit comme avant : seul le chargement en frère
     rend une cible absente bloquante pour l'écriture."""
-    from xcore_doctype.schema import parse_definition
+    from xcore_doctype.core.schema import parse_definition
 
     reg, _, _, svc = env
     reg.register(parse_definition(dt("Order", "sell", {"fieldname": "account", "fieldtype": "Link", "options": "Account"})))

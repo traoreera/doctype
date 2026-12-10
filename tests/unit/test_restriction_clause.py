@@ -21,13 +21,13 @@ import yaml
 from sqlalchemy import event
 
 from tests.conftest import make_ctx
-from xcore_doctype.aggregation import Metric
-from xcore_doctype.context import RequestContext
-from xcore_doctype.errors import NotFound, VersionConflict
-from xcore_doctype.permissions import USER_PERMISSION, Scope, scope_for
-from xcore_doctype.query import Query
-from xcore_doctype.registry import DocTypeRegistry
-from xcore_doctype.schema import parse_definition
+from xcore_doctype.features.aggregation import Metric
+from xcore_doctype.security.context import RequestContext
+from xcore_doctype.core.errors import NotFound, VersionConflict
+from xcore_doctype.security.permissions import USER_PERMISSION, Scope, scope_for
+from xcore_doctype.store.query import Query
+from xcore_doctype.core.registry import DocTypeRegistry
+from xcore_doctype.core.schema import parse_definition
 
 SYSTEM_DIR = Path(__file__).resolve().parents[2] / "src" / "xcore_doctype" / "system_plugin_dir" / "doctypes"
 WAREHOUSE = {"schema_version": 1, "name": "Warehouse", "module": "shop", "naming": "prompt", "fields": [{"fieldname": "label", "fieldtype": "Text"}]}

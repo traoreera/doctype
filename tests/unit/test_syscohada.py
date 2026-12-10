@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from xcore_doctype.schema import parse_definition
+from xcore_doctype.core.schema import parse_definition
 
 ROOT = Path(__file__).resolve().parents[2]
 CHART = ROOT / "charts" / "syscohada.yaml"

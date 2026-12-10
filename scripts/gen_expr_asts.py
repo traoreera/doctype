@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from xcore_doctype.expr import compile_expr
+from xcore_doctype.core.expr import compile_expr
 
 VECTORS = Path(__file__).resolve().parents[1] / "tests" / "vectors"
 

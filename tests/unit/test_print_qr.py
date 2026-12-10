@@ -13,10 +13,10 @@ import zlib
 
 import pytest
 
-from xcore_doctype import qrcodes
-from xcore_doctype.errors import InvalidDefinition
-from xcore_doctype.printing import parse_template, render_html, template_fields_problems
-from xcore_doctype.schema import parse_definition
+from xcore_doctype.features.printing import qrcodes
+from xcore_doctype.core.errors import InvalidDefinition
+from xcore_doctype.features.printing import parse_template, render_html, template_fields_problems
+from xcore_doctype.core.schema import parse_definition
 
 INVOICE = parse_definition({
     "schema_version": 1, "name": "Facture", "module": "ventes",

@@ -33,7 +33,7 @@ from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable, Sequence
 from urllib.parse import unquote
 
-from xcore_doctype.notifier import Notifier
+from xcore_doctype.features.notifications.notifier import Notifier
 
 SEND_TIMEOUT = 15.0  # secondes par envoi : au-delà, l'envoi est abandonné et journalisé
 MAX_CHANNELS = 32

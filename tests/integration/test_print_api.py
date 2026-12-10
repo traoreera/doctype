@@ -13,7 +13,7 @@ import pytest
 import yaml
 
 from tests.integration.conftest import boot_host
-from xcore_doctype import pdf as engine
+from xcore_doctype.features.printing import pdf as engine
 
 # Les paquets d'impression sont OPTIONNELS (process/impression.md §1) : les deux cas sont des tests SÉPARÉS,
 # chacun ignoré avec sa raison, plutôt qu'un `if/else` dans un seul — sinon le rapport ne dit pas lequel des

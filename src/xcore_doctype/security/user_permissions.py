@@ -16,12 +16,12 @@ from typing import TYPE_CHECKING, Awaitable, Callable
 
 from .context import RequestContext
 from .directory import Directory
-from ..errors import DocumentValidationError
+from xcore_doctype.core.errors import DocumentValidationError
 from .permissions import USER_PERMISSION, Scope, stored_kind
 
 if TYPE_CHECKING:
     from ..document import DocumentService
-    from ..hooks import HookEvent
+    from xcore_doctype.document.hooks import HookEvent
 
 CHECK_HOOK = "doctype.user_permission"
 MEMBER_HOOK = "doctype.user_permission_member"

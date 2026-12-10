@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from typing import Any, Mapping
 from pydantic import ValidationError
-from xcore_doctype import fieldtypes
-from xcore_doctype.builder import NO_RULES, FormRules
-from xcore_doctype.decimals import canonical
-from xcore_doctype.errors import ValidationFailed
-from xcore_doctype.schema import DECIMAL_TYPES, FILE_TYPES, NO_DEFAULT_TYPES, TODAY, FieldDef, complete_layout, layout_tab_problems
+from xcore_doctype.core import fieldtypes
+from xcore_doctype.core.builder import NO_RULES, FormRules
+from xcore_doctype.core.decimals import canonical
+from xcore_doctype.core.errors import ValidationFailed
+from xcore_doctype.core.schema import DECIMAL_TYPES, FILE_TYPES, NO_DEFAULT_TYPES, TODAY, FieldDef, complete_layout, layout_tab_problems
 
 from ._common import *
 from .workflow import workflow_grant_choices

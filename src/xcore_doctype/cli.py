@@ -28,9 +28,9 @@ from typing import Literal, Sequence
 import yaml
 
 from . import PLATFORM_PLUGINS, __version__, platform_plugins_dir, plugin_dir, system_plugin_dir
-from .desk_extensions import DeskExtensions
-from .errors import InvalidDefinition
-from .registry import DocTypeRegistry
+from xcore_doctype.features.desk_extensions import DeskExtensions
+from xcore_doctype.core.errors import InvalidDefinition
+from xcore_doctype.core.registry import DocTypeRegistry
 
 Level = Literal["ok", "warn", "error"]
 PLUGIN_NAME = "xcore-doctype"

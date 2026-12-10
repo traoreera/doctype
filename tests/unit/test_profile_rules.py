@@ -5,12 +5,12 @@ from __future__ import annotations
 import pytest
 
 from tests.conftest import make_ctx
-from xcore_doctype.context import RequestContext
+from xcore_doctype.security.context import RequestContext
 from xcore_doctype.document import DocumentService
-from xcore_doctype.errors import AlreadyExists, ContextError, InvalidDefinition, NotFound, PermissionDenied
-from xcore_doctype.permissions import scope_for
-from xcore_doctype.registry import DocTypeRegistry
-from xcore_doctype.schema import parse_definition
+from xcore_doctype.core.errors import AlreadyExists, ContextError, InvalidDefinition, NotFound, PermissionDenied
+from xcore_doctype.security.permissions import scope_for
+from xcore_doctype.core.registry import DocTypeRegistry
+from xcore_doctype.core.schema import parse_definition
 
 PROFILE = {
     "schema_version": 1, "name": "Profile", "module": "iam", "naming": "owner",
