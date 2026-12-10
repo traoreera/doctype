@@ -139,17 +139,22 @@ les imports existants (`from xcore_doctype.document import DocumentService`) sur
   `scripts/check_dist.py` — tout déplacement les préserve ou met à jour les deux.
 - **La frontière métier** : ce dépôt = moteur + Desk ; les plugins ERP vivent dans `traoreera/erp`.
 
-## 6. Migration en 4 étapes (1 PR chacune, `make check` entre les deux)
+## 6. Migration — ÉTAT (9 déc. 2026, branche `arch/refonte`)
 
-1. **`test_module_size.py` + liste blanche** des 7 fichiers > 800 actuels — le garde est posé AVANT
-   de bouger quoi que ce soit. *(à faire en premier, pas en dernier)*
-2. **Déplacements mécaniques** (`git mv` + ré-exports temporaires aux anciens chemins) :
-   `security/`, `features/*`, `api/*`, `store/`, `core/` — aucun fichier ne change de taille,
-   la liste blanche reste valide.
-3. **Découpes**, une par une, dans l'ordre du §4 : `document.py` → `query.py` → `schema.py` →
-   `registry.py` → `plugin.py` → `overrides.py` → `printing.py`. Chaque split vide sa ligne de
-   la liste blanche dans le même commit.
-4. **UI** : même test côté `ui/tests/` avec les limites TS/Vue ; découpe des `.vue` > 1200 si besoin.
+Étapes 1 à 3 **faites** :
+
+- `test_module_size.py` posé dès le premier commit (`fe89829`), liste blanche **vide** depuis
+  `644f1d1` — plus aucun `.py` > 800 lignes hors `platform/` et `ext/` (vendor, exemptés).
+- Déplacements mécaniques avec shims racine (`5648ba4`, `0dd274d`, `37bb629`, `66cc91a`).
+- Les 7 découpes du §4 sont faites, dans l'ordre prévu : `document/service.py` → 9 mixins
+  (`6ffd99a`), `store/query.py` → `Query` + 13 mixins `q_*.py` (`ba535af`), `core/schema.py` →
+  paquet (`11afddc`), `core/registry.py` → paquet (`cc8d1ca`), `plugin.py` → 76 `@action` en
+  mixins `api/actions/` (`a913677`, plugin.py : 494 lignes de wiring), `features/overrides.py`
+  → paquet (`644f1d1`), `features/printing/printing.py` → `template.py` + `render.py` (`644f1d1`).
+- Correctifs de privés oubliés par les `import *` : `7480bb6`.
+
+Reste : **étape 4, l'UI** — même test côté `ui/tests/` avec les limites TS/Vue (600 `.ts`,
+1200 `.vue`) ; découpe des `.vue` > 1200 si besoin (`ListView.vue` ~1053, `FormView.vue` au-delà).
 
 ## 7. Place réservée pour la suite (N2/N3)
 
