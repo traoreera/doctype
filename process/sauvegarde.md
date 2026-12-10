@@ -146,7 +146,8 @@ refus du serveur, en montrant sa raison.
    réglages globaux — la sauvegarde est un réglage d'organisation, même famille.
 4. **`.xdtbk` dans le BlobStore** : `namespace="backups/<tenant>"` — local ou S3/Supabase via
    `ext.storage`, sans code de transport supplémentaire ; rétention `keep_last` = suppression
-   de blobs via `delete`.
+   de blobs via `delete`. Si l'hôte utilise `ext.storage`, sa configuration doit inclure `.xdtbk`
+   dans `allowed_extensions` : sinon l'upload échoue et aucune archive téléchargeable n'est créée.
 
 ## 8. Phasage
 

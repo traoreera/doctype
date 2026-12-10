@@ -13,6 +13,11 @@ KIND_FORM = "form"
 KIND_DASHBOARD = "dashboard"
 # L'automate d'un type, resserré par l'organisation (jamais personnel : une approbation est partagée). Voir `validate_workflow_override`.
 KIND_WORKFLOW = "workflow"
+# Une DÉFINITION de DocType propre à une organisation, et un catalogue de traduction propre à une organisation : comme les champs
+# ajoutés (§3.5), ils vivent en base par tenant et jamais dans un fichier — le registre est global au processus, un YAML déposé
+# par une organisation créerait le type pour toutes.
+KIND_TENANT_DOCTYPE = "doctype_definition"
+KIND_TRANSLATION = "translation"
 # Gabarit d'impression de l'ORGANISATION (process/impression.md §2) : cible `<DocType>` ou `<DocType>:<nom>`.
 # Pas de couche PERSONNELLE : imprimer est institutionnel, pas personnel.
 KIND_PRINT = "print"

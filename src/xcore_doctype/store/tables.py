@@ -44,6 +44,7 @@ TRASH_TABLE = "xdt_trash"
 JOB_TABLE = "xdt_job"
 PRESENCE_TABLE = "xdt_presence"
 SCHEDULE_TABLE = "xdt_job_schedule"
+API_KEY_TABLE = "xdt_api_key"
 
 
 @dataclass(frozen=True, slots=True)
@@ -65,6 +66,7 @@ class SystemTables:
     jobs: Table
     presence: Table
     schedules: Table
+    api_keys: Table
 
 
 def build_system_tables() -> SystemTables:
@@ -343,7 +345,28 @@ def build_system_tables() -> SystemTables:
         Column("claimed_at", DateTime(timezone=True), nullable=False),
         PrimaryKeyConstraint("tenant_id", "name", name="pk_xdt_job_schedule"),
     )
+    # Clés d'API (`features/apikeys.py`) : un secret `xdtk_…` par utilisateur, pour les intégrations HTTP. Le secret n'est
+    # JAMAIS stocké — la ligne garde son empreinte SHA-256 et le préfixe qu'on affiche (`xdtk_ab12cd`), si bien qu'une fuite
+    # de la base ne rend aucune clé utilisable. `owner` est le `sub` du jeton qui l'a créée : les droits de la clé sont ceux
+    # de ce membre, redemandés à xauth à chaque usage, jamais figés dans la ligne.
+    api_keys = Table(
+        API_KEY_TABLE,
+        md,
+        Column("tenant_id", String(63), nullable=False),
+        Column("id", String(32), nullable=False),
+        Column("key_hash", String(64), nullable=False),
+        Column("prefix", String(16), nullable=False),
+        Column("owner", String(255), nullable=False),
+        Column("label", String(140), nullable=False),
+        Column("creation", DateTime(timezone=True), nullable=False),
+        Column("last_used", DateTime(timezone=True), nullable=True),
+        Column("revoked_at", DateTime(timezone=True), nullable=True),
+        PrimaryKeyConstraint("tenant_id", "id", name="pk_xdt_api_key"),
+        # L'empreinte est unique PAR ORGANISATION : c'est elle qu'on cherche à chaque appel, et la base refuse le doublon.
+        UniqueConstraint("tenant_id", "key_hash", name="uq_xdt_api_key_hash"),
+        Index("ix_xdt_api_key_owner", "tenant_id", "owner"),
+    )
     return SystemTables(
         md, documents, naming, versions, saved_views, overrides, files, comments, assignments, attachments, uniques, tags, shares, trash, jobs,
-        presence, schedules,
+        presence, schedules, api_keys,
     )

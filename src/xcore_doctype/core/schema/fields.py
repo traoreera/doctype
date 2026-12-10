@@ -190,9 +190,11 @@ class FieldDef(BaseModel):
     # Decimal seulement, et obligatoire pour lui : le nombre de décimales est une décision métier (3 pour des kilos, 2 pour des euros),
     # pas une valeur par défaut qu'on découvrirait en production.
     decimals: Annotated[int, PydanticField(ge=0, le=MAX_DECIMALS, strict=True)] | None = None
-    # Rating seulement : le nombre d'étoiles (5 par défaut). Text seulement : `format` (courriel, téléphone, URL), contrôlé à l'écriture.
+    # Rating seulement : le nombre d'étoiles (5 par défaut). Text seulement : `format` (courriel, téléphone, URL, code-barres),
+    # contrôlé à l'écriture. La liste est celle de `fieldtypes.TEXT_FORMATS` : un format accepté ici mais inconnu là ne serait
+    # jamais vérifié, et l'inverse serait inutilisable depuis un YAML.
     stars: Annotated[int, PydanticField(ge=1, le=fieldtypes.MAX_STARS, strict=True)] | None = None
-    format: Literal["email", "phone", "url"] | None = None
+    format: Literal["email", "phone", "url", "ean13", "upc", "code39", "code128"] | None = None
     # Image et Attach seulement : la taille maximale d'un fichier, en Mo (10 par défaut, 50 au plus).
     max_mb: Annotated[int, PydanticField(ge=1, le=fieldtypes.MAX_FILE_MB, strict=True)] | None = None
     description: Annotated[str, StringConstraints(min_length=1, max_length=500)] | None = None

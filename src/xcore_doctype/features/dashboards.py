@@ -180,7 +180,7 @@ DashboardBlock = Annotated[HeaderBlock | NumberCardBlock | ChartBlock, Field(dis
 
 # ── Vues d'un DocType ─────────────────────────────────────────────────────────────────────────
 
-VIEW_NAMES = ("list", "report", "dashboard", "kanban", "calendar", "gantt", "tree")
+VIEW_NAMES = ("list", "gallery", "report", "dashboard", "kanban", "calendar", "gantt", "tree")
 
 
 class KanbanView(_Model):
@@ -217,7 +217,7 @@ class GanttView(_Model):
 class ViewsDef(_Model):
     """`views:` d'un DocType. La liste et le rapport existent toujours ; le tableau de bord est généré si on n'en écrit pas."""
 
-    default: Literal["list", "report", "dashboard", "kanban", "calendar", "gantt", "tree"] = "list"
+    default: Literal["list", "gallery", "report", "dashboard", "kanban", "calendar", "gantt", "tree"] = "list"
     kanban: KanbanView | None = None
     calendar: CalendarView | None = None
     gantt: GanttView | None = None

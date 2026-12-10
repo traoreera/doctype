@@ -46,7 +46,7 @@ MAX_JSON_DEPTH = 16
 MAX_PASSWORD = 1000
 TIME_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d:[0-5]\d$")
 CODE_LANGUAGES = ("text", "python", "javascript", "json", "yaml", "html", "sql", "markdown", "shell")
-TEXT_FORMATS = ("email", "phone", "url")
+TEXT_FORMATS = ("email", "phone", "url", "ean13", "upc", "code39", "code128")
 NOW = "now"  # défaut d'un Datetime : l'instant de la création (comme `today` pour une Date)
 
 
@@ -80,6 +80,44 @@ def text_format(kind: str, value: str) -> str:
         raise ValueError("numéro de téléphone attendu (chiffres, espaces, + ( ) . -)")
     if kind == "url" and not URL_RE.match(value):
         raise ValueError("adresse web attendue (http:// ou https://)")
+    if kind in BARCODE_DIGITS or kind in BARCODE_TEXT:
+        barcode(value, kind)
+    return value
+
+
+# Code-barres. `ean13` (13 chiffres) et `upc` (12) ont un chiffre de contrôle modulo 10, calculé sur les mêmes bases mais avec des
+# poids inversés ; `code39` et `code128` n'en imposent aucun, on borne donc leur jeu de caractères et leur longueur. Le Desk les
+# saisit comme un texte ordinaire : un lecteur de code-barres tape les caractères puis valide.
+BARCODE_DIGITS = ("ean13", "upc")
+BARCODE_TEXT = ("code39", "code128")
+BARCODE_LENGTHS = {"ean13": 13, "upc": 12}
+# Les chiffres sont `[0-9]` et RIEN d'autre : `str.isdigit()` est vrai pour « ١٢٣ » (chiffres arabes-indiens), que `int()` accepte
+# en plus — un « code-barres » de treize de ces caractères aurait passé la longueur, le test de chiffre et même la somme de contrôle,
+# alors qu'aucun lecteur ne le lira jamais. C'est la règle que `csv_import` applique déjà pour la même raison.
+BARCODE_DIGITS_RE = re.compile(r"^[0-9]+$")
+CODE39_RE = re.compile(r"^[0-9A-Z\-\. $/+%]{1,48}$")
+CODE128_RE = re.compile(r"^[\x20-\x7e]{1,48}$")
+
+
+def _check_digit(data: str, weights: tuple[int, ...]) -> int:
+    return (10 - sum(int(d) * w for d, w in zip(data, weights)) % 10) % 10
+
+
+def barcode(value: str, kind: str) -> str:
+    """Le code-barres est valide pour sa symbologie ou `ValueError` (aucune normalisation : on refuse, on ne corrige pas)."""
+    if kind in BARCODE_DIGITS:
+        n = BARCODE_LENGTHS[kind]
+        if len(value) != n or not BARCODE_DIGITS_RE.match(value):
+            raise ValueError(f"code-barres {kind} attendu : {n} chiffres")
+        weights = (1, 3) * (n // 2) if kind == "ean13" else (3, 1) * 6
+        if _check_digit(value[: n - 1], weights[: n - 1]) != int(value[-1]):
+            raise ValueError(f"chiffre de contrôle invalide pour un code-barres {kind}")
+    elif kind == "code39":
+        if not CODE39_RE.match(value):
+            raise ValueError("code-barres Code 39 attendu : chiffres, majuscules et - . espace $ / + %")
+    elif kind == "code128":
+        if not CODE128_RE.match(value):
+            raise ValueError("code-barres Code 128 attendu : caractères imprimables ASCII")
     return value
 
 
