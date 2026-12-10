@@ -44,14 +44,14 @@ from functools import cached_property
 from types import MappingProxyType
 from typing import Any, AsyncIterator, Awaitable, Callable, Mapping, Protocol, Sequence, overload
 
-from . import aggregation, compute, fieldtypes, integrity, memory
-from .builder import NO_RULES, NO_WORKFLOW_RULES, CompiledDocType, FormRules, WorkflowRules, required_defaults, same_value
-from .expr import evaluate
-from .decimals import MAX_DIGITS, canonical
-from .context import RequestContext
-from .db.rls import bind_tenant
-from .db.tables import SystemTables
-from .errors import (
+from xcore_doctype import aggregation, compute, fieldtypes, integrity, memory
+from xcore_doctype.core.builder import NO_RULES, NO_WORKFLOW_RULES, CompiledDocType, FormRules, WorkflowRules, required_defaults, same_value
+from xcore_doctype.core.expr import evaluate
+from xcore_doctype.core.decimals import MAX_DIGITS, canonical
+from xcore_doctype.security.context import RequestContext
+from xcore_doctype.store.rls import bind_tenant
+from xcore_doctype.store.tables import SystemTables
+from xcore_doctype.core.errors import (
     AlreadyExists,
     DoctypeError,
     DocumentCited,
@@ -67,18 +67,18 @@ from .errors import (
     ValidationFailed,
     VersionConflict,
 )
-from .hooks import ActionHooks, HookEvent, HookRegistry, HookSettings
-from .notification_rules import DocEvent
-from .files import ATTACHMENT_FIELD
-from .permissions import ACTIONS, EVERY_FIELD, Action, Facts, FieldAccess, Scope, field_access, require, scope_for, stored_kind, within_restrictions
-from .presence import Presence
-from .query import CANCELLED, DRAFT, STATUS_WORDS, SUBMITTED, SYSTEM_SORTABLE, Query, StoredDoc, UniqueViolation
-from .registry import DocTypeRegistry
-from .mapping import already_done, map_document, nothing_left
-from .schema import DECIMAL_TYPES, FILE_TYPES, LINK_FILTER_REF, MAX_MAPPING_SOURCES, TODAY, DocTypeDef, FieldDef, NamingField, NamingTemplate
-from .sealing import MASK, PREFIX as SEALED_PREFIX, Sealer
-from .sources import DocumentSource, DocumentSources
-from .overrides import (
+from xcore_doctype.document.hooks import ActionHooks, HookEvent, HookRegistry, HookSettings
+from xcore_doctype.features.notifications.notification_rules import DocEvent
+from xcore_doctype.features.files.files import ATTACHMENT_FIELD
+from xcore_doctype.security.permissions import ACTIONS, EVERY_FIELD, Action, Facts, FieldAccess, Scope, field_access, require, scope_for, stored_kind, within_restrictions
+from xcore_doctype.features.notifications.presence import Presence
+from xcore_doctype.store.query import CANCELLED, DRAFT, STATUS_WORDS, SUBMITTED, SYSTEM_SORTABLE, Query, StoredDoc, UniqueViolation
+from xcore_doctype.core.registry import DocTypeRegistry
+from xcore_doctype.core.mapping import already_done, map_document, nothing_left
+from xcore_doctype.core.schema import DECIMAL_TYPES, FILE_TYPES, LINK_FILTER_REF, MAX_MAPPING_SOURCES, TODAY, DocTypeDef, FieldDef, NamingField, NamingTemplate
+from xcore_doctype.security.sealing import MASK, PREFIX as SEALED_PREFIX, Sealer
+from xcore_doctype.features.sources import DocumentSource, DocumentSources
+from xcore_doctype.features.overrides import (
     KIND_DASHBOARD,
     KIND_DASHBOARD_USER,
     KIND_FORM,
@@ -102,7 +102,7 @@ from .overrides import (
     workflow_rules,
     workspace_from_override,
 )
-from .workspaces import (
+from xcore_doctype.features.workspaces import (
     WorkspaceDef,
     module_label,
     parse_workspace,
@@ -117,10 +117,10 @@ from .workspaces import (
     ShortcutBlock,
     SpacerBlock,
 )
-from .translations import Translations
-from .flows import NoFlows
-from .realtime import NoRealtime
-from .versions import diff, snapshot
+from xcore_doctype.features.translations import Translations
+from xcore_doctype.features.workflows.flows import NoFlows
+from xcore_doctype.features.notifications.realtime import NoRealtime
+from xcore_doctype.core.versions import diff, snapshot
 
 MAX_PAGE = 200
 DEFAULT_PAGE = 20
@@ -213,7 +213,7 @@ class DocumentService:
         self.notifications: Any = None  # les règles de notification (`NotificationRules`), posées par le plugin après coup
         self.realtime: Any = NoRealtime()  # les signaux temps réel (`realtime.Realtime` sur ext.pubsub), posés par le plugin s'il y a un bus
         self.flows: Any = NoFlows()  # les flux xflow qui suivent une transition (`flows.FlowLauncher`), posés par le plugin
-        from .flownodes import FlowCatalog
+        from xcore_doctype.features.workflows.flownodes import FlowCatalog
 
         self.flow_catalog = FlowCatalog()  # les nœuds et événements xflow que les plugins ouvrent à l'éditeur (`flownodes.py`)
         self.translations = Translations()  # les catalogues des plugins (translations.py) : libellés dans la langue de la requête

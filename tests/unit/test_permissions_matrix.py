@@ -41,7 +41,7 @@ def g(name: str) -> str:
 
 @pytest.fixture(autouse=True)
 def _match_enabled(monkeypatch):
-    from xcore_doctype import schema
+    from xcore_doctype.core import schema
 
     monkeypatch.setattr(schema, "MATCH_ENABLED", True)
 

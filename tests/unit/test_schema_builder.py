@@ -205,7 +205,7 @@ class TestFrozenMatch:
             parse_definition(with_perm({"read": [{"grant": "a:b:c", "match": MATCH}]}))
 
     def test_the_machinery_is_kept_and_can_be_enabled(self, monkeypatch):
-        from xcore_doctype import schema
+        from xcore_doctype.core import schema
 
         monkeypatch.setattr(schema, "MATCH_ENABLED", True)
         d = parse_definition(with_perm({"read": [{"grant": "a:b:c", "match": MATCH}]}))
@@ -221,7 +221,7 @@ class TestFrozenMatch:
         ],
     )
     def test_invalid_matches_are_still_rejected_when_enabled(self, monkeypatch, match):
-        from xcore_doctype import schema
+        from xcore_doctype.core import schema
 
         monkeypatch.setattr(schema, "MATCH_ENABLED", True)
         with pytest.raises(InvalidDefinition):

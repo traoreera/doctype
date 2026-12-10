@@ -17,10 +17,10 @@ LIMIT = 800
 # Chemins RÉELS (relatifs à src/xcore_doctype/) des fichiers déjà au-dessus de la limite avant la migration
 # (architecture.md §4) : la ligne sort quand le fichier est découpé. Un shim à l'ancien emplacement ne compte pas.
 WHITELIST: dict[str, str] = {
-    "document.py": "découpe document/ (service, lifecycle, hooks_exec, links, children, trash, single_tree)",
-    "query.py": "découpe store/query/ (builder, filters, aggregates, scope)",
-    "schema.py": "découpe core/schema/ (fields, permissions_def, doctype_def, workflow_def, validators)",
-    "registry.py": "découpe core/registry/ (catalog, channels)",
+    "document/service.py": "découpe document/ (service, lifecycle, hooks_exec, links, children, trash, single_tree)",
+    "store/query.py": "découpe store/query/ (builder, filters, aggregates, scope)",
+    "core/schema.py": "découpe core/schema/ (fields, permissions_def, doctype_def, workflow_def, validators)",
+    "core/registry.py": "découpe core/registry/ (catalog, channels)",
     "plugin.py": "sortie des @action vers api/actions/ ; plugin.py réduit au wiring",
     "features/overrides.py": "découpe features/overrides/ (form, list, workflow, store)",
     "features/printing/printing.py": "découpe features/printing/ (blocks, render, templates)",
