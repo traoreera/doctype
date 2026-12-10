@@ -75,7 +75,9 @@ async def test_an_unidentified_caller_gets_nothing(svc):
 
 def test_authenticated_is_never_declared_to_auth_and_is_the_only_special_grant():
     d = parse_definition(PROFILE)
-    assert sorted(d.grant_specs()) == ["iam:profile:delete", "iam:profile:write"]
+    assert sorted(d.grant_specs()) == [
+        "iam:profile:delete", "iam:profile:email", "iam:profile:export", "iam:profile:import", "iam:profile:print", "iam:profile:write",
+    ]
     for bad in ("@admin", "@Authenticated", "@authenticated:read", "authenticated"):
         with pytest.raises(InvalidDefinition):
             parse_definition({**PROFILE, "permissions": {"read": [bad]}})

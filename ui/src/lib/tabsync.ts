@@ -24,6 +24,8 @@ export interface TabSync {
   /** Exécute `fn` seul parmi les onglets (même `name`) ; sans verrou disponible, l'exécute directement. */
   withLock<T>(name: string, fn: () => Promise<T>): Promise<T>
   read(lineage: string): SharedPair | null
+  /** Le couple le plus récent encore frais : pour rouvrir la session après la fermeture du navigateur (sessionStorage vidé, localStorage gardé). */
+  latest(maxAgeMs: number, now: number): { lineage: string; pair: SharedPair } | null
   write(lineage: string, pair: SharedPair): void
   remove(lineage: string): void
   /** Prévient les AUTRES onglets (jamais soi-même). */
@@ -66,6 +68,22 @@ export function browserTabSync(): TabSync {
     read: (lineage) => {
       try {
         return parsePair(storage?.getItem(PREFIX + lineage) ?? null)
+      } catch {
+        return null
+      }
+    },
+    latest(maxAgeMs, now) {
+      try {
+        if (!storage) return null
+        let best: { lineage: string; pair: SharedPair } | null = null
+        for (let i = 0; i < storage.length; i++) {
+          const key = storage.key(i)
+          if (!key?.startsWith(PREFIX)) continue
+          const pair = parsePair(storage.getItem(key))
+          if (!pair || now - pair.at > maxAgeMs) continue
+          if (!best || pair.at > best.pair.at) best = { lineage: key.slice(PREFIX.length), pair }
+        }
+        return best
       } catch {
         return null
       }
@@ -123,6 +141,14 @@ export function memoryTabHub(): { connect(): TabSync; storage: Map<string, Share
           return run
         },
         read: (lineage) => storage.get(lineage) ?? null,
+        latest(maxAgeMs, now) {
+          let best: { lineage: string; pair: SharedPair } | null = null
+          for (const [lineage, pair] of storage) {
+            if (now - pair.at > maxAgeMs) continue
+            if (!best || pair.at > best.pair.at) best = { lineage, pair: { ...pair } }
+          }
+          return best
+        },
         write: (lineage, pair) => void storage.set(lineage, { ...pair }),
         remove: (lineage) => void storage.delete(lineage),
         post(message) {
@@ -153,6 +179,7 @@ export function memoryTabHub(): { connect(): TabSync; storage: Map<string, Share
 export const NO_TABS: TabSync = {
   withLock: (_name, fn) => fn(),
   read: () => null,
+  latest: () => null,
   write: () => {},
   remove: () => {},
   post: () => {},

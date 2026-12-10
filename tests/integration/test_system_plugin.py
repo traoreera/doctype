@@ -14,7 +14,7 @@ SYSTEM = {
     "system": (
         (system_plugin_dir() / "src" / "main.py").read_text(encoding="utf-8"),
         {
-            "doctypes/system_settings.yaml": (system_plugin_dir() / "doctypes" / "system_settings.yaml").read_text(encoding="utf-8"),
+            **{f"doctypes/{path.name}": path.read_text(encoding="utf-8") for path in (system_plugin_dir() / "doctypes").glob("*.yaml")},
             "translations/en.yaml": (system_plugin_dir() / "translations" / "en.yaml").read_text(encoding="utf-8"),
         },
     )
@@ -97,10 +97,10 @@ def test_the_shipped_plugin_is_valid_and_ships_with_the_package():
     from xcore_doctype.cli import check
 
     lines, findings = check([system_plugin_dir() / "doctypes"], "system")
-    # System Settings, Notification Rule et sa table de destinataires, User Permission
-    assert "4 DocType(s) valides" in lines[0] and not [f for f in findings if f.level == "error"]
+    # Paramètres, notifications, permissions et automatisations planifiées.
+    assert "9 DocType(s) valides" in lines[0] and not [f for f in findings if f.level == "error"]
     dev_link = ROOT / "app" / "system"  # lien de confort de l'hôte de développement : présent seulement sur le poste du développeur
-    if dev_link.exists() or dev_link.is_symlink():
+    if dev_link.is_symlink():
         assert dev_link.resolve() == system_plugin_dir().resolve()
 
 
@@ -125,7 +125,7 @@ async def test_the_organisation_background_prints_under_every_document_for_whoev
         {"doctypes/bill.yaml": _yaml.safe_dump(invoice), "print/standard.yaml": _yaml.safe_dump(template)},
     )
     async with boot_host(tmp_path, inline_plugins={**SYSTEM, "shop": shop}) as h:
-        admin = h.token(sub="ada", permissions=[*ADMIN, "shop:bill:read", "shop:bill:write"])
+        admin = h.token(sub="ada", permissions=[*ADMIN, "shop:bill:read", "shop:bill:write", "shop:bill:print"])
         up = await h.http("POST", "/upload/System Settings/print_background", token=admin,
                           files={"file": ("papier.pdf", b"%PDF-1.4 papier", "application/pdf")})
         assert up.status_code == 201, up.text
@@ -136,13 +136,13 @@ async def test_the_organisation_background_prints_under_every_document_for_whoev
         name = bill.json()["name"]
 
         # Un lecteur SANS grant sur les réglages : le fond s'applique quand même, avec sa zone réservée.
-        reader = h.token(sub="rita", permissions=["shop:bill:read"])
+        reader = h.token(sub="rita", permissions=["shop:bill:read", "shop:bill:print"])
         printed = await h.http("GET", f"/print/Bill/{name}", token=reader)
         assert printed.status_code == 200, printed.text
         assert printed.json()["background"] is True and "@page{margin-top:50mm" in printed.json()["html"]
         assert (await h.http("GET", f"/print/Bill/{name}?letterhead=none", token=reader)).json()["background"] is False
         # Une autre organisation n'a pas ce fond.
-        other = h.token(sub="gus", tenant="globex", permissions=["shop:bill:read", "shop:bill:write"])
+        other = h.token(sub="gus", tenant="globex", permissions=["shop:bill:read", "shop:bill:write", "shop:bill:print"])
         theirs = await h.http("POST", "/doc/Bill", token=other, tenant="globex", json={"data": {"customer": "G"}})
         out = await h.http("GET", f"/print/Bill/{theirs.json()['name']}", token=other, tenant="globex")
         assert out.json()["background"] is False

@@ -33,6 +33,18 @@ async def plugin_state(host, name="xcore-doctype") -> str | None:
 EXPECTED_ROUTES = sorted(
     f"{op} /app/xcore-doctype{path}"
     for op, path in [
+        ("GET", "/api-keys"),
+        ("POST", "/api-keys"),
+        ("DELETE", "/api-keys/{key_id}"),
+        ("GET", "/doctype-definitions"),
+        ("POST", "/doctype-definitions/check"),
+        ("PUT", "/doctype-definitions"),
+        ("DELETE", "/doctype-definitions/{doctype}"),
+        ("GET", "/translations/{language}"),
+        ("PUT", "/translations/{language}"),
+        ("DELETE", "/translations/{language}"),
+        ("GET", "/reports"),
+        ("GET", "/reports/{report_name}"),
         ("GET", "/meta"),
         ("GET", "/meta/{doctype}"),
         ("GET", "/workspaces"),

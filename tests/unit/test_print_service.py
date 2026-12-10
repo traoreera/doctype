@@ -1,7 +1,7 @@
 """Imprimer contre une vraie base : les droits, le choix du gabarit, le papier à en-tête (process/impression.md §6/§7).
 
 Le rendu HTML est testé à part, sur des dictionnaires (`test_printing.py`). Ce qui se joue ICI, et qui exige la
-base : qu'imprimer ne soit QUE lire, que trois niveaux de gabarits se résolvent dans le bon ordre, et qu'un
+base : le fait que lecture et impression soient toutes deux autorisées, que les gabarits se résolvent dans le bon ordre, et qu'un
 papier à en-tête absent n'empêche jamais une facture de sortir.
 """
 
@@ -66,8 +66,8 @@ TEMPLATE = {
     "blocks": [{"type": "title", "text": "Facture {{ name }}"}, {"type": "fields", "fields": ["client"]}],
 }
 
-ALL = ["sales:facture:read", "sales:facture:write", "system:system_settings:read", "system:system_settings:write",
-       "sales:reglages:read", "sales:reglages:write", "sales:devis:read", "sales:devis:write"]
+ALL = ["sales:facture:read", "sales:facture:write", "sales:facture:print", "system:system_settings:read", "system:system_settings:write",
+       "sales:reglages:read", "sales:reglages:write", "sales:reglages:print", "sales:devis:read", "sales:devis:write", "sales:devis:print"]
 ALICE = make_ctx("acme", "alice", permissions=ALL)
 MINE = make_ctx("acme", "alice", permissions=["sales:facture:own", "sales:facture:write"])
 BOB = make_ctx("acme", "bob", permissions=ALL)
@@ -133,12 +133,15 @@ async def org(env, ctx=ALICE, **extra):
 
 
 class TestPrintingIsReading:
-    """§6 : la route exige le droit de LIRE le document, avec le périmètre de l'appelant — et rien de plus."""
+    """La route exige de LIRE le document et le grant d'impression distinct."""
 
     async def test_whoever_reads_the_document_prints_it(self, env):
         name = await invoice(env)
         out = await env.printer.render(ALICE, "Facture", name)
         assert name in out["html"] and "Durand" in out["html"]
+        reader = make_ctx("acme", "reader", permissions=["sales:facture:read"])
+        with pytest.raises(PermissionDenied):
+            await env.printer.render(reader, "Facture", name)
 
     async def test_no_grant_at_all_is_refused(self, env):
         """Sur un document NOMMÉ, un sans-rôle a 404 et non 403 : un partage pourrait le lui ouvrir (`require(single=True)`).
@@ -305,7 +308,7 @@ class TestTheOrganisationBackground:
     async def test_a_reader_with_no_grant_on_the_settings_still_gets_it(self, env):
         """Le précédent de `preferences.py` : le papier de l'entreprise est de la présentation, lue en contexte système."""
         await self.settle(env)
-        reader = make_ctx("acme", "rita", permissions=["sales:facture:read"])
+        reader = make_ctx("acme", "rita", permissions=["sales:facture:read", "sales:facture:print"])
         assert (await env.printer.render(reader, "Facture", await invoice(env)))["background"] is True
 
     async def test_another_tenants_background_is_invisible(self, env):
@@ -509,7 +512,7 @@ class TestALinkPrintsItsTitle:
         reg._print_templates[("Piece", "standard")] = (template, "<test>", "sales")
         return type("E", (), {"reg": reg, "docs": docs, "printer": PrintService(docs, files)})
 
-    GRANTS = [f"sales:{n}:{a}" for n in ("client", "article", "piece") for a in ("read", "write")]
+    GRANTS = [f"sales:{n}:{a}" for n in ("client", "article", "piece") for a in ("read", "write", "print")]
 
     async def piece(self, env2, ctx):
         client = await env2.docs.create(ctx, "Client", {"nom": "Société Durand & Fils"})
@@ -529,7 +532,7 @@ class TestALinkPrintsItsTitle:
         """Imprimer ne contourne aucun droit (§6) : un titre n'est pas une fuite qu'on s'autorise parce qu'il est pratique."""
         ctx = make_ctx("acme", "alice", permissions=self.GRANTS)
         doc, client, _ = await self.piece(env2, ctx)
-        partial = make_ctx("acme", "alice", permissions=["sales:piece:read"])  # ne lit NI Client NI Article
+        partial = make_ctx("acme", "alice", permissions=["sales:piece:read", "sales:piece:print"])  # ne lit NI Client NI Article
         html = (await env2.printer.render(partial, "Piece", doc["name"]))["html"]
         assert client["name"] in html and "Société Durand" not in html
 

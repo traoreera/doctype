@@ -29,6 +29,7 @@ MEMBERS = {"acme": [Person(ADA, "ada@acme.test"), Person(RITA, "rita@acme.test")
 TICKET = [f"helpdesk:ticket:{a}" for a in ("read", "write", "delete", "submit", "cancel")]
 RULES = ["system:notification_rule:read", "system:notification_rule:write", "system:notification_rule:delete"]
 ADMIN = make_ctx("acme", ADA, permissions=TICKET + RULES)
+EMAIL_ADMIN = make_ctx("acme", ADA, permissions=TICKET + ["helpdesk:ticket:email"] + RULES)
 AGENT = make_ctx("acme", LEO, permissions=TICKET)
 
 
@@ -143,7 +144,7 @@ async def test_a_creation_rule_rings_the_named_member_with_the_rendered_subject_
 
 async def test_the_email_channel_sends_plain_text_to_the_members_address_with_the_desk_link(env):
     e = env()
-    await e.rule(channel="E-mail", subject="Nouveau : {{ doc.title }}", message="{{ doc.title }} ({{ doc.priority }})\nVoir {{ link }}")
+    await e.rule(ctx=EMAIL_ADMIN, channel="E-mail", subject="Nouveau : {{ doc.title }}", message="{{ doc.title }} ({{ doc.priority }})\nVoir {{ link }}")
     doc = await e.ticket(priority="Haute")
     assert e.bell.sent == []
     [(to, subject, body)] = e.mail.sent
@@ -152,9 +153,18 @@ async def test_the_email_channel_sends_plain_text_to_the_members_address_with_th
     assert body.startswith(f"Imprimante (Haute)\nVoir {url}") and url in body.split("\n\n")[1]
 
 
+async def test_an_email_rule_requires_the_email_grant_for_the_target_doctype(env):
+    e = env()
+    with pytest.raises(ValidationFailed) as err:
+        await e.rule(channel="E-mail")
+    assert err.value.code == "invalid_rule"
+    assert any(detail["field"] == "channel" and "email" in detail["msg"] for detail in err.value.details)
+    assert await e.rule(ctx=EMAIL_ADMIN, channel="E-mail")
+
+
 async def test_both_channels_and_every_recipient_source_reach_members_only_never_the_author_of_the_change(env):
     e = env()
-    await e.rule(channel="Cloche et e-mail", notify_owner=True, recipient_field="approver",
+    await e.rule(ctx=EMAIL_ADMIN, channel="Cloche et e-mail", notify_owner=True, recipient_field="approver",
                  recipients=[{"email": "RITA@acme.test"}, {"email": "inconnu@ailleurs.test"}, {"email": "leo@acme.test"}])
     await e.ticket(approver="ada@acme.test")  # Léo crée : l'auteur du document ET du changement, jamais prévenu
     [one] = e.bell.sent
@@ -246,7 +256,7 @@ async def test_an_owner_who_left_the_organisation_is_not_rung(env):
 
 async def test_nobody_outside_the_directory_is_rung_and_without_a_directory_only_identities_go_to_the_bell(env):
     e = env(members=None)
-    await e.rule(channel="Cloche et e-mail", notify_owner=True, event="Modification")
+    await e.rule(ctx=EMAIL_ADMIN, channel="Cloche et e-mail", notify_owner=True, event="Modification")
     doc = await e.ticket()
     await e.svc.update(ADMIN, "Ticket", doc["name"], {**doc["data"], "status": "Fermé"}, doc["version"])
     await e.rules.settled()
@@ -289,7 +299,7 @@ async def test_a_masked_document_reaches_the_rules(env):
 
 async def test_a_failing_bell_or_mailer_never_fails_the_write_and_is_logged(env):
     e = env(bell=Bell(fail=True))
-    await e.rule(channel="Cloche et e-mail")
+    await e.rule(ctx=EMAIL_ADMIN, channel="Cloche et e-mail")
     doc = await e.ticket()
     assert (await e.svc.get(AGENT, "Ticket", doc["name"]))["name"] == doc["name"]
     assert any(m == "notification rule failed" for m, _ in e.log.warnings)  # journalisé règle par règle

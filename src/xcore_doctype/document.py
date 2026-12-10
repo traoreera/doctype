@@ -32,6 +32,8 @@ Un document soumis ou annulé est figé : ni modification ni suppression.
 from __future__ import annotations
 
 import asyncio
+from copy import copy
+import inspect
 import json
 import re
 import secrets
@@ -70,12 +72,12 @@ from .errors import (
 from .hooks import ActionHooks, HookEvent, HookRegistry, HookSettings
 from .notification_rules import DocEvent
 from .files import ATTACHMENT_FIELD
-from .permissions import ACTIONS, EVERY_FIELD, Action, Facts, FieldAccess, Scope, field_access, require, scope_for, stored_kind, within_restrictions
+from .permissions import ACTIONS, DISCOVERY_ACTIONS, EVERY_FIELD, Action, Facts, FieldAccess, Scope, field_access, require, scope_for, stored_kind, within_restrictions
 from .presence import Presence
 from .query import CANCELLED, DRAFT, STATUS_WORDS, SUBMITTED, SYSTEM_SORTABLE, Query, StoredDoc, UniqueViolation
 from .registry import DocTypeRegistry
 from .mapping import already_done, map_document, nothing_left
-from .schema import DECIMAL_TYPES, FILE_TYPES, LINK_FILTER_REF, MAX_MAPPING_SOURCES, TODAY, DocTypeDef, FieldDef, NamingField, NamingTemplate
+from .schema import DECIMAL_TYPES, FILE_TYPES, LINK_FILTER_REF, MAX_MAPPING_SOURCES, TODAY, DocTypeDef, FieldDef, NamingField, NamingTemplate, parse_definition
 from .sealing import MASK, PREFIX as SEALED_PREFIX, Sealer
 from .sources import DocumentSource, DocumentSources
 from .overrides import (
@@ -85,6 +87,8 @@ from .overrides import (
     KIND_WORKFLOW,
     KIND_WORKSPACE,
     KIND_WORKSPACE_USER,
+    KIND_TENANT_DOCTYPE,
+    KIND_TRANSLATION,
     apply_dashboard_override,
     apply_form_override,
     apply_workflow_override,
@@ -117,7 +121,7 @@ from .workspaces import (
     ShortcutBlock,
     SpacerBlock,
 )
-from .translations import Translations
+from .translations import Translations, parse_catalog
 from .flows import NoFlows
 from .realtime import NoRealtime
 from .versions import diff, snapshot
@@ -132,6 +136,7 @@ MAX_FIND = 500
 # tiendrait en mémoire tout ce qu'une base peut rendre.
 MAX_SCAN = 100_000
 MAX_HISTORY = 200
+MAX_TREE_DEPTH = 200  # niveaux d'ancêtres qu'un `views.tree` accepte (palier 90 : la boucle et la profondeur se refusent à l'écriture)
 MAX_NAME = 140  # largeur de la colonne `name`
 MAX_UNIQUE_VALUE = 500  # largeur de la colonne `value` de xdt_unique
 MAX_BULK = 100  # documents par action en lot
@@ -169,6 +174,7 @@ _AMENDMENT = re.compile(r"^(?P<root>.+)-(?P<n>\d+)$")
 class _Logger(Protocol):
     def info(self, msg: str, **kw: Any) -> None: ...
     def error(self, msg: str, **kw: Any) -> None: ...
+    def warning(self, msg: str, **kw: Any) -> None: ...
 
 
 # Revalide une valeur (schéma strict, puis périmètre d'écriture) et retourne les données à stocker. `old` n'est fourni
@@ -211,6 +217,8 @@ class DocumentService:
         self.files: Any = None  # le `FileService`, posé par le plugin après coup (il a besoin de ce service)
         self.jobs: Any = None  # les tâches de fond (`jobs.JobService`), posées par le plugin : `event.tx.enqueue` passe par elles
         self.notifications: Any = None  # les règles de notification (`NotificationRules`), posées par le plugin après coup
+        self.assignments: Any = None  # les règles d'assignation automatique, après le commit
+        self.automations: Any = None  # les actions déclaratives `automations:` post-commit
         self.realtime: Any = NoRealtime()  # les signaux temps réel (`realtime.Realtime` sur ext.pubsub), posés par le plugin s'il y a un bus
         self.flows: Any = NoFlows()  # les flux xflow qui suivent une transition (`flows.FlowLauncher`), posés par le plugin
         from .flownodes import FlowCatalog
@@ -222,14 +230,53 @@ class DocumentService:
         # récurrentes pour savoir pour qui tourner (presence.py).
         self.presence = Presence(db, tables, logger, rls=rls)
 
+    async def for_context(self, ctx: RequestContext) -> "DocumentService":
+        """Registre immuable à l'échelle de CET appel, augmenté des DocTypes enregistrés par son organisation."""
+        async with self._query(ctx) as q:
+            stored = await q.overrides(KIND_TENANT_DOCTYPE)
+        if not stored:
+            return self
+        registry = self._registry.clone()
+        definitions: list[tuple[DocTypeDef, str]] = []
+        try:
+            for item in stored:
+                config = item.get("config")
+                raw = config.get("definition") if isinstance(config, Mapping) else None
+                source = f"organisation {ctx.tenant_id}:{item['target']}"
+                definition = parse_definition(raw, source=source)
+                if definition.name != item["target"]:
+                    raise InvalidDefinition(f"{source}: le nom du DocType ne correspond pas à sa clé")
+                if definition.source is not None or definition.hooks.all_refs():
+                    raise InvalidDefinition(f"{source}: les DocTypes d'organisation n'acceptent ni source virtuelle ni hooks")
+                if not definition.istable and definition.module != "custom":
+                    raise InvalidDefinition(f"{source}: `module` doit être `custom`")
+                definitions.append((definition, source))
+            for definition, source in sorted(definitions, key=lambda item: not item[0].istable):
+                registry.register(definition, source=source, owner="custom")
+            registry.validate_links([definition.name for definition, _ in definitions])
+        except Exception as error:
+            raise DoctypeError(
+                "custom_doctype_invalid", "Une définition de DocType de l'organisation est invalide", status=503
+            ) from error
+        view = copy(self)
+        view._registry = registry
+        if self.files is not None and hasattr(self.files, "_docs"):
+            view.files = TenantServiceProxy(self.files, self)
+        return view
+
     # ── Méta ──────────────────────────────────────────────────
-    def list_meta(self, ctx: RequestContext) -> list[dict[str, Any]]:
+    def list_meta(self, ctx: RequestContext, *, translation_override: tuple[Mapping[str, str], Mapping[str, str]] | None = None) -> list[dict[str, Any]]:
         """Seuls les DocTypes sur lesquels l'utilisateur a au moins un droit."""
         self._enter(ctx, "meta.list")
+        return self._meta_summaries(ctx, translation_override)
+
+    def _meta_summaries(
+        self, ctx: RequestContext, translation_override: tuple[Mapping[str, str], Mapping[str, str]] | None
+    ) -> list[dict[str, Any]]:
         out = []
         for name in self._registry.names():
             d = self._registry.get(name).definition
-            if not d.istable and any(scope_for(d, ctx, a).granted for a in ACTIONS):
+            if not d.istable and any(scope_for(d, ctx, a).granted for a in DISCOVERY_ACTIONS):
                 # `create` : l'accueil du Desk propose « Nouveau » seulement là où l'utilisateur peut créer (le serveur reste juge).
                 out.append({"name": d.name, "label": d.label or d.name, "module": d.module, "icon": d.icon, "single": d.single,
                             **({"settings_group": d.settings_group} if d.settings_group else {}),
@@ -238,7 +285,27 @@ class DocumentService:
                             # page qui le fait : il n'a rien à faire dans une liste de « Créer ». Le Desk a besoin de le savoir.
                             **({"per_user": True} if d.naming == "owner" else {}),
                             "create": scope_for(d, ctx, "create").granted and not d.single})
-        return self.translations.localize_summaries(out, ctx.language)
+        return self.translations.localize_summaries(out, ctx.language, translation_override)
+
+    async def fetch_meta_list(self, ctx: RequestContext) -> list[dict[str, Any]]:
+        self._enter(ctx, "meta.list")
+        async with self._query(ctx) as q:
+            translation_override = await self._translation_override(q, ctx)
+        return self._meta_summaries(ctx, translation_override)
+
+    async def _translation_override(
+        self, q: Query, ctx: RequestContext
+    ) -> tuple[dict[str, str], dict[str, str]] | None:
+        if not ctx.language:
+            return None
+        stored = await q.get_override(KIND_TRANSLATION, ctx.language)
+        if stored is None:
+            return None
+        try:
+            return parse_catalog(stored.get("config"), source=f"organisation:{ctx.tenant_id}/{ctx.language}")
+        except InvalidDefinition:
+            self.logger.warning("invalid tenant translation catalog ignored", tenant=ctx.tenant_id, language=ctx.language)
+            return None
 
     # ── Espaces de travail ────────────────────────────────────
     def _readable(self, ctx: RequestContext, doctype: str) -> DocTypeDef | None:
@@ -363,7 +430,8 @@ class DocumentService:
                 "layer": layer, "shareable": shareable}
 
     def list_workspaces(
-        self, ctx: RequestContext, *, overrides: Mapping[str, Any] | None = None, personal: Mapping[str, Any] | None = None
+        self, ctx: RequestContext, *, overrides: Mapping[str, Any] | None = None, personal: Mapping[str, Any] | None = None,
+        translation_override: tuple[Mapping[str, str], Mapping[str, str]] | None = None,
     ) -> list[dict[str, Any]]:
         """Les espaces de travail que l'utilisateur voit, dans l'ordre de la barre latérale (voir `workspaces.py`).
 
@@ -396,12 +464,13 @@ class DocumentService:
             blocks, _, content = self._serve_blocks(ctx, ws.blocks)
             if content:
                 out.append(self._workspace_out(ctx, ws, blocks, layer))
-        return self.translations.localize_workspaces(out, ctx.language)
+        return self.translations.localize_workspaces(out, ctx.language, translation_override)
 
     def get_meta(
         self, ctx: RequestContext, doctype: str, *, override: Mapping[str, Any] | None = None, dashboard: Mapping[str, Any] | None = None,
         dashboard_layer: str | None = None, shared: str | None = None, restricted: bool = False,
         compiled: CompiledDocType | None = None, workflow: WorkflowRules = NO_WORKFLOW_RULES, workflow_def: Any = None,
+        translation_override: tuple[Mapping[str, str], Mapping[str, str]] | None = None,
     ) -> dict[str, Any]:
         """Définition + droits effectifs (`all` | `restricted` | `none` par action). Les règles ne sont jamais exposées.
 
@@ -413,7 +482,7 @@ class DocumentService:
         compiled = compiled or self._doctype(doctype)
         d = compiled.definition
         rights = {a: scope_for(d, ctx, a).level for a in ACTIONS}
-        if all(level == "none" for level in rights.values()):
+        if all(rights[a] == "none" for a in DISCOVERY_ACTIONS):
             if shared is None:
                 raise PermissionDenied()
             # Aucun rôle, mais des documents de ce type partagés avec lui (`shared` : « read » ou « write ») : de quoi ouvrir CES fiches.
@@ -461,7 +530,7 @@ class DocumentService:
                         if kind in mine:
                             cfield[kind] = mine[kind]
         # La langue AVANT l'habillage : un libellé que l'organisation a choisi (dans SA langue) gagne sur la traduction du YAML.
-        self.translations.localize_meta(meta, ctx.language)
+        self.translations.localize_meta(meta, ctx.language, translation_override)
         if override:
             # Les retouches d'écriture (obligatoire, lecture seule, défaut) sont montrées telles que le serveur les appliquera : `form_rules`, tolérante.
             apply_form_override(meta, override, form_rules(compiled, override))
@@ -873,18 +942,20 @@ class DocumentService:
         async with self._query(ctx) as q:
             org = {o["target"]: o["config"] for o in await q.overrides(KIND_WORKSPACE)}
             mine = await self._personal(q, KIND_WORKSPACE_USER, ctx)
-        return self.list_workspaces(ctx, overrides=org, personal=mine)
+            translation_override = await self._translation_override(q, ctx)
+        return self.list_workspaces(ctx, overrides=org, personal=mine, translation_override=translation_override)
 
     async def fetch_meta(self, ctx: RequestContext, doctype: str) -> dict[str, Any]:
         """Comme `get_meta`, mais applique d'abord l'habillage de formulaire du tenant et le tableau de bord personnalisé (le sien, sinon celui de
         l'organisation) : chemin des routes et de l'action."""
         compiled = self._doctype(doctype)
-        no_role = all(scope_for(compiled.definition, ctx, a).level == "none" for a in ACTIONS)
+        no_role = all(scope_for(compiled.definition, ctx, a).level == "none" for a in DISCOVERY_ACTIONS)
         async with self._query(ctx) as q:
             found = await q.get_override(KIND_FORM, doctype)
             board_org = await q.get_override(KIND_DASHBOARD, doctype)
             board_mine = await q.get_override(KIND_DASHBOARD_USER, user_target(doctype, ctx.owner_id))
             flow = await q.get_override(KIND_WORKFLOW, doctype) if compiled.definition.workflow is not None else None
+            translation_override = await self._translation_override(q, ctx)
             # Sans rôle sur le type, un document partagé avec lui doit encore pouvoir s'ouvrir : sa fiche a besoin de la définition.
             shared = await q.share_level(doctype, ctx.user_id) if no_role and ctx.user_id is not None and stored_kind(compiled.definition) else None
             restricted = await q.restricted(scope_for(compiled.definition, ctx, "read"))
@@ -897,6 +968,7 @@ class DocumentService:
         return self.get_meta(
             ctx, doctype, override=config, dashboard=(board or {}).get("config"), dashboard_layer=layer, shared=shared, restricted=restricted,
             compiled=compiled, workflow=rules, workflow_def=merged if merged is not compiled.definition.workflow else None,
+            translation_override=translation_override,
         )
 
     async def form_override(self, ctx: RequestContext, doctype: str) -> dict[str, Any]:
@@ -1261,6 +1333,7 @@ class DocumentService:
             if restoring is not None:
                 clean.update(restoring["secrets"])  # les secrets reviennent CHIFFRÉS tels qu'ils étaient : jamais re-scellés ni lus
             await self._check_links(ctx, q, compiled, clean, None, copied=copied)
+            await self._check_tree(ctx, q, compiled, clean, name, None)
             await self._check_mapping_rows(ctx, q, compiled, clean, None)
             # D29 : à la création comme à la modification ; un amendement recopie ses liens, qui ne se rejugent pas (comme leur état).
             await self._check_link_filters(ctx, q, compiled, clean, copied)
@@ -1382,6 +1455,7 @@ class DocumentService:
                 clean = await self._fetched(ctx, q, compiled, clean, current.data, finalize)
             clean = self._seal(compiled, clean, current.data)
             await self._check_links(ctx, q, compiled, clean, current.data)
+            await self._check_tree(ctx, q, compiled, clean, name, current.data)
             await self._check_mapping_rows(ctx, q, compiled, clean, current.data)
             await self._check_link_filters(ctx, q, compiled, clean, current.data)
             await self._check_files(q, compiled, clean, current.data)
@@ -2740,6 +2814,41 @@ class DocumentService:
         if errors:
             raise ValidationFailed(details=errors)
 
+    async def _check_tree(
+        self, ctx: RequestContext, q: Query, compiled: CompiledDocType, clean: Mapping[str, Any], name: str | None,
+        old: Mapping[str, Any] | None,
+    ) -> None:
+        """Un `views.tree` : un parent qui créerait une boucle, ou un arbre plus profond que `MAX_TREE_DEPTH`, est refusé.
+
+        Seul un CHANGEMENT de parent se juge (comme les liens) : la valeur déjà en place n'est pas recontrôlée. La marche suit les
+        ancêtres du NOUVEAU parent ; un ancêtre illisible ou absent termine la marche — la forêt le rend racine à la lecture, on ne
+        refuse pas sur ce qu'on ne peut pas voir. `name` est `None` à la création (série non encore tirée) : un document qui n'existe
+        pas ne peut pas être son propre ancêtre, et un parent déjà profond est jugé pareil."""
+        views = compiled.definition.views
+        if views is None or views.tree is None:
+            return
+        parent_field = views.tree.parent
+        new_parent = clean.get(parent_field)
+        if not isinstance(new_parent, str) or not new_parent:
+            return
+        if old is not None and old.get(parent_field) == new_parent:
+            return
+        scope = scope_for(compiled.definition, ctx, "read")
+        cursor: str | None = new_parent
+        depth = 0
+        while cursor is not None:
+            if cursor == name:
+                raise ValidationFailed(details=[{"field": parent_field, "msg": "Ce parent créerait une boucle dans l'arborescence", "type": "tree_cycle"}])
+            depth += 1
+            if depth > MAX_TREE_DEPTH:
+                raise ValidationFailed(details=[{"field": parent_field, "msg": f"Arbre trop profond : plus de {MAX_TREE_DEPTH} niveaux", "type": "tree_too_deep"}])
+            node = await q.get(compiled.definition.name, cursor, scope=scope)
+            if node is None:
+                return
+            cursor = node.data.get(parent_field)
+            if not isinstance(cursor, str) or not cursor:
+                return
+
     async def _check_files(
         self, q: Query, compiled: CompiledDocType, clean: Mapping[str, Any], old: Mapping[str, Any] | None
     ) -> None:
@@ -2994,24 +3103,37 @@ class DocumentService:
         """Ce que voient les règles de notification : le document et son ancien contenu, secrets MASQUÉS."""
         return DocEvent(
             ctx.tenant_id, compiled.definition.name, doc.name, kind, self._mask_data(compiled, doc.data) or {},
-            self._mask_data(compiled, old), doc.owner, ctx.user_id, assignees,
+            self._mask_data(compiled, old), doc.owner, ctx.user_id, assignees, ctx.reason if ctx.is_system else None,
         )
 
     def _rules(
         self, ctx: RequestContext, compiled: CompiledDocType, doc: StoredDoc, kind: str, old: Mapping[str, Any] | None, *, assignees: tuple[str, ...] | None = None
     ) -> None:
         """Après le commit : les règles de notification de l'organisation (notification_rules.py), en tâche de fond. Jamais d'erreur ici."""
-        if self.notifications is not None:
+        if self.notifications is not None or self.assignments is not None or self.automations is not None:
             self._dispatch([self._doc_event(ctx, compiled, doc, kind, old, assignees=assignees)])
 
     def _dispatch(self, events: list[DocEvent]) -> None:
         """Après le commit seulement : des changements (ce qu'un hook a écrit dans la transaction, les documents qu'un renommage a réécrits)."""
-        if self.notifications is None or not events:
+        if not events:
             return
-        try:
-            self.notifications.dispatch_many(events)
-        except Exception as e:  # noqa: BLE001 - une notification ne défait rien
-            self._log.error("notification rules not dispatched", doctype=events[0].doctype, name=events[0].name, error=repr(e))
+        for dispatcher, label in (
+            (self.notifications, "notification rules"),
+            (self.assignments, "automatic assignment rules"),
+            (self.automations, "doctype automations"),
+        ):
+            if dispatcher is None:
+                continue
+            try:
+                dispatcher.dispatch_many(events)
+            except Exception as e:  # noqa: BLE001 - post-commit handlers never undo the document
+                self._log.error("post-commit rules not dispatched", handler=label, doctype=events[0].doctype, name=events[0].name, error=repr(e))
+
+    async def settled(self) -> None:
+        """Attendre les travaux post-commit suivis (tests et arrêt propre)."""
+        for dispatcher in (self.notifications, self.assignments, self.automations):
+            if dispatcher is not None:
+                await dispatcher.settled()
 
     async def _emit(self, topic: str, payload: dict[str, Any]) -> None:
         # Pas de contenu du document : l'EventBus est global au processus, ses abonnés ne sont pas filtrés par tenant.
@@ -3730,3 +3852,58 @@ class SystemReaders:
 
     def system(self, tenant_id: str, reason: str) -> SystemReader:
         return SystemReader(self._svc, RequestContext.system(tenant_id, reason))
+
+
+class TenantDocumentProxy:
+    """Lie les portes publiques de `DocumentService` au registre compilé pour le tenant de leur `RequestContext`."""
+
+    def __init__(self, service: DocumentService) -> None:
+        self._service = service
+
+    async def list_meta(self, ctx: RequestContext) -> list[dict[str, Any]]:
+        service = await self._service.for_context(ctx)
+        return await service.fetch_meta_list(ctx)
+
+    async def for_context(self, ctx: RequestContext) -> DocumentService:
+        return await self._service.for_context(ctx)
+
+    def __getattr__(self, name: str) -> Any:
+        target = getattr(self._service, name)
+        if name.startswith("_") or name == "for_context" or not inspect.iscoroutinefunction(target):
+            return target
+
+        async def invoke(*args: Any, **kwargs: Any) -> Any:
+            ctx = args[0] if args and isinstance(args[0], RequestContext) else kwargs.get("ctx")
+            if not isinstance(ctx, RequestContext):
+                return await target(*args, **kwargs)
+            service = await self._service.for_context(ctx)
+            return await getattr(service, name)(*args, **kwargs)
+
+        return invoke
+
+
+class TenantServiceProxy:
+    """Lie un service secondaire (fichiers, collaboration, impression) au registre du tenant de chaque opération."""
+
+    def __init__(self, service: Any, documents: DocumentService) -> None:
+        self._service, self._documents = service, documents
+
+    def __getattr__(self, name: str) -> Any:
+        target = getattr(self._service, name)
+        if name.startswith("_") or not inspect.iscoroutinefunction(target):
+            return target
+
+        async def invoke(*args: Any, **kwargs: Any) -> Any:
+            ctx = args[0] if args and isinstance(args[0], RequestContext) else kwargs.get("ctx")
+            if not isinstance(ctx, RequestContext):
+                return await target(*args, **kwargs)
+            service = copy(self._service)
+            if getattr(service, "_docs", None) is self._documents:
+                service._docs = await self._documents.for_context(ctx)
+            for attr in ("_files", "_collab"):
+                nested = getattr(service, attr, None)
+                if nested is not None and not isinstance(nested, TenantServiceProxy) and hasattr(nested, "_docs"):
+                    setattr(service, attr, TenantServiceProxy(nested, self._documents))
+            return await getattr(service, name)(*args, **kwargs)
+
+        return invoke

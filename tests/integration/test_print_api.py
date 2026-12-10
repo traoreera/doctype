@@ -65,7 +65,7 @@ STANDARD = {
 DUPLICATE = {**STANDARD, "name": "duplicata", "label": "Duplicata",
              "blocks": [{"type": "title", "text": "DUPLICATA {{ name }}"}]}
 
-GRANTS = [f"shop:{n}:{a}" for n in ("bill", "note") for a in ("read", "write")]
+GRANTS = [f"shop:{n}:{a}" for n in ("bill", "note") for a in ("read", "write", "print")]
 
 
 def plugins():
@@ -120,13 +120,14 @@ async def test_the_preview_renders_the_document(tmp_path):
         assert missing.status_code == 404 and missing.json()["detail"]["code"] == "print_template_not_found"
 
 
-async def test_printing_is_reading_and_nothing_else(tmp_path):
-    """§6 : aucun grant d'impression. Qui lit imprime ; qui ne lit pas n'imprime pas."""
+async def test_printing_needs_read_and_a_separate_print_grant(tmp_path):
     async with boot_host(tmp_path, inline_plugins=plugins()) as h:
         ada = h.token(sub="ada", permissions=GRANTS)
         name = await bill(h, ada)
-        reader = h.token(sub="rita", permissions=["shop:bill:read"])  # lecture SEULE : il imprime
-        assert (await h.http("GET", f"/print/Bill/{name}", token=reader)).status_code == 200
+        reader = h.token(sub="rita", permissions=["shop:bill:read"])
+        assert (await h.http("GET", f"/print/Bill/{name}", token=reader)).status_code == 403
+        printer = h.token(sub="pierre", permissions=["shop:bill:read", "shop:bill:print"])
+        assert (await h.http("GET", f"/print/Bill/{name}", token=printer)).status_code == 200
         nobody = h.token(sub="sam", permissions=[])
         assert (await h.http("GET", f"/print/Bill/{name}", token=nobody)).status_code == 404
         assert (await h.http("GET", "/print-templates/Bill", token=nobody)).status_code == 403

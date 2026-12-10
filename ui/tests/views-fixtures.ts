@@ -29,7 +29,7 @@ export const TASK: DocTypeMeta = {
   ],
   layout: [{ section: null, collapsible: false, collapsed: false, columns: [['title', 'state', 'prio', 'start', 'stop', 'hours', 'cost']] }],
   list_columns: ['title', 'state', 'hours'],
-  rights: { read: 'all', write: 'all', create: 'all', delete: 'all', submit: 'none', cancel: 'none' },
+  rights: { read: 'all', write: 'all', create: 'all', delete: 'all', submit: 'none', cancel: 'none', import: 'all', export: 'all', print: 'all', email: 'all' },
   views: {
     available: ['list', 'report', 'dashboard', 'kanban', 'calendar', 'gantt'],
     default: 'list',

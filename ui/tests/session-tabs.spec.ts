@@ -138,6 +138,7 @@ describe('deux onglets d’une même session', () => {
     const a = tab(srv.transport, hub.connect())
     await a.login('alice@acme.test', 'pw')
     sessionStorage.clear() // un onglet NEUF, pas dupliqué : sa propre connexion
+    localStorage.clear()  // …et le navigateur a oublié l'ancienne session
     const c = tab(srv.transport, hub.connect())
     await c.login('alice@acme.test', 'pw')
     a.logout()
@@ -147,6 +148,38 @@ describe('deux onglets d’une même session', () => {
     await a.refresh()
     await settle()
     expect(c.refreshToken).toBe('r2') // le sien, pas celui d'A
+  })
+
+  it('navigateur rouvert (sessionStorage vidé) : la session repart sans se reconnecter tant que le refresh token est encore valable', async () => {
+    const srv = server()
+    const hub = memoryTabHub()
+    const a = tab(srv.transport, hub.connect())
+    await a.login('alice@acme.test', 'pw')
+    sessionStorage.clear() // fermeture du navigateur / de l'onglet : sessionStorage part, localStorage reste
+    const b = tab(srv.transport, hub.connect())
+    await b.whenReady()
+    expect(b.authenticated).toBe(true)
+    expect(b.refreshToken).not.toBe('r1') // renouvelé au redémarrage
+  })
+
+  it('navigateur rouvert mais session révoquée : on retombe sur la connexion, sans jeton fantôme', async () => {
+    const srv = server()
+    const hub = memoryTabHub()
+    const a = tab(srv.transport, hub.connect())
+    await a.login('alice@acme.test', 'pw')
+    sessionStorage.clear()
+    // Le refresh token a été révoqué côté serveur : le serveur refuse l'échange.
+    const dead: Transport = {
+      async request(req: HttpRequest) {
+        if (req.url.endsWith('/refresh')) return { status: 401, json: { detail: 'revoked' } }
+        return { status: 404, json: null }
+      },
+    }
+    const b = tab(dead, hub.connect())
+    await b.whenReady()
+    expect(b.authenticated).toBe(false)
+    expect(b.token).toBeNull()
+    expect(b.refreshToken).toBeNull()
   })
 })
 

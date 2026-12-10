@@ -31,6 +31,7 @@ import ListSidebar from '@/components/ListSidebar.vue'
 import RowTags from '@/components/tags/RowTags.vue'
 import ViewSwitcher from '@/components/ViewSwitcher.vue'
 import CalendarView from '@/components/views/CalendarView.vue'
+import GalleryView from '@/components/views/GalleryView.vue'
 import GanttView from '@/components/views/GanttView.vue'
 import KanbanView from '@/components/views/KanbanView.vue'
 import ReportView from '@/components/views/ReportView.vue'
@@ -439,7 +440,7 @@ async function afterBulk(): Promise<void> {
 function commit(): void {
   first.value = 0
   applied.value = built()
-  if (current.value === 'list') void fetchPage()
+  if (current.value === 'list' || current.value === 'gallery') void fetchPage()
 }
 
 let seq = Date.now()
@@ -492,13 +493,14 @@ async function open(): Promise<void> {
   const preferred = savedViews.value.find((v) => v.is_default)
   if (preferred && !props.view && !props.filters) {
     applyView(preferred)
-    if (current.value !== 'list') loading.value = false
+    if (current.value === 'list' || current.value === 'gallery') await fetchPage()
+    else loading.value = false
     return
   }
   // Pas de vue par défaut : les colonnes que CET appareil avait choisies pour ce type (filtrées par ce que le type a encore).
   const remembered = readListColumns(props.doctype)?.filter((n) => meta.value!.fields.some((f) => f.fieldname === n && !f.hidden && f.fieldtype !== 'Table'))
   if (remembered?.length) viewColumns.value = remembered
-  if (current.value === 'list') await fetchPage()
+  if (current.value === 'list' || current.value === 'gallery') await fetchPage()
   else loading.value = false
 }
 
@@ -518,12 +520,12 @@ watch(
 watch([() => props.doctype, current], () => (dashEditing.value = false))
 
 watch(current, (view, old) => {
-  if (view === 'list' && old !== 'list' && meta.value) void fetchPage()
+  if ((view === 'list' || view === 'gallery') && old !== view && meta.value) void fetchPage()
 })
 
 // Temps réel : un document de ce type a changé dans l'organisation, la page de liste se relit (avec les droits de l'utilisateur).
 useLiveDoctype(() => props.doctype, () => {
-  if (current.value === 'list' && meta.value && !loading.value) void fetchPage()
+  if ((current.value === 'list' || current.value === 'gallery') && meta.value && !loading.value) void fetchPage()
 })
 
 // Recherche rapide : on attend la fin de la frappe.
@@ -587,8 +589,9 @@ function onRowClick(e: DataTableRowClickEvent): void {
   if (window.getSelection()?.toString()) return // on était en train de sélectionner du texte
   openRow(e.data as DocRecord)
 }
-/** Importer : créer (droit de créer) ou mettre à jour (droit d'écrire) ; un document unique n'a pas de liste. */
-const canImport = computed(() => !!meta.value && !meta.value.single && (meta.value.rights.create !== 'none' || meta.value.rights.write !== 'none'))
+/** Importer : le droit d'importer ET celui de créer ou modifier ; un document unique n'a pas de liste. */
+const canImport = computed(() => !!meta.value && !meta.value.single && meta.value.rights.import !== undefined && meta.value.rights.import !== 'none' && (meta.value.rights.create !== 'none' || meta.value.rights.write !== 'none'))
+const canPrint = computed(() => !!meta.value && meta.value.rights.print !== undefined && meta.value.rights.print !== 'none')
 const importing = ref(false)
 const moreMenu = ref<InstanceType<typeof Menu> | null>(null)
 /**
@@ -672,7 +675,7 @@ function contextItemsFor(row: DocRecord): MenuItem[] {
     { label: t.list.contextOpen, icon: 'pi pi-pencil', testid: 'row-context-open', command: () => openRow(row) },
   ]
   if (!m.single && !m.virtual) {
-    items.push({ label: t.print.menu, icon: 'pi pi-print', testid: 'row-context-print', command: () => openPrint(row) })
+    if (m.rights.print !== undefined && m.rights.print !== 'none') items.push({ label: t.print.menu, icon: 'pi pi-print', testid: 'row-context-print', command: () => openPrint(row) })
     if (m.naming !== 'owner' && m.rights.create !== 'none') {
       items.push({
         label: t.form.duplicate,
@@ -711,7 +714,7 @@ const moreItems = computed<MenuItem[]>(() => [
   { label: t.workflowBuilder.menu, icon: 'pi pi-sitemap', testid: 'list-workflow', command: () => void router.push({ name: 'workflow', params: { doctype: props.doctype } }), visible: !!meta.value && !meta.value.virtual },
   { label: t.trash.menu, icon: 'pi pi-trash', testid: 'list-trash', command: () => void router.push({ name: 'trash', params: { doctype: props.doctype } }), visible: !!meta.value && !meta.value.single && !meta.value.virtual },
   { label: t.importCsv.menu, icon: 'pi pi-upload', testid: 'import-csv', command: () => (importing.value = true), visible: canImport.value },
-  { label: t.printBuilder.menu, icon: 'pi pi-file-edit', testid: 'list-print', command: () => void router.push({ name: 'print-builder', params: { doctype: props.doctype } }), visible: !!meta.value && !meta.value.single && !meta.value.virtual },
+  { label: t.printBuilder.menu, icon: 'pi pi-file-edit', testid: 'list-print', command: () => void router.push({ name: 'print-builder', params: { doctype: props.doctype } }), visible: canPrint.value && !meta.value?.single && !meta.value?.virtual },
   { separator: true },
   { label: t.apiDocs.title, icon: 'pi pi-code', command: () => void router.push(`/api/${encodeURIComponent(props.doctype)}`) },
   // Les actions d'extension non `primary`, après un séparateur : le menu garde d'abord ce qui est au Desk.
@@ -897,7 +900,7 @@ function title(r: DocRecord): string {
             </button>
           </span>
           <span class="desk-spacer" />
-          <span v-if="current === 'list'" class="desk-muted" data-testid="list-count">{{ t.list.count(rows.length, total) }}</span>
+          <span v-if="current === 'list' || current === 'gallery'" class="desk-muted" data-testid="list-count">{{ t.list.count(rows.length, total) }}</span>
         </div>
 
         <FilterBar v-if="showFilters" v-model:rows="filterRows" :fields="meta.fields" @apply="commit" />
@@ -1016,6 +1019,25 @@ function title(r: DocRecord): string {
       </div>
 
       <ReportView v-else-if="current === 'report'" :doctype="doctype" :meta="meta" :filters="applied" @drill="drill" />
+      <GalleryView
+        v-else-if="current === 'gallery'"
+        v-model:selection="selection"
+        :doctype="doctype"
+        :meta="meta"
+        :rows="rows"
+        :columns="columns"
+        :selectable="selectable"
+        :first="first"
+        :page-size="pageSize"
+        :total="total"
+        :cell="cell"
+        :title="title"
+        :row-actions="rowActionsFor"
+        :context-hint="contextHint"
+        @page="onPage"
+        @row-menu="openRowMenu"
+        @context-menu="openContextMenu"
+      />
       <div v-else-if="current === 'dashboard'" data-testid="doctype-dashboard">
         <div v-if="!dashEditing" class="dash-tools">
           <Button :label="t.editor.start" icon="pi pi-pencil" severity="secondary" text size="small" data-testid="dashboard-edit" @click="dashEditor?.start()" />

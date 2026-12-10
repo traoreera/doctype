@@ -1,10 +1,10 @@
-"""Routes d'impression (process/impression.md §7). Imprimer, c'est lire ; seul l'éditeur de gabarits écrit.
+"""Routes d'impression (process/impression.md §7). Lire le document et le grant `print` sont requis ; seul l'éditeur de gabarits écrit.
 
 Un routeur à part, comme les fichiers, parce que l'une d'elles ne rend pas du JSON mais des octets — et qu'une
 réponse binaire mérite ses propres en-têtes (`nosniff`, aucune mise en cache publique).
 
-Les règles tenues ici sont celles du service (`print_service.py`) : le droit de LIRE le document et rien
-d'autre, aucune écriture, et le PDF seul dépend du paquet optionnel — l'aperçu HTML marche toujours.
+Les règles tenues ici sont celles du service (`print_service.py`) : la lecture protège le document et son périmètre,
+le grant `print` autorise son rendu ; l'éditeur de gabarits garde ses droits `read`/`write`.
 """
 
 from __future__ import annotations

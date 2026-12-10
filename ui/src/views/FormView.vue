@@ -98,10 +98,8 @@ const canDuplicate = computed(
   () => !isNew.value && !props.embedded && !meta.value?.single && !meta.value?.virtual && meta.value?.naming !== 'owner' && meta.value?.rights.create !== 'none',
 )
 const canRename = computed(() => !isNew.value && !frozen.value && !props.embedded && !!meta.value?.allow_rename && meta.value?.rights.write !== 'none')
-// Imprimer, c'est LIRE (process/impression.md §6) : aucun droit à vérifier, l'ouverture de la fiche l'a déjà
-// prouvé. Mais un document NEUF n'a rien à imprimer, et un type unique ou virtuel ne s'imprime pas du tout
-// (le serveur le refuse : `print_service._printable`), donc on n'offre pas un bouton qui échouerait.
-const canPrint = computed(() => !isNew.value && !!record.value && !meta.value?.single && !meta.value?.virtual)
+// Imprimer exige le droit `print` en plus de la lecture. Un document NEUF n'a rien à imprimer, et un type unique ou virtuel ne s'imprime pas.
+const canPrint = computed(() => !isNew.value && !!record.value && !!meta.value && meta.value.rights.print !== undefined && meta.value.rights.print !== 'none' && !meta.value.single && !meta.value.virtual)
 const transitions = computed(() => transitionsFor(meta.value, record.value))
 
 // ── Workflow : ce que CET utilisateur peut faire sur CE document, demandé au serveur ───────────────────────────────
@@ -946,6 +944,7 @@ onBeforeUnmount(() => {
                   :read-only="!writable || states[n]!.readOnly"
                   :errors="errors"
                   :parent-values="values"
+                  :original="original"
                   :parent-fields="meta.fields"
                   :form-id="formId"
                   @update:model-value="edit(n, $event)"

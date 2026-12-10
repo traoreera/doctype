@@ -191,6 +191,15 @@ class TestViewsDefinition:
         d = parse_definition(dt())
         assert d.available_views() == ["list", "report", "dashboard"] and d.effective_views()["default"] == "list"
 
+    def test_a_doctype_with_an_image_field_offers_the_gallery(self):
+        raw = dt(fields=[*dt()["fields"], {"fieldname": "photo", "fieldtype": "Image"}], image_field="photo")
+        d = parse_definition({**raw, "views": {"default": "gallery"}})
+        assert d.available_views() == ["list", "gallery", "report", "dashboard"]
+        assert d.effective_views()["default"] == "gallery"
+
+        with pytest.raises(InvalidDefinition, match="views.default"):
+            parse_definition({**dt(), "views": {"default": "gallery"}})
+
     def test_declared_views_join_in_the_selectors_order(self):
         d = parse_definition(
             with_views(kanban={"field": "state"}, gantt={"start": "start", "end": "stop"}, calendar={"start": "start"}, default="kanban")

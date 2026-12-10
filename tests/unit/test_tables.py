@@ -136,13 +136,16 @@ class TestDefinition:
         with pytest.raises(InvalidDefinition, match=named):
             parse_definition({**self.BASE, "istable": True, **extra})
 
-    def test_no_nested_tables_and_no_read_only_condition_in_rows(self):
+    def test_no_nested_tables(self):
         nested = [{"fieldname": "t", "fieldtype": "Table", "options": "L"}]
         with pytest.raises(InvalidDefinition, match="imbriquées"):
             parse_definition({**self.BASE, "istable": True, "fields": nested})
+
+    def test_a_row_accepts_read_only_depends_on(self):
+        """Depuis le palier 90 : la condition se juge sur l'état ENREGISTRÉ de la ligne (par position) et du parent — voir
+        `test_row_conditions.py::TestReadOnlyDependsOnInRows` pour l'application."""
         cond = [{"fieldname": "a", "fieldtype": "Text"}, {"fieldname": "b", "fieldtype": "Text", "read_only_depends_on": "a"}]
-        with pytest.raises(InvalidDefinition, match="read_only_depends_on"):
-            parse_definition({**self.BASE, "istable": True, "fields": cond})
+        assert parse_definition({**self.BASE, "istable": True, "fields": cond})
 
     def test_a_child_has_no_grants(self):
         assert parse_definition(LINE).grant_specs() == {}

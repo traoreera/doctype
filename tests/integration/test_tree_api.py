@@ -52,18 +52,21 @@ async def test_the_forest_groups_each_document_under_its_parent(tmp_path):
         assert result["items"] == body["items"] and result["parent"] == body["parent"] and result["total"] == body["total"]
 
 
-async def test_a_cycle_is_rendered_as_roots_not_an_infinite_loop(tmp_path):
+async def test_a_cycle_is_refused_at_write_not_an_infinite_loop(tmp_path):
+    """Depuis le palier 90 : la boucle est refusée à l'écriture (`tree_cycle`) ; la forêt rend toujours les cycles déjà écrits
+    en racines (`TestForest.test_a_cycle_falls_back_to_roots`, côté service)."""
     async with boot_host(tmp_path, extra_doctypes=(NODE,)) as h:
         t = h.token(permissions=GRANTS)
         a = await make(h, t, "A")
         b = await make(h, t, "B", a)
-        # `a` devient l'enfant de `b` : b -> a -> b. Un Link se vérifie à l'écriture, pas l'acyclicité de l'arbre.
         got = (await h.http("GET", f"/doc/Node/{a}", token=t)).json()
         r = await h.http("PUT", f"/doc/Node/{a}", token=t, json={"version": got["version"], "data": {"title": "A", "parent_node": b}})
-        assert r.status_code == 200, r.text
+        assert r.status_code == 422, r.text
+        assert r.json()["detail"]["details"][0]["type"] == "tree_cycle"
         body = (await h.http("GET", "/tree/Node", token=t)).json()
-        # Les deux sortent en racines : on ne boucle pas, et rien ne disparaît sans le dire.
-        assert {n["name"] for n in body["items"]} == {a, b}
+        # Rien n'a bougé : `a` reste racine, `b` son enfant.
+        assert [n["name"] for n in body["items"]] == [a]
+        assert body["items"][0]["children"][0]["name"] == b
 
 
 async def test_a_submitted_document_still_appears_in_the_forest(tmp_path):

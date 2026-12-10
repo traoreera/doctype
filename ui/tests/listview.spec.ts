@@ -166,6 +166,20 @@ describe('la page d’un type : le choix de la vue', () => {
     expect(w.find('[data-testid="view-list"]').attributes('aria-checked')).toBe('true')
   })
 
+  it('un DocType avec image_field propose une galerie paginée', async () => {
+    const meta: DocTypeMeta = {
+      ...TASK,
+      image_field: 'photo',
+      fields: [...TASK.fields, { fieldname: 'photo', fieldtype: 'Image', required: false, hidden: false, in_list_view: false }],
+      views: { ...TASK.views!, available: ['list', 'gallery', 'report', 'dashboard', 'kanban', 'calendar', 'gantt'] },
+    }
+    const { w, list } = await open('/app/Task?view=gallery', { Task: meta })
+    expect(list).toHaveBeenCalled()
+    expect(w.find('[data-testid="view-gallery"]').attributes('aria-checked')).toBe('true')
+    expect(w.find('[data-testid="gallery-card-t1"]').exists()).toBe(true)
+    expect(w.find('[data-testid="gallery-open-t1"]').exists()).toBe(true)
+  })
+
   it('l’adresse choisit la vue, et chaque vue se montre', async () => {
     const shown = async (view: string, probe: string) => {
       const { w } = await open(`/app/Task?view=${view}`)
@@ -358,6 +372,11 @@ describe('la page d’un type : importer un CSV', () => {
     await openMore(reader.w)
     expect(menuItem('import-csv')).toBeNull()
     expect(document.body.querySelector('[data-testid="import-dialog"]')).toBeNull()
+    reader.w.unmount()
+    document.body.innerHTML = ''
+    const noImport = await open('/app/Task', { Task: { ...TASK, rights: { ...TASK.rights, import: 'none' } } })
+    await openMore(noImport.w)
+    expect(menuItem('import-csv')).toBeNull()
   })
 })
 
@@ -408,7 +427,7 @@ describe('la liste d’un type à workflow', () => {
 })
 
 describe('le menu contextuel du bureau', () => {
-  const SUBMITTABLE: DocTypeMeta = { ...ORDER, rights: { ...ORDER.rights, submit: 'all', cancel: 'all' } }
+  const SUBMITTABLE: DocTypeMeta = { ...ORDER, rights: { ...ORDER.rights, submit: 'all', cancel: 'all', print: 'all' } }
   const desktop = (): DeskHost => ({ ...browserHost(), kind: 'desktop' })
 
   async function rightClick(w: ReturnType<typeof mount>): Promise<void> {

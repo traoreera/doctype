@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from copy import copy
 import json
 import re
 from dataclasses import dataclass
@@ -20,6 +21,7 @@ from .extensions import Extension, merge, parse_extension, target_problem
 from .mapping import mappable_types, same_number_kind
 from .compute import compute_order, compute_problems, parse_compute
 from .print_data import PrintSource, compile_source
+from .reports import ReportDefinition, ReportRegistry
 from .printing import parse_template, template_fields_problems
 from .schema import LINK_FILTER_REF, NAMING_FIELD_TYPES, PARENT_PREFIX, DocTypeDef, NamingTemplate, parse_definition
 from .translations import Translations
@@ -120,9 +122,21 @@ class DocTypeRegistry:
         # États : des données calculées par un plugin, qu'il imprime sans qu'elles soient un DocType (`print_data.py`, §15).
         # Nom `<plugin>.<état>` -> source compilée. Un gabarit livré peut viser un état comme il vise un type.
         self._print_sources: dict[str, PrintSource] = {}
+        self._reports = ReportRegistry()  # rapports déclaratifs fournis par les plugins, sans SQL ni code exécutable
         self._waiting: dict[str, tuple[DocTypeDef, str, str | None]] = {}  # DocType -> (définition d'origine, source, propriétaire)
         self._broken: dict[str, list[str]] = {}
         self._peered: set[str] = set()  # chargés avec `peers=True` : eux seuls peuvent être incomplets (une cible absente ailleurs est une erreur de chargement)
+
+    def clone(self) -> "DocTypeRegistry":
+        """Copie le registre pour y ajouter une définition isolée (p. ex. un DocType propre à un tenant)."""
+        cloned = copy(self)
+        for name, value in vars(self).items():
+            if isinstance(value, dict):
+                setattr(cloned, name, value.copy())
+            elif isinstance(value, set):
+                setattr(cloned, name, value.copy())
+        cloned._reports = self._reports.clone()
+        return cloned
 
     def register(self, defn: DocTypeDef, *, source: str = "<code>", owner: str | None = None) -> CompiledDocType:
         """Enregistre un DocType. Les DocTypes enfants qu'il cite (champs Table) doivent l'être AVANT lui.
@@ -368,6 +382,7 @@ class DocTypeRegistry:
             del self._print_templates[key]
         for name in [n for n, s in self._print_sources.items() if s.owner == owner]:
             del self._print_sources[name]
+        self._reports.unregister_owner(owner)
         self._drop_extensions(owner)
         for name in [n for n, who in self._workspace_owners.items() if who == owner]:
             self._workspaces.pop(name, None)
@@ -507,6 +522,14 @@ class DocTypeRegistry:
             parsed[made.name] = made
         self._print_sources.update(parsed)
         return sorted(parsed)
+
+    def load_reports(self, directory: Path, *, owner: str) -> list[str]:
+        """Charge les rapports déclaratifs d'un plugin après ses DocTypes : `reports/*.yaml`, sans SQL ni code libre."""
+        definitions = {name: compiled.definition for name, compiled in self._items.items()}
+        return self._reports.load_dir(Path(directory), owner=owner, definitions=definitions)
+
+    def reports(self) -> ReportRegistry:
+        return self._reports
 
     def register_print_source(self, raw: object, *, owner: str) -> PrintSource:
         """Un état déclaré en CODE (le schéma est un dict) : pour un plugin qui construit ses colonnes au chargement."""
@@ -1147,6 +1170,13 @@ class DocTypeChannel:
         names = self._registry.load_workspaces(Path(directory), owner=owner)
         if self._log is not None:
             self._log.info("workspaces registered by plugin", plugin=owner, workspaces=names)
+        return names
+
+    def load_reports(self, owner: str, directory: str | Path) -> list[str]:
+        """Les rapports de données fournis par un plugin (`reports/*.yaml`) ; à charger après ses DocTypes."""
+        names = self._registry.load_reports(Path(directory), owner=owner)
+        if self._log is not None:
+            self._log.info("reports registered by plugin", plugin=owner, reports=names)
         return names
 
     def load_translations(self, owner: str, directory: str | Path) -> list[str]:

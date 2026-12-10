@@ -124,6 +124,8 @@ class DocEvent:
     # Les assignés OUVERTS au moment de l'écriture, quand la base ne les aura plus après le commit (une suppression les retire avec le
     # document) ; `None` : on les lit après le commit.
     assignees: tuple[str, ...] | None = None
+    # Provenance interne du contexte système : évite aux dispatchers de rejouer une automation sur sa propre mise à jour.
+    source: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -268,6 +270,15 @@ def make_rule_hook(documents: "DocumentService", channels: ChannelRegistry | Non
                     "field": "document_type", "type": "invalid_rule",
                     "msg": "Il faut pouvoir lire TOUS les documents de ce type pour en diffuser le contenu",
                 })
+            if CHANNELS.get(event.data.get("channel"), (True, False))[1]:
+                email = scope_for(target, event.ctx, "email")
+                async with documents._query(event.ctx) as q:
+                    email_restricted = await q.restricted(email)
+                if email.level != "all" or email_restricted:
+                    problems.append({
+                        "field": "channel", "type": "invalid_rule",
+                        "msg": "Il faut le grant email sur tous les documents de ce type pour envoyer des notifications par e-mail",
+                    })
         if problems:
             raise DocumentValidationError("La règle de notification est incomplète ou incohérente", code="invalid_rule", details=problems)
 

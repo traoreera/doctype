@@ -70,6 +70,8 @@ KIND_FORM = "form"
 KIND_DASHBOARD = "dashboard"
 # L'automate d'un type, resserré par l'organisation (jamais personnel : une approbation est partagée). Voir `validate_workflow_override`.
 KIND_WORKFLOW = "workflow"
+KIND_TENANT_DOCTYPE = "doctype_definition"
+KIND_TRANSLATION = "translation"
 # Gabarit d'impression de l'ORGANISATION (process/impression.md §2) : cible `<DocType>` ou `<DocType>:<nom>`.
 # Pas de couche PERSONNELLE : imprimer est institutionnel, pas personnel.
 KIND_PRINT = "print"

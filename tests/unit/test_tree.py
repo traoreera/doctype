@@ -87,16 +87,42 @@ class TestService:
         assert top["title"] == "Racine"
         assert list(descendants(top["children"])) == [child, grand]
 
-    async def test_a_cycle_is_rendered_as_roots_without_looping(self, db, tables):
+    async def test_a_cycle_is_refused_at_write(self, db, tables):
+        """Depuis le palier 90 : la boucle ne se crée plus (elle reste rendue en racines à la lecture pour les données déjà écrites,
+        `TestForest.test_a_cycle_falls_back_to_roots`)."""
         svc = service(db, tables)
         a = await node(svc, "A")
         b = await node(svc, "B", a)
-        # `a` devient l'enfant de `b` : b -> a -> b. Un Link se vérifie à l'écriture, pas l'acyclicité de l'arbre.
         version = (await svc.get(READ, "Node", a))["version"]
-        await svc.update(WRITE, "Node", a, {"title": "A", "parent_node": b}, version)
-        body = await svc.tree(READ, "Node")
-        assert {n["name"] for n in body["items"]} == {a, b}
-        assert all(not n["children"] for n in body["items"])
+        with pytest.raises(ValidationFailed) as e:
+            await svc.update(WRITE, "Node", a, {"title": "A", "parent_node": b}, version)
+        assert e.value.details == [{"field": "parent_node", "msg": "Ce parent créerait une boucle dans l'arborescence", "type": "tree_cycle"}]
+
+    async def test_a_self_parent_is_refused_at_write(self, db, tables):
+        svc = service(db, tables)
+        a = await node(svc, "A")
+        version = (await svc.get(READ, "Node", a))["version"]
+        with pytest.raises(ValidationFailed) as e:
+            await svc.update(WRITE, "Node", a, {"title": "A", "parent_node": a}, version)
+        assert e.value.details[0]["type"] == "tree_cycle"
+
+    async def test_an_unchanged_parent_is_not_rejudged(self, db, tables):
+        """Comme les liens : une valeur déjà en place n'est pas recontrôlée — même si l'ascendance a changé entre-temps."""
+        svc = service(db, tables)
+        a = await node(svc, "A")
+        b = await node(svc, "B", a)
+        version = (await svc.get(READ, "Node", b))["version"]
+        assert (await svc.update(WRITE, "Node", b, {"title": "B2", "parent_node": a}, version))["name"] == b
+
+    async def test_a_tree_deeper_than_the_bound_is_refused(self, db, tables, monkeypatch):
+        monkeypatch.setattr("xcore_doctype.document.MAX_TREE_DEPTH", 2)
+        svc = service(db, tables)
+        n0 = await node(svc, "n0")
+        n1 = await node(svc, "n1", n0)
+        n2 = await node(svc, "n2", n1)  # n1->n0 : deux ancêtres, à la borne
+        with pytest.raises(ValidationFailed) as e:
+            await node(svc, "n3", n2)  # n2->n1->n0 : trois ancêtres, au-delà
+        assert e.value.details[0]["type"] == "tree_too_deep"
 
     async def test_a_non_tree_type_is_refused(self, db, tables):
         with pytest.raises(ValidationFailed, match="arborescent"):

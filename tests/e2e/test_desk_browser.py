@@ -34,8 +34,8 @@ PLUGIN_DIR = Path(xcore_doctype.__file__).parent / "plugin_dir"
 SECRET = "e2e-browser-secret"
 PREFIX = "/app/xcore-doctype"
 GRANTS = (
-    [f"sales:{t}:{a}" for t in ("customer", "country", "invoice") for a in ("read", "write", "delete")]
-    + [f"stock:{t}:{a}" for t in ("item", "warehouse", "stock_entry") for a in ("read", "write", "delete")]
+    [f"sales:{t}:{a}" for t in ("customer", "country", "invoice") for a in ("read", "write", "delete", "import", "export", "print", "email")]
+    + [f"stock:{t}:{a}" for t in ("item", "warehouse", "stock_entry") for a in ("read", "write", "delete", "import", "export", "print", "email")]
     + ["stock:stock_entry:submit", "stock:stock_entry:cancel", "stock:stock_ledger_entry:read", "stock:bin:read"]
     + [f"biblio:{t}:{a}" for t in ("livre", "emprunt") for a in ("read", "write", "delete")]
     + [f"flux:demande:{a}" for a in ("read", "write", "delete", "workflow_soumettre", "workflow_approuver", "workflow_refuser", "workflow_reprendre")]

@@ -176,7 +176,9 @@ async def test_a_parent_waits_for_its_peers_table_invisible_but_with_its_grants_
     assert not reg.has("Order")
     with pytest.raises(NotFound):
         await svc.list(ALICE, "Order")
-    assert {g["name"] for g in GrantCatalog(reg).for_plugin("sell")} == {"sell:order:read", "sell:order:write", "sell:order:delete"}
+    assert {g["name"] for g in GrantCatalog(reg).for_plugin("sell")} == {
+        f"sell:order:{action}" for action in ("read", "write", "delete", "import", "export", "print", "email")
+    }
     channel.load_workspaces("sell", sell.parent / "sell_ws")  # son espace cite Order : accepté, invisible jusqu'à son arrivée
     channel.load_dir("acct", acct, peers=True)
     assert reg.has("Order") and reg.owner_of("Order") == "sell" and reg.waiting() == {}

@@ -46,7 +46,7 @@ MAX_JSON_DEPTH = 16
 MAX_PASSWORD = 1000
 TIME_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d:[0-5]\d$")
 CODE_LANGUAGES = ("text", "python", "javascript", "json", "yaml", "html", "sql", "markdown", "shell")
-TEXT_FORMATS = ("email", "phone", "url")
+TEXT_FORMATS = ("email", "phone", "url", "ean13", "upc", "code39", "code128")
 NOW = "now"  # défaut d'un Datetime : l'instant de la création (comme `today` pour une Date)
 
 
@@ -80,6 +80,39 @@ def text_format(kind: str, value: str) -> str:
         raise ValueError("numéro de téléphone attendu (chiffres, espaces, + ( ) . -)")
     if kind == "url" and not URL_RE.match(value):
         raise ValueError("adresse web attendue (http:// ou https://)")
+    if kind in BARCODE_DIGITS or kind in BARCODE_TEXT:
+        barcode(value, kind)
+    return value
+
+
+# Code-barres : `ean13` (13 chiffres, chiffre de contrôle mod 10) et `upc` (12 chiffres, même calcul, poids différents) ; `code39` et `code128` n'ont pas de
+# chiffre de contrôle obligatoire, on borne le jeu de caractères et la longueur. Le Desk saisit comme un texte (un lecteur code-barres tape puis valide).
+BARCODE_DIGITS = ("ean13", "upc")
+BARCODE_TEXT = ("code39", "code128")
+BARCODE_LENGTHS = {"ean13": 13, "upc": 12}
+CODE39_RE = re.compile(r"^[0-9A-Z\-\. $/+%]{1,48}$")
+CODE128_RE = re.compile(r"^[\x20-\x7e]{1,48}$")
+
+
+def _check_digit(data: str, weights: tuple[int, ...]) -> int:
+    return (10 - sum(int(d) * w for d, w in zip(data, weights)) % 10) % 10
+
+
+def barcode(value: str, kind: str) -> str:
+    """Le code-barres est valide pour sa symbologie ou `ValueError` (aucune normalisation : on refuse, on ne corrige pas)."""
+    if kind in BARCODE_DIGITS:
+        n = BARCODE_LENGTHS[kind]
+        if len(value) != n or not value.isdigit():
+            raise ValueError(f"code-barres {kind} attendu : {n} chiffres")
+        weights = (1, 3) * (n // 2) if kind == "ean13" else (3, 1) * 6
+        if _check_digit(value[: n - 1], weights[: n - 1]) != int(value[-1]):
+            raise ValueError(f"chiffre de contrôle invalide pour un code-barres {kind}")
+    elif kind == "code39":
+        if not CODE39_RE.match(value):
+            raise ValueError("code-barres Code 39 attendu : chiffres, majuscules et - . espace $ / + %")
+    elif kind == "code128":
+        if not CODE128_RE.match(value):
+            raise ValueError("code-barres Code 128 attendu : caractères imprimables ASCII")
     return value
 
 

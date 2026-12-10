@@ -20,18 +20,20 @@ from fastapi import APIRouter
 from xcore.kernel.tenancy.services import TenantAwareDB
 from xcore.sdk import AutoDispatchMixin, TrustedBase, action, error, ok
 
+from .api.apikeys import build_apikeys_router
 from .api.desk import DeskSettings, build_desk_router
 from .desk_extensions import DeskExtensions
 from .api.collab import build_collab_router
 from .api.files import build_file_library_router, build_files_router, build_preferences_router, build_public_files_router
+from .apikeys import ApiKeyService
 from .api.http import build_router
 from .api.jobs import build_jobs_router
 from .api.print import build_print_router
-from .context import ContextSettings, RequestContext, ipc_operator
+from .context import ContextSettings, RequestContext, ipc_operator, register_api_key_resolver, unregister_api_key_resolver
 from .db.access import create_system_tables, ensure_async_database
 from .db.rls import ensure_rls
 from .db.tables import SystemTables, build_system_tables
-from .document import DocumentService, SystemReaders
+from .document import DocumentService, SystemReaders, TenantDocumentProxy, TenantServiceProxy
 from .writer import DocumentWriters
 from .file_library import FileLibrary
 from .file_service import FileService
@@ -51,6 +53,10 @@ from .notifier import DEFAULT_ACTION as NOTIFY_ACTION, DEFAULT_PLUGIN as NOTIFY_
 from .user_permissions import make_user_permission_hooks
 from .notification_rules import RULE_HOOK, ExtensionMailer, Mailer, NoMailer, NotificationRules, make_rule_hook
 from .flow_nodes_service import FlowNodes
+from .auto_assignments import AutoAssignments, RULE_HOOK as ASSIGNMENT_RULE_HOOK, make_assignment_rule_hook
+from .automations import Automations
+from .recurring_documents import RecurringDocuments, RULE_HOOK as RECURRENCE_RULE_HOOK, RUN_HOOK as RECURRENCE_RUN_HOOK, make_recurring_rule_hook, make_recurring_run_hook
+from .email_reports import EmailReports, RULE_HOOK as EMAIL_REPORT_RULE_HOOK, TASK_NAME as EMAIL_REPORT_TASK, make_email_report_hook
 from .preferences import Preferences
 from .hooks import ActionHooks, HookRegistry, HookSettings
 from .registry import DocTypeChannel, DocTypeRegistry
@@ -90,8 +96,15 @@ class Plugin(AutoDispatchMixin, TrustedBase):
     file_library: FileLibrary | None = None
     printer: PrintService | None = None
     jobs: JobService | None = None
+    api_keys: ApiKeyService | None = None
     channels: ChannelRegistry | None = None
     documents: DocumentService | None = None
+    request_documents: TenantDocumentProxy | None = None
+    request_collaboration: TenantServiceProxy | None = None
+    request_file_library: TenantServiceProxy | None = None
+    request_printer: TenantServiceProxy | None = None
+    auto_assignments: AutoAssignments | None = None
+    automations: Automations | None = None
     _tables: SystemTables | None = None
     _settings: ContextSettings | None = None
     _router: APIRouter | None = None
@@ -243,14 +256,16 @@ class Plugin(AutoDispatchMixin, TrustedBase):
             hooks=hook_registry, actions=actions, events=self.ctx.events, hook_settings=hook_settings,
             timezone=_timezone(block.get("timezone", "UTC")), rls=rls, sources=sources, sealer=self._sealer(block.get("secret_key")),
         )
+        self.request_documents = TenantDocumentProxy(self.documents)
         file_service = FileService(self.documents, self._blob_store(block.get("files")), self._url_signer(block.get("files")))
+        tenant_files = TenantServiceProxy(file_service, self.documents)
         self.documents.files = file_service  # pour libérer les fichiers qu'un document ne cite plus
         desk = DeskSettings.from_plugin_config(config)
         self._developer = desk.developer_mode
         # Deux routeurs frères : l'API exige une identité sur chaque route, le Desk est public (fichiers statiques seulement).
         root = APIRouter()
         root.include_router(build_router(self.documents, self._settings, developer=desk.developer_mode))
-        root.include_router(build_files_router(file_service, self._settings))  # téléverser, liens signés : une identité est exigée
+        root.include_router(build_files_router(tenant_files, self._settings))  # téléverser, liens signés : une identité est exigée
         self.documents.realtime = self._realtime(block.get("realtime"))
         self.documents.flows = self._flows(block.get("flows"))  # ce qui suit une transition (`flow:` dans le workflow), chez xflow
         directory = self._directory(block.get("directory"))
@@ -258,21 +273,36 @@ class Plugin(AutoDispatchMixin, TrustedBase):
         self.channels = ChannelRegistry(self.logger)
         notifier = ChannelNotifier(bell, self.channels, directory)  # assignations, mentions, partages : la cloche, puis les canaux qui écoutent tout
         collab = CollaborationService(self.documents, file_service, directory, notifier)
+        self.request_collaboration = TenantServiceProxy(collab, self.documents)
         # Les règles de notification de l'organisation (DocType `Notification Rule` du plugin `system`) : cloche et e-mail, après le commit.
         rules = NotificationRules(self.documents, directory=directory, notifier=bell, channels=self.channels, logger=self.logger,
                                   **self._rule_delivery(block.get("notifications")))
         self.documents.notifications = rules
         hook_registry.register(RULE_HOOK, make_rule_hook(self.documents, self.channels), owner=self.ctx.name)
+        self.auto_assignments = AutoAssignments(self.documents, self.request_collaboration, logger=self.logger)
+        self.documents.assignments = self.auto_assignments
+        hook_registry.register(ASSIGNMENT_RULE_HOOK, make_assignment_rule_hook(self.documents, self.request_collaboration), owner=self.ctx.name)
+        self.automations = Automations(self.documents, self.request_collaboration, notifier, directory, logger=self.logger)
+        self.documents.automations = self.automations
+        hook_registry.register(RECURRENCE_RULE_HOOK, make_recurring_rule_hook(self.documents), owner=self.ctx.name)
+        hook_registry.register(RECURRENCE_RUN_HOOK, make_recurring_run_hook(self.documents), owner=self.ctx.name)
+        try:
+            email_service = self.get_service("ext.email")
+        except Exception:
+            email_service = None
+        hook_registry.register(EMAIL_REPORT_RULE_HOOK, make_email_report_hook(self.documents, registry.reports(), directory, email_service), owner=self.ctx.name)
         # Les permissions utilisateur (DocType `User Permission` du plugin `system`) : cohérentes, et le membre traduit par l'annuaire.
         for hook_name, hook in make_user_permission_hooks(self.documents, directory).items():
             hook_registry.register(hook_name, hook, owner=self.ctx.name)
         self.collaboration = collab
-        root.include_router(build_collab_router(collab, self._settings))  # commentaires, assignations, pièces jointes
+        root.include_router(build_collab_router(self.request_collaboration, self._settings))  # commentaires, assignations, pièces jointes
         self.file_library = FileLibrary(self.documents, collab)
-        root.include_router(build_file_library_router(self.file_library, self._settings))  # l'écran « Fichiers » : lister, détacher
+        self.request_file_library = TenantServiceProxy(self.file_library, self.documents)
+        root.include_router(build_file_library_router(self.request_file_library, self._settings))  # l'écran « Fichiers » : lister, détacher
         root.include_router(build_preferences_router(Preferences(self.documents, file_service), self._settings))  # nom, logo, couleur de l'organisation
         self.printer = PrintService(self.documents, file_service)
-        root.include_router(build_print_router(self.printer, self._settings))  # imprimer : aperçu HTML et PDF (process/impression.md)
+        self.request_printer = TenantServiceProxy(self.printer, self.documents)
+        root.include_router(build_print_router(self.request_printer, self._settings))  # imprimer : aperçu HTML et PDF (process/impression.md)
         root.include_router(build_public_files_router(file_service))  # servir : la signature de l'URL fait foi (pas de jeton dans une balise <img>)
         desk_extensions = DeskExtensions(desk.extensions, self.logger)  # D28 : ce que les plugins livrent au Desk, filtré par l'opérateur
         if desk.enabled:
@@ -311,9 +341,18 @@ class Plugin(AutoDispatchMixin, TrustedBase):
             presence=self.documents.presence, types_of=_stored_types(registry), timezone=_timezone(block.get("timezone", "UTC")),
             recurring=jobs_block.get("recurring", True) is not False,
         )
+        recurring_documents = RecurringDocuments(self.documents, logger=self.logger)
+        self.jobs.register("system", "recurring_documents", recurring_documents.run, daily_at="02:30", keep_days=30)
+        email_reports = EmailReports(self.documents, registry.reports(), email_service, directory, logger=self.logger)
+        self.jobs.register("system", EMAIL_REPORT_TASK.rsplit(".", 1)[1], email_reports.run, daily_at="03:30", keep_days=30)
         self.documents.jobs = self.jobs
         self.ctx.services[JOBS_SERVICE] = self.jobs
         root.include_router(build_jobs_router(self.jobs, self._settings))
+        # Clés d'API (apikeys.py) : la gestion en routes `/api-keys`, et le résolveur qui fait d'un `Bearer xdtk_…` un principal
+        # sur TOUTES les routes HTTP (le `http_context` de chaque routeur passe par lui).
+        self.api_keys = ApiKeyService(db, self._tables, caller=self.ctx.caller, plugin_name=self.ctx.name)
+        register_api_key_resolver(self.api_keys.principal)
+        root.include_router(build_apikeys_router(self.api_keys, self._settings))
         if jobs_block.get("enabled", True) is not False:
             self.jobs.start()  # c'est aussi la REPRISE : ce qu'un arrêt a laissé en cours repart ici
         # ...et y déclarent un canal de notification (WhatsApp…) : ce que la cloche reçoit, et ce que les règles leur adressent.
@@ -421,12 +460,18 @@ class Plugin(AutoDispatchMixin, TrustedBase):
         return UrlSigner(secret)
 
     async def on_unload(self) -> None:
+        unregister_api_key_resolver()
+        self.api_keys = None
         if self.jobs is not None:
             await self.jobs.close()  # AVANT le reste : une tâche en cours est rendue tant que ses services existent encore
             self.ctx.services.pop(JOBS_SERVICE, None)
             self.jobs = None
         if self.documents is not None and self.documents.notifications is not None:
             await self.documents.notifications.close()
+        if self.auto_assignments is not None:
+            await self.auto_assignments.close()
+        if self.automations is not None:
+            await self.automations.close()
         if self.documents is not None:
             await self.documents.flows.close()
         if self.channels is not None:
@@ -444,7 +489,7 @@ class Plugin(AutoDispatchMixin, TrustedBase):
             self.ctx.services.pop(DOCUMENTS_SERVICE, None)
             self.ctx.services.pop(WRITER_SERVICE, None)
             self.ctx.services.pop(PRINT_SERVICE, None)
-        self.registry = self.hook_registry = self.grant_catalog = self.documents = self._tables = self._router = self.collaboration = self.file_library = self.printer = self.channels = None
+        self.registry = self.hook_registry = self.grant_catalog = self.documents = self.request_documents = self.request_collaboration = self.request_file_library = self.request_printer = self.auto_assignments = self.automations = self._tables = self._router = self.collaboration = self.file_library = self.printer = self.channels = self.api_keys = None
 
     def get_router(self) -> APIRouter | None:
         return self._router
@@ -454,7 +499,10 @@ class Plugin(AutoDispatchMixin, TrustedBase):
 
     @action("meta.list")
     async def meta_list(self, payload: dict) -> dict:
-        return await self._run("meta.list", lambda ctx: _done(items=self.documents.list_meta(ctx)))
+        async def op(ctx: RequestContext) -> dict:
+            return _done(items=await self.request_documents.fetch_meta_list(ctx))
+
+        return await self._run("meta.list", op)
 
     @action("meta.flow_catalog")
     async def meta_flow_catalog(self, payload: dict) -> dict:
@@ -479,28 +527,28 @@ class Plugin(AutoDispatchMixin, TrustedBase):
     @action("meta.workspaces")
     async def meta_workspaces(self, payload: dict) -> dict:
         async def op(ctx: RequestContext) -> dict:
-            return {"items": await self.documents.fetch_workspaces(ctx)}
+            return {"items": await self.request_documents.fetch_workspaces(ctx)}
 
         return await self._run("meta.workspaces", op)
 
     @action("meta.get")
     async def meta_get(self, payload: dict) -> dict:
         async def op(ctx: RequestContext) -> dict:
-            return {"meta": await self.documents.fetch_meta(ctx, _need(payload, "doctype"))}
+            return {"meta": await self.request_documents.fetch_meta(ctx, _need(payload, "doctype"))}
 
         return await self._run("meta.get", op)
 
     @action("doc.get")
     async def doc_get(self, payload: dict) -> dict:
         async def op(ctx: RequestContext) -> dict:
-            return {"doc": await self.documents.get(ctx, _need(payload, "doctype"), _need(payload, "name"))}
+            return {"doc": await self.request_documents.get(ctx, _need(payload, "doctype"), _need(payload, "name"))}
 
         return await self._run("doc.get", op)
 
     @action("doc.list")
     async def doc_list(self, payload: dict) -> dict:
         async def op(ctx: RequestContext) -> dict:
-            return await self.documents.list(
+            return await self.request_documents.list(
                 ctx,
                 _need(payload, "doctype"),
                 filters=payload.get("filters"),
@@ -515,7 +563,7 @@ class Plugin(AutoDispatchMixin, TrustedBase):
     @action("doc.aggregate")
     async def doc_aggregate(self, payload: dict) -> dict:
         async def op(ctx: RequestContext) -> dict:
-            return await self.documents.aggregate(
+            return await self.request_documents.aggregate(
                 ctx,
                 _need(payload, "doctype"),
                 group_by=payload.get("group_by"),
@@ -531,7 +579,7 @@ class Plugin(AutoDispatchMixin, TrustedBase):
     @action("doc.search")
     async def doc_search(self, payload: dict) -> dict:
         async def op(ctx: RequestContext) -> dict:
-            return await self.documents.search(
+            return await self.request_documents.search(
                 ctx, _need(payload, "doctype"), payload.get("q", ""), limit=payload.get("limit", 10),
                 docstatus=payload.get("docstatus"), filters=payload.get("filters")
             )
@@ -541,14 +589,14 @@ class Plugin(AutoDispatchMixin, TrustedBase):
     @action("doc.global_search")
     async def doc_global_search(self, payload: dict) -> dict:
         async def op(ctx: RequestContext) -> dict:
-            return await self.documents.global_search(ctx, payload.get("q", ""), limit=payload.get("limit", 10))
+            return await self.request_documents.global_search(ctx, payload.get("q", ""), limit=payload.get("limit", 10))
 
         return await self._run("doc.global_search", op)
 
     @action("doc.history")
     async def doc_history(self, payload: dict) -> dict:
         async def op(ctx: RequestContext) -> dict:
-            return await self.documents.history(
+            return await self.request_documents.history(
                 ctx, _need(payload, "doctype"), _need(payload, "name"),
                 limit=payload.get("limit", 20), offset=payload.get("offset", 0),
             )
@@ -637,21 +685,21 @@ class Plugin(AutoDispatchMixin, TrustedBase):
     @action("doc.tree")
     async def doc_tree(self, payload: dict) -> dict:
         async def op(ctx: RequestContext) -> dict:
-            return await self.documents.tree(ctx, _need(payload, "doctype"))
+            return await self.request_documents.tree(ctx, _need(payload, "doctype"))
 
         return await self._run("doc.tree", op)
 
     @action("doc.views.list")
     async def doc_views_list(self, payload: dict) -> dict:
         async def op(ctx: RequestContext) -> dict:
-            return await self.documents.list_saved_views(ctx, _need(payload, "doctype"))
+            return await self.request_documents.list_saved_views(ctx, _need(payload, "doctype"))
 
         return await self._run("doc.views.list", op)
 
     @action("doc.views.save")
     async def doc_views_save(self, payload: dict) -> dict:
         async def op(ctx: RequestContext) -> dict:
-            return await self.documents.save_saved_view(
+            return await self.request_documents.save_saved_view(
                 ctx, _need(payload, "doctype"), _need(payload, "name"),
                 label=payload.get("label"), kind=payload.get("kind", "list"), config=payload.get("config"),
                 is_default=payload.get("is_default", False), previous=payload.get("previous"),
@@ -662,112 +710,112 @@ class Plugin(AutoDispatchMixin, TrustedBase):
     @action("doc.views.delete")
     async def doc_views_delete(self, payload: dict) -> dict:
         async def op(ctx: RequestContext) -> dict:
-            return await self.documents.delete_saved_view(ctx, _need(payload, "doctype"), _need(payload, "name"))
+            return await self.request_documents.delete_saved_view(ctx, _need(payload, "doctype"), _need(payload, "name"))
 
         return await self._run("doc.views.delete", op)
 
     @action("doc.override.form.get")
     async def doc_override_form_get(self, payload: dict) -> dict:
         async def op(ctx: RequestContext) -> dict:
-            return await self.documents.form_override(ctx, _need(payload, "doctype"))
+            return await self.request_documents.form_override(ctx, _need(payload, "doctype"))
 
         return await self._run("doc.override.form.get", op)
 
     @action("doc.override.form.save")
     async def doc_override_form_save(self, payload: dict) -> dict:
         async def op(ctx: RequestContext) -> dict:
-            return await self.documents.save_form_override(ctx, _need(payload, "doctype"), payload.get("config"))
+            return await self.request_documents.save_form_override(ctx, _need(payload, "doctype"), payload.get("config"))
 
         return await self._run("doc.override.form.save", op)
 
     @action("doc.override.form.delete")
     async def doc_override_form_delete(self, payload: dict) -> dict:
         async def op(ctx: RequestContext) -> dict:
-            return await self.documents.delete_form_override(ctx, _need(payload, "doctype"))
+            return await self.request_documents.delete_form_override(ctx, _need(payload, "doctype"))
 
         return await self._run("doc.override.form.delete", op)
 
     @action("doc.override.workflow.get")
     async def doc_override_workflow_get(self, payload: dict) -> dict:
         async def op(ctx):
-            return await self.documents.workflow_override(ctx, _need(payload, "doctype"))
+            return await self.request_documents.workflow_override(ctx, _need(payload, "doctype"))
 
         return await self._run("doc.override.workflow.get", op)
 
     @action("doc.override.workflow.save")
     async def doc_override_workflow_save(self, payload: dict) -> dict:
         async def op(ctx):
-            return await self.documents.save_workflow_override(ctx, _need(payload, "doctype"), payload.get("config"))
+            return await self.request_documents.save_workflow_override(ctx, _need(payload, "doctype"), payload.get("config"))
 
         return await self._run("doc.override.workflow.save", op)
 
     @action("doc.override.workflow.delete")
     async def doc_override_workflow_delete(self, payload: dict) -> dict:
         async def op(ctx):
-            return await self.documents.delete_workflow_override(ctx, _need(payload, "doctype"))
+            return await self.request_documents.delete_workflow_override(ctx, _need(payload, "doctype"))
 
         return await self._run("doc.override.workflow.delete", op)
 
     @action("doc.override.dashboard.save")
     async def doc_override_dashboard_save(self, payload: dict) -> dict:
         async def op(ctx: RequestContext) -> dict:
-            return await self.documents.save_dashboard_override(ctx, _need(payload, "doctype"), payload.get("config"), payload.get("scope", "org"))
+            return await self.request_documents.save_dashboard_override(ctx, _need(payload, "doctype"), payload.get("config"), payload.get("scope", "org"))
 
         return await self._run("doc.override.dashboard.save", op)
 
     @action("doc.override.dashboard.delete")
     async def doc_override_dashboard_delete(self, payload: dict) -> dict:
         async def op(ctx: RequestContext) -> dict:
-            return await self.documents.delete_dashboard_override(ctx, _need(payload, "doctype"), payload.get("scope", "org"))
+            return await self.request_documents.delete_dashboard_override(ctx, _need(payload, "doctype"), payload.get("scope", "org"))
 
         return await self._run("doc.override.dashboard.delete", op)
 
     @action("doc.override.workspace.save")
     async def doc_override_workspace_save(self, payload: dict) -> dict:
         async def op(ctx: RequestContext) -> dict:
-            return await self.documents.save_workspace_override(ctx, _need(payload, "name"), payload.get("config"), payload.get("scope", "org"))
+            return await self.request_documents.save_workspace_override(ctx, _need(payload, "name"), payload.get("config"), payload.get("scope", "org"))
 
         return await self._run("doc.override.workspace.save", op)
 
     @action("doc.override.workspace.delete")
     async def doc_override_workspace_delete(self, payload: dict) -> dict:
         async def op(ctx: RequestContext) -> dict:
-            return await self.documents.delete_workspace_override(ctx, _need(payload, "name"), payload.get("scope", "org"))
+            return await self.request_documents.delete_workspace_override(ctx, _need(payload, "name"), payload.get("scope", "org"))
 
         return await self._run("doc.override.workspace.delete", op)
 
     @action("doc.collab.get")
     async def doc_collab_get(self, payload: dict) -> dict:
         async def op(ctx: RequestContext) -> dict:
-            return await self.collaboration.get(ctx, _need(payload, "doctype"), _need(payload, "name"))
+            return await self.request_collaboration.get(ctx, _need(payload, "doctype"), _need(payload, "name"))
 
         return await self._run("doc.collab.get", op)
 
     @action("doc.comment.add")
     async def doc_comment_add(self, payload: dict) -> dict:
         async def op(ctx: RequestContext) -> dict:
-            return await self.collaboration.add_comment(ctx, _need(payload, "doctype"), _need(payload, "name"), payload.get("content"))
+            return await self.request_collaboration.add_comment(ctx, _need(payload, "doctype"), _need(payload, "name"), payload.get("content"))
 
         return await self._run("doc.comment.add", op)
 
     @action("doc.users.resolve")
     async def doc_users_resolve(self, payload: dict) -> dict:
         async def op(ctx: RequestContext) -> dict:
-            return await self.collaboration.resolve(ctx, payload.get("ids"))
+            return await self.request_collaboration.resolve(ctx, payload.get("ids"))
 
         return await self._run("doc.users.resolve", op)
 
     @action("doc.mentionable")
     async def doc_mentionable(self, payload: dict) -> dict:
         async def op(ctx: RequestContext) -> dict:
-            return await self.collaboration.mentionable(ctx, _need(payload, "doctype"), _need(payload, "name"), q=payload.get("q", ""))
+            return await self.request_collaboration.mentionable(ctx, _need(payload, "doctype"), _need(payload, "name"), q=payload.get("q", ""))
 
         return await self._run("doc.mentionable", op)
 
     @action("doc.assign")
     async def doc_assign(self, payload: dict) -> dict:
         async def op(ctx: RequestContext) -> dict:
-            return await self.collaboration.assign(
+            return await self.request_collaboration.assign(
                 ctx, _need(payload, "doctype"), _need(payload, "name"),
                 assignee=payload.get("assignee"), description=payload.get("description"), due_date=payload.get("due_date"),
             )
@@ -777,7 +825,7 @@ class Plugin(AutoDispatchMixin, TrustedBase):
     @action("doc.assign.many")
     async def doc_assign_many(self, payload: dict) -> dict:
         async def op(ctx: RequestContext) -> dict:
-            return await self.collaboration.assign_many(
+            return await self.request_collaboration.assign_many(
                 ctx, _need(payload, "doctype"), payload.get("names"),
                 assignee=payload.get("assignee"), description=payload.get("description"), due_date=payload.get("due_date"),
             )
@@ -787,7 +835,7 @@ class Plugin(AutoDispatchMixin, TrustedBase):
     @action("doc.shares.get")
     async def doc_shares_get(self, payload: dict) -> dict:
         async def op(ctx: RequestContext) -> dict:
-            return await self.collaboration.shares(ctx, _need(payload, "doctype"), _need(payload, "name"))
+            return await self.request_collaboration.shares(ctx, _need(payload, "doctype"), _need(payload, "name"))
 
         return await self._run("doc.shares.get", op)
 
@@ -796,14 +844,14 @@ class Plugin(AutoDispatchMixin, TrustedBase):
         """`{doctype, name, member, write?}` : partager un document (il faut pouvoir l'écrire)."""
 
         async def op(ctx: RequestContext) -> dict:
-            return await self.collaboration.share(ctx, _need(payload, "doctype"), _need(payload, "name"), member=payload.get("member"), write=payload.get("write", False))
+            return await self.request_collaboration.share(ctx, _need(payload, "doctype"), _need(payload, "name"), member=payload.get("member"), write=payload.get("write", False))
 
         return await self._run("doc.shares.add", op)
 
     @action("doc.shares.remove")
     async def doc_shares_remove(self, payload: dict) -> dict:
         async def op(ctx: RequestContext) -> dict:
-            await self.collaboration.unshare(ctx, _need(payload, "doctype"), _need(payload, "name"), member=payload.get("member"))
+            await self.request_collaboration.unshare(ctx, _need(payload, "doctype"), _need(payload, "name"), member=payload.get("member"))
             return {}
 
         return await self._run("doc.shares.remove", op)
@@ -811,14 +859,14 @@ class Plugin(AutoDispatchMixin, TrustedBase):
     @action("doc.shares.mine")
     async def doc_shares_mine(self, payload: dict) -> dict:
         async def op(ctx: RequestContext) -> dict:
-            return await self.collaboration.shared_with_me(ctx, limit=payload.get("limit", 100))
+            return await self.request_collaboration.shared_with_me(ctx, limit=payload.get("limit", 100))
 
         return await self._run("doc.shares.mine", op)
 
     @action("doc.tags.get")
     async def doc_tags_get(self, payload: dict) -> dict:
         async def op(ctx: RequestContext) -> dict:
-            return await self.collaboration.tags(ctx, _need(payload, "doctype"), _need(payload, "name"))
+            return await self.request_collaboration.tags(ctx, _need(payload, "doctype"), _need(payload, "name"))
 
         return await self._run("doc.tags.get", op)
 
@@ -827,21 +875,21 @@ class Plugin(AutoDispatchMixin, TrustedBase):
         """`{doctype, name, add?, remove?}` : pose et/ou retire des étiquettes (il faut pouvoir écrire le document)."""
 
         async def op(ctx: RequestContext) -> dict:
-            return await self.collaboration.tag(ctx, _need(payload, "doctype"), _need(payload, "name"), add=payload.get("add"), remove=payload.get("remove"))
+            return await self.request_collaboration.tag(ctx, _need(payload, "doctype"), _need(payload, "name"), add=payload.get("add"), remove=payload.get("remove"))
 
         return await self._run("doc.tags.change", op)
 
     @action("doc.tags.of")
     async def doc_tags_of(self, payload: dict) -> dict:
         async def op(ctx: RequestContext) -> dict:
-            return await self.collaboration.tags_of(ctx, _need(payload, "doctype"), payload.get("names"))
+            return await self.request_collaboration.tags_of(ctx, _need(payload, "doctype"), payload.get("names"))
 
         return await self._run("doc.tags.of", op)
 
     @action("doc.tags.counts")
     async def doc_tags_counts(self, payload: dict) -> dict:
         async def op(ctx: RequestContext) -> dict:
-            return await self.collaboration.tag_counts(
+            return await self.request_collaboration.tag_counts(
                 ctx, _need(payload, "doctype"), q=payload.get("q", ""), filters=payload.get("filters"), limit=payload.get("limit", 20)
             )
 
@@ -850,14 +898,14 @@ class Plugin(AutoDispatchMixin, TrustedBase):
     @action("doc.tags.used")
     async def doc_tags_used(self, payload: dict) -> dict:
         async def op(ctx: RequestContext) -> dict:
-            return await self.collaboration.tags_used(ctx, _need(payload, "doctype"))
+            return await self.request_collaboration.tags_used(ctx, _need(payload, "doctype"))
 
         return await self._run("doc.tags.used", op)
 
     @action("doc.tags.many")
     async def doc_tags_many(self, payload: dict) -> dict:
         async def op(ctx: RequestContext) -> dict:
-            return await self.collaboration.tag_many(ctx, _need(payload, "doctype"), payload.get("names"), add=payload.get("add"), remove=payload.get("remove"))
+            return await self.request_collaboration.tag_many(ctx, _need(payload, "doctype"), payload.get("names"), add=payload.get("add"), remove=payload.get("remove"))
 
         return await self._run("doc.tags.many", op)
 
@@ -865,14 +913,14 @@ class Plugin(AutoDispatchMixin, TrustedBase):
     async def doc_assignment_update(self, payload: dict) -> dict:
         async def op(ctx: RequestContext) -> dict:
             fields = {k: v for k, v in payload.items() if k != "id"}
-            return await self.collaboration.update_assignment(ctx, _need(payload, "id"), **fields)
+            return await self.request_collaboration.update_assignment(ctx, _need(payload, "id"), **fields)
 
         return await self._run("doc.assignment.update", op)
 
     @action("doc.assignments.mine")
     async def doc_assignments_mine(self, payload: dict) -> dict:
         async def op(ctx: RequestContext) -> dict:
-            return await self.collaboration.mine(ctx, status=payload.get("status", "open"), limit=payload.get("limit", 100))
+            return await self.request_collaboration.mine(ctx, status=payload.get("status", "open"), limit=payload.get("limit", 100))
 
         return await self._run("doc.assignments.mine", op)
 
@@ -881,7 +929,7 @@ class Plugin(AutoDispatchMixin, TrustedBase):
         """L'écran « Fichiers » : les fichiers que des documents lisibles par l'appelant citent (voir `file_library.py`)."""
 
         async def op(ctx: RequestContext) -> dict:
-            return await self.file_library.list(
+            return await self.request_file_library.list(
                 ctx,
                 doctype=payload.get("doctype"),
                 q=payload.get("q"),
@@ -902,7 +950,7 @@ class Plugin(AutoDispatchMixin, TrustedBase):
             extra = sorted(k for k in payload if k not in known)
             if extra:
                 raise ValidationFailed(f"champs inconnus : {', '.join(extra)}", code="detach_target")
-            return await self.file_library.detach(ctx, **{k: payload.get(k) for k in known})
+            return await self.request_file_library.detach(ctx, **{k: payload.get(k) for k in known})
 
         return await self._run("doc.files.detach", op)
 
@@ -911,16 +959,16 @@ class Plugin(AutoDispatchMixin, TrustedBase):
         """Les gabarits d'impression d'un type, et si le moteur PDF est installé (voir `print_service.py`)."""
 
         async def op(ctx: RequestContext) -> dict:
-            return await self.printer.templates(ctx, _need(payload, "doctype"))
+            return await self.request_printer.templates(ctx, _need(payload, "doctype"))
 
         return await self._run("doc.print.templates", op)
 
     @action("doc.print")
     async def doc_print(self, payload: dict) -> dict:
-        """L'aperçu HTML d'un document. Imprimer, c'est LIRE : aucun grant d'impression, le périmètre de lecture suffit."""
+        """L'aperçu HTML d'un document : droit de lecture et grant `print` du DocType."""
 
         async def op(ctx: RequestContext) -> dict:
-            return await self.printer.render(
+            return await self.request_printer.render(
                 ctx, _need(payload, "doctype"), _need(payload, "name"),
                 template=payload.get("template"), letterhead=payload.get("letterhead"),
             )
@@ -932,7 +980,7 @@ class Plugin(AutoDispatchMixin, TrustedBase):
         """Le PDF, en base64 — un canal IPC transporte du JSON, pas des octets. `503 pdf_engine_missing` sans le paquet."""
 
         async def op(ctx: RequestContext) -> dict:
-            content, filename = await self.printer.pdf(
+            content, filename = await self.request_printer.pdf(
                 ctx, _need(payload, "doctype"), _need(payload, "name"),
                 template=payload.get("template"), letterhead=payload.get("letterhead"),
             )
@@ -946,7 +994,7 @@ class Plugin(AutoDispatchMixin, TrustedBase):
         """Ce que l'éditeur de gabarits ouvre (§10) : le gabarit, d'où il vient, et s'il est modifiable ici."""
 
         async def op(ctx: RequestContext) -> dict:
-            return await self.printer.override(ctx, _need(payload, "doctype"), payload.get("template"))
+            return await self.request_printer.override(ctx, _need(payload, "doctype"), payload.get("template"))
 
         return await self._run("doc.print.override.get", op)
 
@@ -998,36 +1046,36 @@ class Plugin(AutoDispatchMixin, TrustedBase):
             doctype, data = _need(payload, "doctype"), _need(payload, "data")
             name = payload.get("name")
             if name is None:
-                return {"doc": await self.documents.create(ctx, doctype, data, name=payload.get("new_name"))}
-            return {"doc": await self.documents.update(ctx, doctype, name, data, payload.get("version"))}
+                return {"doc": await self.request_documents.create(ctx, doctype, data, name=payload.get("new_name"))}
+            return {"doc": await self.request_documents.update(ctx, doctype, name, data, payload.get("version"))}
 
         return await self._run("doc.save", op)
 
     @action("doc.submit")
     async def doc_submit(self, payload: dict) -> dict:
         async def op(ctx: RequestContext) -> dict:
-            return {"doc": await self.documents.submit(ctx, _need(payload, "doctype"), _need(payload, "name"), payload.get("version"))}
+            return {"doc": await self.request_documents.submit(ctx, _need(payload, "doctype"), _need(payload, "name"), payload.get("version"))}
 
         return await self._run("doc.submit", op)
 
     @action("doc.transitions")
     async def doc_transitions(self, payload: dict) -> dict:
         async def op(ctx: RequestContext) -> dict:
-            return await self.documents.available_transitions(ctx, _need(payload, "doctype"), _need(payload, "name"))
+            return await self.request_documents.available_transitions(ctx, _need(payload, "doctype"), _need(payload, "name"))
 
         return await self._run("doc.transitions", op)
 
     @action("doc.mappings")
     async def doc_mappings(self, payload: dict) -> dict:
         async def op(ctx: RequestContext) -> dict:
-            return await self.documents.available_mappings(ctx, _need(payload, "doctype"), _need(payload, "name"))
+            return await self.request_documents.available_mappings(ctx, _need(payload, "doctype"), _need(payload, "name"))
 
         return await self._run("doc.mappings", op)
 
     @action("doc.map")
     async def doc_map(self, payload: dict) -> dict:
         async def op(ctx: RequestContext) -> dict:
-            return await self.documents.mapped_values(
+            return await self.request_documents.mapped_values(
                 ctx, _need(payload, "doctype"), _need(payload, "source"), _need(payload, "name")
             )
 
@@ -1036,7 +1084,7 @@ class Plugin(AutoDispatchMixin, TrustedBase):
     @action("doc.transition")
     async def doc_workflow_transition(self, payload: dict) -> dict:
         async def op(ctx: RequestContext) -> dict:
-            return {"doc": await self.documents.workflow_transition(
+            return {"doc": await self.request_documents.workflow_transition(
                 ctx, _need(payload, "doctype"), _need(payload, "name"), payload.get("action"), payload.get("version"))}
 
         return await self._run("doc.transition", op)
@@ -1044,21 +1092,21 @@ class Plugin(AutoDispatchMixin, TrustedBase):
     @action("doc.cancel")
     async def doc_cancel(self, payload: dict) -> dict:
         async def op(ctx: RequestContext) -> dict:
-            return {"doc": await self.documents.cancel(ctx, _need(payload, "doctype"), _need(payload, "name"), payload.get("version"))}
+            return {"doc": await self.request_documents.cancel(ctx, _need(payload, "doctype"), _need(payload, "name"), payload.get("version"))}
 
         return await self._run("doc.cancel", op)
 
     @action("doc.rename")
     async def doc_rename(self, payload: dict) -> dict:
         async def op(ctx: RequestContext) -> dict:
-            return {"doc": await self.documents.rename(ctx, _need(payload, "doctype"), _need(payload, "name"), payload.get("new_name"))}
+            return {"doc": await self.request_documents.rename(ctx, _need(payload, "doctype"), _need(payload, "name"), payload.get("new_name"))}
 
         return await self._run("doc.rename", op)
 
     @action("doc.connections")
     async def doc_connections(self, payload: dict) -> dict:
         async def op(ctx: RequestContext) -> dict:
-            return await self.documents.connections(ctx, _need(payload, "doctype"), _need(payload, "name"))
+            return await self.request_documents.connections(ctx, _need(payload, "doctype"), _need(payload, "name"))
 
         return await self._run("doc.connections", op)
 
@@ -1067,7 +1115,7 @@ class Plugin(AutoDispatchMixin, TrustedBase):
         """Une action sur plusieurs documents : `action` (`update`|`delete`|`submit`|`cancel`), `names`, `data` (pour `update`)."""
 
         async def op(ctx: RequestContext) -> dict:
-            return await self.documents.bulk(ctx, _need(payload, "doctype"), payload.get("action"), payload.get("names"), data=payload.get("data"))
+            return await self.request_documents.bulk(ctx, _need(payload, "doctype"), payload.get("action"), payload.get("names"), data=payload.get("data"))
 
         return await self._run("doc.bulk", op)
 
@@ -1076,7 +1124,7 @@ class Plugin(AutoDispatchMixin, TrustedBase):
         """Import CSV : `content` (le texte du fichier), `mode` (`insert` | `update`) ; un document par ligne, rapport ligne à ligne."""
 
         async def op(ctx: RequestContext) -> dict:
-            return await import_csv(self.documents, ctx, _need(payload, "doctype"), payload.get("content"), payload.get("mode", "insert"))
+            return await import_csv(self.request_documents, ctx, _need(payload, "doctype"), payload.get("content"), payload.get("mode", "insert"))
 
         return await self._run("doc.import", op)
 
@@ -1092,24 +1140,24 @@ class Plugin(AutoDispatchMixin, TrustedBase):
     @action("doc.amend")
     async def doc_amend(self, payload: dict) -> dict:
         async def op(ctx: RequestContext) -> dict:
-            return {"doc": await self.documents.amend(ctx, _need(payload, "doctype"), _need(payload, "name"))}
+            return {"doc": await self.request_documents.amend(ctx, _need(payload, "doctype"), _need(payload, "name"))}
 
         return await self._run("doc.amend", op)
 
     @action("doc.trash.list")
     async def doc_trash_list(self, payload: dict) -> dict:
-        return await self._run("doc.trash.list", lambda ctx: self.documents.trash(
+        return await self._run("doc.trash.list", lambda ctx: self.request_documents.trash(
             ctx, _need(payload, "doctype"), limit=payload.get("limit", 20), offset=payload.get("offset", 0)
         ))
 
     @action("doc.trash.restore")
     async def doc_trash_restore(self, payload: dict) -> dict:
-        return await self._run("doc.trash.restore", lambda ctx: self.documents.restore(ctx, _need(payload, "doctype"), _need(payload, "id")))
+        return await self._run("doc.trash.restore", lambda ctx: self.request_documents.restore(ctx, _need(payload, "doctype"), _need(payload, "id")))
 
     @action("doc.trash.purge")
     async def doc_trash_purge(self, payload: dict) -> dict:
         async def op(ctx: RequestContext) -> dict:
-            await self.documents.purge_trashed(ctx, _need(payload, "doctype"), _need(payload, "id"))
+            await self.request_documents.purge_trashed(ctx, _need(payload, "doctype"), _need(payload, "id"))
             return {}
 
         return await self._run("doc.trash.purge", op)
@@ -1117,7 +1165,7 @@ class Plugin(AutoDispatchMixin, TrustedBase):
     @action("doc.delete")
     async def doc_delete(self, payload: dict) -> dict:
         async def op(ctx: RequestContext) -> dict:
-            await self.documents.delete(ctx, _need(payload, "doctype"), _need(payload, "name"))
+            await self.request_documents.delete(ctx, _need(payload, "doctype"), _need(payload, "name"))
             return {}
 
         return await self._run("doc.delete", op)

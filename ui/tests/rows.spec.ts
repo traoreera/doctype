@@ -7,7 +7,7 @@ import { cellStates, childOf, newValues, rowContext, toPayload, validate, fieldS
 import { todayIn } from '@/lib/format'
 import { SERVICES } from '@/lib/services'
 import { unitLinks, unitOf, unitSource } from '@/lib/units'
-import type { DocRecord, FieldMeta } from '@/lib/types'
+import type { ChildMeta, DocRecord, FieldMeta } from '@/lib/types'
 import { MOVE } from './fixtures'
 
 const lines = MOVE.fields.find((f) => f.fieldname === 'items')!
@@ -252,5 +252,39 @@ describe('grille : unités et saisie au clavier', () => {
     const ro = mountGrid('Réception', [row({ target_warehouse: 'p' })], { readOnly: true })
     await ro.trigger('keydown', { key: 'Tab' })
     expect(ro.emitted('update:modelValue')).toBeUndefined()
+  })
+})
+
+describe('read_only_depends_on d’une cellule : l’état ENREGISTRÉ fait foi', () => {
+  const f = (fieldname: string, fieldtype: FieldMeta['fieldtype'], extra: Partial<FieldMeta> = {}): FieldMeta => ({
+    fieldname, label: fieldname, fieldtype, required: false, hidden: false, in_list_view: false, ...extra,
+  })
+  const checked = { t: 'cmp', op: '==', l: { t: 'field', name: 'validated' }, r: { t: 'lit', v: true } } as never
+  const child: ChildMeta = {
+    name: 'L',
+    fields: [f('validated', 'Boolean'), f('note', 'Text', { read_only_depends_on: checked })],
+  }
+  const row = (validated?: boolean): Row => ({ validated, note: 'x' })
+
+  it('verrouillée sur l’état enregistré, même si la saisie la « déverrouille »', () => {
+    expect(cellStates(child, row(false), {}, row(true)).note!.readOnly).toBe(true)
+  })
+
+  it('libre tant que l’état enregistré ne l’a pas verrouillée', () => {
+    expect(cellStates(child, row(true), {}, row(false)).note!.readOnly).toBe(false)
+    expect(cellStates(child, row(true), {}, row(false)).note!.visible).toBe(true)
+  })
+
+  it('une ligne nouvelle n’a rien d’enregistré à protéger', () => {
+    expect(cellStates(child, row(true), {}, null).note!.readOnly).toBe(false)
+  })
+
+  it('la condition lit aussi le parent ENREGISTRÉ (parent_<champ>)', () => {
+    const parentChild: ChildMeta = {
+      name: 'L2',
+      fields: [f('note', 'Text', { read_only_depends_on: { t: 'field', name: 'parent_done' } as never })],
+    }
+    expect(cellStates(parentChild, { note: 'x' }, { done: false }, { note: 'x' }, { done: true }).note!.readOnly).toBe(true)
+    expect(cellStates(parentChild, { note: 'x' }, { done: true }, { note: 'x' }, { done: false }).note!.readOnly).toBe(false)
   })
 })

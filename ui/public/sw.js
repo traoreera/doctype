@@ -15,7 +15,7 @@ const CACHE = 'desk-static-v1'
 // première visite — faite avant que le sw ne contrôle la page — ne mettrait rien en cache, et le Desk ne s'ouvrirait pas hors ligne.
 // Un fichier qui manque n'empêche pas l'installation : il sera mis en cache à son premier usage.
 self.addEventListener('install', (event) => {
-  event.waitUntil(precache().catch(() => {}).then(() => self.skipWaiting()))
+  event.waitUntil(precache().catch(() => { }).then(() => self.skipWaiting()))
 })
 
 async function precache() {
@@ -31,7 +31,7 @@ async function precache() {
     if (response.ok && response.type === 'basic') await cache.put(href, response)
   }
 }
-
+·
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches

@@ -357,7 +357,7 @@ class CompiledDocType:
             for cf in child.fields:
                 mine = {
                     kind: compile_expr(getattr(cf, kind), row_names)
-                    for kind in ("depends_on", "mandatory_depends_on")
+                    for kind in ("depends_on", "mandatory_depends_on", "read_only_depends_on")
                     if getattr(cf, kind) is not None
                 }
                 # Droits par champ : la condition d'une cellule qui lit le PARENT (`parent_x`) se voit dans la table. Si `x` est réservé
@@ -436,7 +436,7 @@ class CompiledDocType:
         """Ce que `validate_data` refuse APRÈS le schéma : conditions, obligations (du YAML et de l'organisation), champs figés, conditions des lignes.
         Aussi ce que l'écran « Fichiers » demande avant de proposer de vider un champ (`FileLibrary._may_empty`) : une seule logique, pas une copie
         qui divergerait."""
-        return self._condition_errors(clean, old, rules) + self._row_errors(clean)
+        return self._condition_errors(clean, old, rules) + self._row_errors(clean, old)
 
     def _condition_errors(self, clean: Mapping[str, Any], old: Mapping[str, Any] | None, rules: FormRules = NO_RULES) -> list[dict[str, str]]:
         """Revérifie côté serveur ce que l'interface applique (D22). Un client ne peut pas contourner l'obligation."""
@@ -475,24 +475,40 @@ class CompiledDocType:
     def _set_once(self, f: FieldDef) -> bool:
         return f.set_only_once or f.fieldname in self.definition.naming_fields
 
-    def _row_errors(self, clean: Mapping[str, Any]) -> list[dict[str, str]]:
+    def _row_errors(self, clean: Mapping[str, Any], old: Mapping[str, Any] | None) -> list[dict[str, str]]:
         """Les conditions des champs de ligne, réévaluées côté serveur : une cellule rendue obligatoire par la nature du document
-        (`mandatory_depends_on: "parent_purpose == 'Sortie'"`) ne peut pas manquer, quoi que le client ait envoyé."""
+        (`mandatory_depends_on: "parent_purpose == 'Sortie'"`) ne peut pas manquer, quoi que le client ait envoyé ; une cellule
+        `read_only_depends_on` vraie sur l'état ENREGISTRÉ ne peut pas changer."""
         errors: list[dict[str, str]] = []
         parent = {PARENT_PREFIX + k: v for k, v in clean.items() if not isinstance(v, list)}
+        old_parent = {PARENT_PREFIX + k: v for k, v in old.items() if not isinstance(v, list)} if old is not None else {}
         for f in self.definition.fields:
             child = self.children.get(str(f.options)) if f.fieldtype == "Table" else None
             conds = self.row_conditions.get(child.name) if child else None
             if not child or not conds:
                 continue
+            old_rows = old.get(f.fieldname) if old is not None else None
+            old_rows = old_rows if isinstance(old_rows, list) else []
+            secrets = child.secret_fields
             for i, row in enumerate(clean.get(f.fieldname) or []):
                 ctx = {**row, **parent}
+                before = old_rows[i] if i < len(old_rows) and isinstance(old_rows[i], dict) else None
                 for cf in child.fields:
                     c = conds.get(cf.fieldname, {})
                     visible = evaluate(c["depends_on"], ctx) if "depends_on" in c else True
                     required = (cf.required and visible) or ("mandatory_depends_on" in c and evaluate(c["mandatory_depends_on"], ctx))
                     if required and cf.fieldname not in row:
                         errors.append({"field": f"{f.fieldname}.{i}.{cf.fieldname}", "msg": "Champ obligatoire", "type": "missing"})
+                    # `read_only_depends_on` se juge sur l'état ENREGISTRÉ (la ligne et le parent d'avant), comme pour un champ du
+                    # document. Une ligne n'a pas d'identité : on la retrouve par sa POSITION — une insertion ou un réordonnancement
+                    # peut donc la comparer à la voisine, limite assumée et commune aux deux interpréteurs (le Desk fait pareil).
+                    # Une ligne NOUVELLE n'a rien d'enregistré à protéger : elle est libre, comme un document à la création.
+                    if old is None or before is None or "read_only_depends_on" not in c:
+                        continue
+                    if evaluate(c["read_only_depends_on"], {**before, **old_parent}) and not same_value(
+                        cf, row.get(cf.fieldname), before.get(cf.fieldname), secret=cf.fieldname in secrets
+                    ):
+                        errors.append({"field": f"{f.fieldname}.{i}.{cf.fieldname}", "msg": "Champ en lecture seule", "type": "read_only"})
         return errors
 
     def coerce_filter(self, fieldname: str, value: Any) -> Any:

@@ -1,0 +1,28 @@
+# Une règle crée des documents à échéance; l'occurrence elle-même est idempotente et historisée dans Recurring Run.
+schema_version: 1
+name: Recurring Document
+label: Document récurrent
+module: system
+icon: calendar
+title_field: rule_name
+fields:
+  - { fieldname: rule_name, label: Nom de la règle, fieldtype: Text, required: true, in_list_view: true }
+  - { fieldname: enabled, label: Active, fieldtype: Boolean, default: true, in_list_view: true }
+  - { fieldname: document_type, label: Type à créer, fieldtype: Text, required: true, in_list_view: true }
+  - { fieldname: frequency, label: Fréquence, fieldtype: Select, options: [daily, weekly, monthly], default: monthly, required: true, in_list_view: true }
+  - { fieldname: interval, label: Intervalle, fieldtype: Int, default: 1, required: true }
+  - { fieldname: start_date, label: Date de départ, fieldtype: Date, default: today, required: true }
+  - { fieldname: next_run, label: Prochaine échéance, fieldtype: Date, default: today, required: true, in_list_view: true }
+  - { fieldname: data, label: Données à créer, fieldtype: JSON, required: true }
+  - { fieldname: last_run, label: Dernière occurrence, fieldtype: Date }
+  - { fieldname: last_document, label: Dernier document créé, fieldtype: Text }
+  - { fieldname: last_error, label: Dernier refus, fieldtype: LongText }
+hooks:
+  validate: [doctype.recurring_document]
+layout:
+  - section: Règle
+    columns: [[rule_name, enabled], [document_type, frequency, interval], [start_date, next_run]]
+  - section: Données du document
+    columns: [[data]]
+  - section: Historique d'exécution
+    columns: [[last_run, last_document], [last_error]]

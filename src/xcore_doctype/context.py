@@ -7,9 +7,9 @@ ou action xcore) construit un `RequestContext` immuable et le passe en premier a
 from __future__ import annotations
 
 from dataclasses import dataclass, fields
-from typing import Any, Callable, Literal, Mapping
+from typing import Any, Awaitable, Callable, Literal, Mapping
 
-from fastapi import Depends, HTTPException, Request
+from fastapi import HTTPException, Request
 from xcore.kernel.api import get_current_user
 from xcore.kernel.api.auth import get_current_principal
 from xcore.kernel.tenancy import _current_tenant_id
@@ -21,6 +21,22 @@ from .translations import parse_language
 from .errors import ConfigurationError, ContextError
 
 Source = Literal["http", "ipc", "system"]
+
+# Clés d'API (apikeys.py) : le préfixe d'un secret `xdtk_…`. Un Bearer qui le porte n'est PAS un jeton d'xauth :
+# `http_context` le confie au résolveur posé par le plugin au chargement (registre local, comme `register_auth_backend`).
+API_KEY_PREFIX = "xdtk_"
+_api_key_resolver: Callable[[Request], Awaitable[Mapping[str, Any]]] | None = None
+
+
+def register_api_key_resolver(resolver: Callable[[Request], Awaitable[Mapping[str, Any]]]) -> None:
+    """Appelé par le plugin au `on_load` : `(request) -> AuthPayload`, ou `ContextError` 401 si la clé est mauvaise."""
+    global _api_key_resolver
+    _api_key_resolver = resolver
+
+
+def unregister_api_key_resolver() -> None:
+    global _api_key_resolver
+    _api_key_resolver = None
 
 
 def _str_set(raw: Any) -> frozenset[str]:
@@ -168,12 +184,22 @@ def ipc_operator(settings: ContextSettings) -> bool:
 def http_context(settings: ContextSettings) -> Callable[..., Any]:
     """Dépendance FastAPI à placer sur TOUT le routeur du plugin."""
 
-    async def dep(request: Request, user=Depends(get_current_user)) -> RequestContext:
+    async def dep(request: Request) -> RequestContext:
         try:
-            ctx = RequestContext.from_http(request, user, settings)
+            ctx = RequestContext.from_http(request, await _request_principal(request), settings)
             ctx.require_identity()
             return ctx
         except ContextError as e:
             raise HTTPException(status_code=e.status, detail=e.as_detail()) from e
 
     return dep
+
+
+async def _request_principal(request: Request) -> Mapping[str, Any]:
+    """Le principal de l'appel : une clé d'API (`Bearer xdtk_…`) si le plugin en a posé un résolveur, sinon le jeton d'xauth."""
+    resolver = _api_key_resolver
+    if resolver is not None:
+        scheme, _, token = request.headers.get("authorization", "").partition(" ")
+        if scheme.lower() == "bearer" and token.strip().startswith(API_KEY_PREFIX):
+            return await resolver(request)
+    return await get_current_user(request)
