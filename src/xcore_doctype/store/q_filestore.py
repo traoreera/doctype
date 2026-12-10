@@ -123,7 +123,7 @@ class _FileStore:
             return parts[0].subquery()
         if len(parts) <= UNION_CHUNK:
             return parts[0].union_all(*parts[1:]).subquery()
-        return Query._union([select(Query._union(parts[i : i + UNION_CHUNK])) for i in range(0, len(parts), UNION_CHUNK)])
+        return _FileStore._union([select(_FileStore._union(parts[i : i + UNION_CHUNK])) for i in range(0, len(parts), UNION_CHUNK)])
 
     def _citations(self, citers: Sequence[FileCiters], search: str | None, places: Collection[tuple[str, str]], *, data: bool = False) -> list[Any]:
         """Une instruction par façon de citer un fichier : un champ fichier d'un DocType, ou ses pièces jointes, là seulement où le tenant a des fichiers

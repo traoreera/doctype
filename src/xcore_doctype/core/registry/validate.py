@@ -25,7 +25,7 @@ from xcore_doctype.features.translations import Translations
 from xcore_doctype.features.workspaces import WorkspaceContribution, WorkspaceDef, parse_contribution, parse_workspace, with_contributions
 
 from .base import *  # noqa: F401,F403
-from .base import _SUFFIXES  # noqa: F401
+from .base import _SUFFIXES, _filter_incompatible  # noqa: F401
 
 
 class _Validate:
