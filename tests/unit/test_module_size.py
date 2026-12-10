@@ -19,7 +19,6 @@ LIMIT = 800
 WHITELIST: dict[str, str] = {
     "document/service.py": "découpe document/ (service, lifecycle, hooks_exec, links, children, trash, single_tree)",
     "store/query.py": "découpe store/query/ (builder, filters, aggregates, scope)",
-    "core/schema.py": "découpe core/schema/ (fields, permissions_def, doctype_def, workflow_def, validators)",
     "core/registry.py": "découpe core/registry/ (catalog, channels)",
     "plugin.py": "sortie des @action vers api/actions/ ; plugin.py réduit au wiring",
     "features/overrides.py": "découpe features/overrides/ (form, list, workflow, store)",

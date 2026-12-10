@@ -28,7 +28,7 @@ GLOBEX = make_ctx("globex", "bob", permissions=[ORDER_MANAGER])
 @pytest.fixture(autouse=True)
 def _match_enabled(monkeypatch):
     """`match` est gelé en production ; ces tests s'en servent pour vérifier le périmètre APRÈS les hooks."""
-    from xcore_doctype.core import schema
+    from xcore_doctype.core.schema import doctype_def as schema
 
     monkeypatch.setattr(schema, "MATCH_ENABLED", True)
 
