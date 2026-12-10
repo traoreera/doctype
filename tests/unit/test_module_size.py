@@ -16,11 +16,7 @@ LIMIT = 800
 
 # Chemins RÉELS (relatifs à src/xcore_doctype/) des fichiers déjà au-dessus de la limite avant la migration
 # (architecture.md §4) : la ligne sort quand le fichier est découpé. Un shim à l'ancien emplacement ne compte pas.
-WHITELIST: dict[str, str] = {
-    "plugin.py": "sortie des @action vers api/actions/ ; plugin.py réduit au wiring",
-    "features/overrides.py": "découpe features/overrides/ (form, list, workflow, store)",
-    "features/printing/printing.py": "découpe features/printing/ (blocks, render, templates)",
-}
+WHITELIST: dict[str, str] = {}  # plus aucun fichier > 800 lignes : la liste est vide, elle le reste
 
 
 def _lines(path: Path) -> int:
