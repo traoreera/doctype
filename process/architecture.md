@@ -153,8 +153,9 @@ les imports existants (`from xcore_doctype.document import DocumentService`) sur
   → paquet (`644f1d1`), `features/printing/printing.py` → `template.py` + `render.py` (`644f1d1`).
 - Correctifs de privés oubliés par les `import *` : `7480bb6`.
 
-Reste : **étape 4, l'UI** — même test côté `ui/tests/` avec les limites TS/Vue (600 `.ts`,
-1200 `.vue`) ; découpe des `.vue` > 1200 si besoin (`ListView.vue` ~1053, `FormView.vue` au-delà).
+Reste : **étape 4, l'UI** — le garde est posé (`ui/tests/module-size.spec.ts` : 600 `.ts`,
+1200 `.vue`, `i18n/` exempté comme les dictionnaires, liste blanche datée des 4 `.ts`
+pré-existants). Aucun `.vue` ne dépasse ; la découpe des `.vue` > 1200 n'a pas été nécessaire.
 
 ## 7. Place réservée pour la suite (N2/N3)
 
