@@ -359,7 +359,7 @@ class TestFetchFrom:
         compiled = env.svc._registry.get("Invoice")
         ctx = make_ctx("acme", "alice", permissions=GRANTS)
         async with env.svc._query(ctx) as q:
-            from xcore_doctype.document import _Transaction
+            from xcore_doctype.document.service import _Transaction
 
             tx = _Transaction(env.svc, ctx, q, "test")
             doc = await tx.create("Invoice", {"company": c["name"]})

@@ -441,7 +441,7 @@ class TestRegistry:
 
 class TestHooksCannotWriteThere:
     async def test_a_transition_hook_reads_a_virtual_document_but_never_writes_it(self, svc, source):
-        from xcore_doctype.document import _Transaction  # noqa: PLC0415
+        from xcore_doctype.document.service import _Transaction  # noqa: PLC0415
 
         made = await svc.create(ALICE, "SaleV", {"note": "lu"})
         tx = _Transaction(svc, ALICE, None, "on_submit")  # type: ignore[arg-type]

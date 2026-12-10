@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 import pytest
 
 from tests.conftest import make_ctx
-from xcore_doctype.document import DocumentService, _tree
+from xcore_doctype.document.service import DocumentService, _tree
 from xcore_doctype.errors import PermissionDenied, ValidationFailed
 from xcore_doctype.query import StoredDoc
 from xcore_doctype.registry import DocTypeRegistry
