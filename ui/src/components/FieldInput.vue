@@ -50,7 +50,7 @@ function settleDecimal(): void {
 }
 
 // Texte formaté : le bon clavier sur un téléphone (e-mail, numérique, adresse web) et la validation du navigateur en plus de la nôtre.
-const textType = computed(() => (props.field.format ? ({ email: 'email', phone: 'tel', url: 'url' } as const)[props.field.format] : 'text'))
+const textType = computed(() => (props.field.format ? ({ email: 'email', phone: 'tel', url: 'url', ean13: 'text', upc: 'text', code39: 'text', code128: 'text' } as const)[props.field.format] : 'text'))
 
 // Rating : des étoiles cliquables ; recliquer la note choisie l'efface. Flèches gauche et droite au clavier.
 const stars = computed(() => props.field.stars ?? 5)

@@ -3,9 +3,10 @@
 
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from typing import Annotated, Any, Callable, Iterable, Literal
 
 from pydantic import (
@@ -32,6 +33,7 @@ from .permissions_def import *  # noqa: F401,F403
 from .workflow_def import *  # noqa: F401,F403
 from .blocks import *  # noqa: F401,F403
 from .fields import _DocTypeName  # noqa: F401
+from .automations import AutomationSet, AutomationAssign, AutomationNotify, AutomationDef, _automation_template_fields, _automation_value_matches  # noqa: F401
 
 
 # `match` est GELÉ. Il lit `principal["user"][attr]`, or xauth ne met que `email` et `tenant_id` dans `user`. Le bon
@@ -39,6 +41,8 @@ from .fields import _DocTypeName  # noqa: F401
 # utilisateur pour un grant (voir process/phase1.md §7). Le code reste en place et testé ; ce drapeau empêche seulement
 # une définition de s'en servir tant qu'aucun backend ne peut l'alimenter. Les tests le lèvent explicitement.
 MATCH_ENABLED = False
+
+
 class DocTypeDef(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -55,6 +59,8 @@ class DocTypeDef(BaseModel):
     # L'automate métier du document (process/programme.md §3.2) : des états, des transitions, et qui a le droit de les faire.
     # Il PILOTE `docstatus` au lieu de s'y ajouter : un document a un seul état. `/submit` et `/cancel` lui cèdent la place.
     workflow: WorkflowDef | None = None
+    # Automatisations du dépôt (`automations:`) : règles post-commit dans un vocabulaire fermé (`set`, `assign`, `notify`), jamais du code.
+    automations: Annotated[list[AutomationDef], PydanticField(max_length=100)] = PydanticField(default_factory=list)
     # DocType « enfant » : ses documents sont les LIGNES d'un champ Table d'un autre DocType (tableau JSON dans le parent).
     # Il n'a ni route, ni droits, ni hooks, ni nom propre : voir `_child_rules`.
     istable: StrictBool = False
@@ -134,8 +140,9 @@ class DocTypeDef(BaseModel):
             return self
         refused = {
             "module": self.module is not None,
-            "permissions": any(getattr(self.permissions, a) is not None for a in _ACTIONS),
+            "permissions": any(self.permissions.for_action(a) is not None for a in _ACTIONS),
             "hooks": bool(self.hooks.all_refs()),
+            "automations": bool(self.automations),
             "layout": self.layout is not None,
             "title_field": self.title_field is not None,
             "image_field": self.image_field is not None,
@@ -158,8 +165,6 @@ class DocTypeDef(BaseModel):
                 raise ValueError(f"istable: {f.fieldname!r} est un champ {f.fieldtype} : les fichiers ne sont pas pris en charge dans les lignes d'une table")
             if f.fieldname.startswith(PARENT_PREFIX):
                 raise ValueError(f"istable: {f.fieldname}: le préfixe `{PARENT_PREFIX}` est réservé aux conditions qui lisent le document parent")
-            if f.read_only_depends_on is not None:
-                raise ValueError(f"istable: {f.fieldname}.read_only_depends_on : pas pris en charge dans les lignes (une ligne n'a pas d'identité à comparer)")
             if f.default == TODAY:
                 raise ValueError(f"istable: {f.fieldname}: le défaut `today` n'est pas pris en charge dans les lignes")
         return self
@@ -234,6 +239,61 @@ class DocTypeDef(BaseModel):
                 # chaque organisation chez auth. Une transition s'ouvre par un grant, qu'auth compose depuis les rôles.
                 if t.grant.split(":", 1)[0] == "role":
                     raise ValueError(f"workflow.transitions[{t.action}].grant: les rôles ne sont pas pris en charge, citez un grant")
+        if self.automations:
+            if self.istable or self.source is not None:
+                raise ValueError("automations: un DocType enfant ou virtuel n'a pas d'événements documentaires du moteur")
+            names = [automation.name for automation in self.automations]
+            if len(set(names)) != len(names):
+                raise ValueError("automations: les noms doivent être uniques dans le DocType")
+            for automation in self.automations:
+                used: set[str] = set()
+                if automation.when:
+                    try:
+                        used = referenced_fields(compile_expr(automation.when, by_name))
+                    except ExprError as error:
+                        raise ValueError(f"automations.{automation.name}.when: {error}") from error
+                    for fieldname in used:
+                        field = by_name[fieldname]
+                        if field.fieldtype in ("Table", "Password", "JSON", "TextEditor", *FILE_TYPES, *DECIMAL_TYPES):
+                            raise ValueError(f"automations.{automation.name}.when: {fieldname!r} ({field.fieldtype}) n'est pas utilisable")
+                        if field.hidden or field.permissions is not None:
+                            raise ValueError(f"automations.{automation.name}.when: {fieldname!r} est réservé en lecture")
+                for action in automation.do:
+                    if isinstance(action, AutomationSet):
+                        for fieldname, value in action.values.items():
+                            field = by_name.get(fieldname)
+                            if field is None:
+                                raise ValueError(f"automations.{automation.name}.set: champ inconnu {fieldname!r}")
+                            if field.hidden or field.permissions is not None or field.fetch_from is not None or field.compute is not None:
+                                raise ValueError(f"automations.{automation.name}.set: {fieldname!r} est réservé ou calculé")
+                            if field.fieldtype in ("Table", "Password", "JSON", "TextEditor", *FILE_TYPES):
+                                raise ValueError(f"automations.{automation.name}.set: type {field.fieldtype} refusé pour {fieldname!r}")
+                            if "cancel" in automation.on or ("submit" in automation.on and not field.allow_on_submit):
+                                raise ValueError(f"automations.{automation.name}.set: {fieldname!r} est figé pour l'un des événements")
+                            if field.fieldtype == "Select" and value not in (field.options or []):
+                                raise ValueError(f"automations.{automation.name}.set: valeur {value!r} absente des options de {fieldname!r}")
+                            if not _automation_value_matches(field, value):
+                                raise ValueError(f"automations.{automation.name}.set: valeur de type invalide pour {fieldname!r} ({field.fieldtype})")
+                    if isinstance(action, (AutomationAssign, AutomationNotify)):
+                        fieldname = action.assignee_field if isinstance(action, AutomationAssign) else action.recipient_field
+                        if fieldname is not None:
+                            field = by_name.get(fieldname)
+                            if field is None or field.fieldtype not in ("Text", "Link", "Select"):
+                                raise ValueError(f"automations.{automation.name}: {fieldname!r} doit être un champ Texte ou Lien")
+                            if field.hidden or field.permissions is not None:
+                                raise ValueError(f"automations.{automation.name}: {fieldname!r} est réservé en lecture")
+                    if isinstance(action, (AutomationAssign, AutomationNotify)):
+                        texts = (action.description,) if isinstance(action, AutomationAssign) else (action.title, action.message)
+                        for text in texts:
+                            if text is None:
+                                continue
+                            template_fields = _automation_template_fields(text)
+                            if template_fields is None:
+                                raise ValueError(f"automations.{automation.name}: placeholder invalide; utilisez {{name}}, {{doctype}}, {{owner}} ou {{{{ doc.champ }}}}")
+                            for fieldname in template_fields:
+                                field = by_name.get(fieldname)
+                                if field is None or field.hidden or field.permissions is not None or field.fieldtype in ("Table", "Password", "JSON", "TextEditor", *FILE_TYPES):
+                                    raise ValueError(f"automations.{automation.name}: champ de modèle interdit {fieldname!r}")
         if "max_versions" in self.model_fields_set and not self.track_changes:
             raise ValueError("max_versions: exige `track_changes: true` (sans historique, rien à purger)")
         naming = self.naming
@@ -274,6 +334,7 @@ class DocTypeDef(BaseModel):
             "submittable": self.submittable,
             "naming": self.naming != "hash",
             "hooks": bool(self.hooks.all_refs()),
+            "automations": bool(self.automations),
             "settings_group": self.settings_group is not None,
             "track_changes": self.track_changes is True and "track_changes" in self.model_fields_set,
             "max_versions": "max_versions" in self.model_fields_set,
@@ -300,7 +361,7 @@ class DocTypeDef(BaseModel):
                 # Qui a soumis, qui a annulé : la trace est ce qui rend un document figé opposable. Pas de DocType soumettable sans.
                 raise ValueError("submittable: exige `track_changes: true` (l'historique garde qui a soumis et annulé)")
             return self
-        stray = [a for a in SUBMIT_ACTIONS if getattr(self.permissions, a) is not None]
+        stray = [a for a in SUBMIT_ACTIONS if self.permissions.for_action(a) is not None]
         stray += [e for e in TRANSITION_HOOKS + AFTER_TRANSITION_HOOKS if self.hooks.for_event(e)]
         stray += ["cancel_ignores"] if self.cancel_ignores else []
         if stray:
@@ -418,7 +479,7 @@ class DocTypeDef(BaseModel):
             if t.condition is not None:
                 refuse(f"workflow.transitions[{t.action}].condition", referenced_fields(compile_expr(t.condition, names)))
         for action in _ACTIONS:
-            refuse(f"permissions.{action}.match", [e.match.field for e in getattr(self.permissions, action) or [] if e.match is not None])
+            refuse(f"permissions.{action}.match", [e.match.field for e in self.permissions.for_action(action) or [] if e.match is not None])
 
         def derived(f: FieldDef, what: str, sources: Iterable[str]) -> None:
             for name in sorted(set(sources)):
@@ -502,6 +563,7 @@ class DocTypeDef(BaseModel):
             "calendar": v.calendar if v else None,
             "gantt": v.gantt if v else None,
             "tree": v.tree if v else None,
+            "gallery": self.image_field if not self.single else None,
         }
         return [name for name in VIEW_NAMES if name in ("list", "report", "dashboard") or declared.get(name) is not None]
 
@@ -527,7 +589,7 @@ class DocTypeDef(BaseModel):
     def _check_permissions(self) -> "DocTypeDef":
         by_name = {f.fieldname: f for f in self.fields}
         for action in _ACTIONS:
-            for entry in getattr(self.permissions, action) or []:
+            for entry in self.permissions.for_action(action) or []:
                 if entry.match is None:
                     continue
                 if not MATCH_ENABLED:
@@ -567,7 +629,7 @@ class DocTypeDef(BaseModel):
         """Les entrées qui ouvrent `action` : celles de `permissions`, sinon la convention (si `module`), sinon aucune."""
         if action in SUBMIT_ACTIONS and not self.submittable:
             return ()  # pas de grant `submit`/`cancel` pour un DocType qui ne se soumet pas : rien à déclarer à auth
-        explicit = getattr(self.permissions, action)
+        explicit = self.permissions.for_action(action)
         if explicit is not None:
             return tuple(explicit)
         if self.module is None:

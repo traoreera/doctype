@@ -475,20 +475,27 @@ class MatchRule(BaseModel):
     principal_attr: _PrincipalAttr
 
 
-_ACTIONS = ("read", "write", "create", "delete", "submit", "cancel")
+_ACTIONS = ("read", "write", "create", "delete", "submit", "cancel", "import", "export", "print", "email")
 # `submit` et `cancel` n'existent que pour un DocType `submittable` (voir `DocTypeDef.rules_for`). Amender un document annulé
 # est une CRÉATION (droit `create`) : une copie en brouillon, sans droit propre.
 SUBMIT_ACTIONS = ("submit", "cancel")
 
 # Une action sans règle explicite retombe sur la convention `<module>:<doctype>:<action>`. `create` partage le grant de
 # `write` : chez xauth, `xsales:customer:write` signifie « Créer/modifier un client ».
-CONVENTION = {"read": "read", "write": "write", "create": "write", "delete": "delete", "submit": "submit", "cancel": "cancel"}
+CONVENTION = {
+    "read": "read", "write": "write", "create": "write", "delete": "delete", "submit": "submit", "cancel": "cancel",
+    "import": "import", "export": "export", "print": "print", "email": "email",
+}
 _CONVENTION_LABEL = {
     "read": "Consulter {label}",
     "write": "Créer/modifier {label}",
     "delete": "Supprimer {label}",
     "submit": "Soumettre {label}",
     "cancel": "Annuler {label}",
+    "import": "Importer {label}",
+    "export": "Exporter {label}",
+    "print": "Imprimer {label}",
+    "email": "Envoyer {label} par e-mail",
 }
 
 

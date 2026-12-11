@@ -251,24 +251,37 @@ class _HooksExec:
         """Ce que voient les règles de notification : le document et son ancien contenu, secrets MASQUÉS."""
         return DocEvent(
             ctx.tenant_id, compiled.definition.name, doc.name, kind, self._mask_data(compiled, doc.data) or {},
-            self._mask_data(compiled, old), doc.owner, ctx.user_id, assignees,
+            self._mask_data(compiled, old), doc.owner, ctx.user_id, assignees, ctx.reason if ctx.is_system else None,
         )
 
     def _rules(
         self, ctx: RequestContext, compiled: CompiledDocType, doc: StoredDoc, kind: str, old: Mapping[str, Any] | None, *, assignees: tuple[str, ...] | None = None
     ) -> None:
         """Après le commit : les règles de notification de l'organisation (notification_rules.py), en tâche de fond. Jamais d'erreur ici."""
-        if self.notifications is not None:
+        if self.notifications is not None or self.assignments is not None or self.automations is not None:
             self._dispatch([self._doc_event(ctx, compiled, doc, kind, old, assignees=assignees)])
 
     def _dispatch(self, events: list[DocEvent]) -> None:
         """Après le commit seulement : des changements (ce qu'un hook a écrit dans la transaction, les documents qu'un renommage a réécrits)."""
-        if self.notifications is None or not events:
+        if not events:
             return
-        try:
-            self.notifications.dispatch_many(events)
-        except Exception as e:  # noqa: BLE001 - une notification ne défait rien
-            self._log.error("notification rules not dispatched", doctype=events[0].doctype, name=events[0].name, error=repr(e))
+        for dispatcher, label in (
+            (self.notifications, "notification rules"),
+            (self.assignments, "automatic assignment rules"),
+            (self.automations, "doctype automations"),
+        ):
+            if dispatcher is None:
+                continue
+            try:
+                dispatcher.dispatch_many(events)
+            except Exception as e:  # noqa: BLE001 - post-commit handlers never undo the document
+                self._log.error("post-commit rules not dispatched", handler=label, doctype=events[0].doctype, name=events[0].name, error=repr(e))
+
+    async def settled(self) -> None:
+        """Attendre les travaux post-commit suivis (tests et arrêt propre)."""
+        for dispatcher in (self.notifications, self.assignments, self.automations):
+            if dispatcher is not None:
+                await dispatcher.settled()
 
     async def _emit(self, topic: str, payload: dict[str, Any]) -> None:
         # Pas de contenu du document : l'EventBus est global au processus, ses abonnés ne sont pas filtrés par tenant.

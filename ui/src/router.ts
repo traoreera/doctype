@@ -54,7 +54,11 @@ export function createDeskRouter(pinia: Pinia): Router {
       { path: '/jobs', name: 'jobs', component: () => import('@/views/JobsView.vue') },
       // Les sauvegardes de l'organisation (process/sauvegarde.md) : lister, télécharger, sauvegarder, restaurer, purger.
       { path: '/backups', name: 'backups', component: () => import('@/views/BackupsView.vue') },
+      { path: '/reports/:report?', name: 'reports', component: () => import('@/views/ReportsView.vue'), props: true },
       { path: '/api/:doctype?', name: 'api-docs', component: () => import('@/views/ApiDocsView.vue'), props: true },
+      { path: '/custom-doctypes', name: 'tenant-doctypes', component: () => import('@/views/TenantDocTypesView.vue') },
+      { path: '/custom-doctypes/new', name: 'tenant-doctype-new', component: () => import('@/views/DoctypeBuilderView.vue'), props: { organization: true } },
+      { path: '/custom-doctypes/:doctype', name: 'tenant-doctype', component: () => import('@/views/DoctypeBuilderView.vue'), props: (r) => ({ doctype: String(r.params.doctype), organization: true }) },
       { path: '/dev/doctype/:doctype?', name: 'dev-doctype', component: () => import('@/views/DoctypeBuilderView.vue'), props: true },
       { path: '/customize/:doctype', name: 'customize', component: () => import('@/views/FormBuilderView.vue'), props: true },
       { path: '/trash/:doctype', name: 'trash', component: () => import('@/views/TrashView.vue'), props: true },

@@ -500,7 +500,10 @@ class TestPermissions:
     async def test_the_rights_are_listed_in_the_meta(self, env):
         meta = env.svc.get_meta(ALICE, "Voucher")
         assert meta["submittable"] is True
-        assert meta["rights"] == {"read": "all", "write": "all", "create": "all", "delete": "all", "submit": "all", "cancel": "all"}
+        assert meta["rights"] == {
+            "read": "all", "write": "all", "create": "all", "delete": "all", "submit": "all", "cancel": "all",
+            "import": "none", "export": "none", "print": "none", "email": "none",
+        }
         assert env.svc.get_meta(WRITER, "Voucher")["rights"]["submit"] == "none"
         assert env.svc.get_meta(ALICE, "Ledger")["submittable"] is False
 

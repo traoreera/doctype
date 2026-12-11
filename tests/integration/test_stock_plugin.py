@@ -49,15 +49,21 @@ async def test_the_plugin_loads_with_its_doctypes_hooks_and_grants(tmp_path):
         # identifié (`@authenticated`) — c'est ce qui rend l'entrepôt capable de citer un pays.
         assert names == ["Bin", "Devise", "Item", "Pays", "Stock Entry", "Stock Ledger Entry", "Warehouse"]
         assert (await h.http("GET", "/meta/Pays", token=t)).json()["rights"] == {
-            "read": "all", "write": "none", "create": "none", "delete": "none", "submit": "none", "cancel": "none"}
+            "read": "all", "write": "none", "create": "none", "delete": "none", "submit": "none", "cancel": "none",
+            "import": "none", "export": "none", "print": "none", "email": "none"}
         # Et `geo` ne déclare à auth que l'écriture : un grant de lecture n'existe pas pour un référentiel.
         (declared_geo,) = [e for e in h.rbac_declared if e["plugin"] == "geo"]
-        assert {g["name"] for g in declared_geo["grants"]} == {"geo:pays:write", "geo:pays:delete", "geo:devise:write", "geo:devise:delete"}
+        assert {g["name"] for g in declared_geo["grants"]} == {
+            f"geo:{doctype}:{action}"
+            for doctype in ("pays", "devise")
+            for action in ("write", "delete", "import", "export", "print", "email")
+        }
         meta = (await h.http("GET", "/meta/Stock Entry", token=t)).json()
         assert meta["submittable"] is True and meta["rights"]["submit"] == "all" and "Stock Entry Line" in meta["children"]
         # Fermés à tout écrivain humain : même ce gestionnaire ne peut pas écrire le journal ni les soldes.
         assert (await h.http("GET", "/meta/Bin", token=t)).json()["rights"] == {
-            "read": "all", "write": "none", "create": "none", "delete": "none", "submit": "none", "cancel": "none"}
+            "read": "all", "write": "none", "create": "none", "delete": "none", "submit": "none", "cancel": "none",
+            "import": "none", "export": "none", "print": "none", "email": "none"}
         (event,) = [e for e in h.rbac_declared if e["plugin"] == "stock"]
         declared = {g["name"] for g in event["grants"]}
         assert {"stock:stock_entry:submit", "stock:stock_entry:cancel", "stock:bin:read", "stock:stock_ledger_entry:read"} <= declared
@@ -296,4 +302,5 @@ async def test_a_server_button_writes_with_the_user_s_rights(tmp_path):
 
         assert (await h.client.post(url, json=body, headers=h.headers(None, "acme"))).status_code == 401
         elsewhere = await h.client.post(url, json=body, headers=h.headers(t, "globex"))
-        assert elsewhere.status_code == 403 and elsewhere.json()["detail"]["code"] == "tenant_mismatch"
+        body = elsewhere.json()
+        assert elsewhere.status_code == 403 and (body.get("error") or body.get("detail", {}).get("code")) == "tenant_mismatch"

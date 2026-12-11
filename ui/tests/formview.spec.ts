@@ -503,7 +503,8 @@ describe('imprimer depuis la fiche', () => {
   it('propose « Imprimer » dans le menu « ⋯ » et ouvre l’aperçu', async () => {
     const printTemplates = vi.fn(async () => templates)
     const print = vi.fn(async () => printed)
-    const { w, router } = setup({ get: vi.fn(async (d: string, name: string) => rec(d, name, { customer: 'c' })), printTemplates, print })
+    const meta = { ...INVOICE, rights: { ...INVOICE.rights, print: 'all' as const } }
+    const { w, router } = setup({ meta: vi.fn(async (d: string) => (d === 'Invoice' ? meta : CUSTOMER)), get: vi.fn(async (d: string, name: string) => rec(d, name, { customer: 'c' })), printTemplates, print })
     await router.push('/app/Invoice/FA-1')
     await flushPromises()
     await openMore(w)
@@ -523,5 +524,74 @@ describe('imprimer depuis la fiche', () => {
       await openMore(w)
       expect(menuItem('print')).toBeNull()
     }
+  })
+})
+
+describe('FormView : sections repliables', () => {
+  const section = (w: ReturnType<typeof setup>['w'], name: string) => w.find(`section[data-section="${name}"]`)
+
+  it('un clic sur l’en-tête replie puis déplie la section, sans la démonter', async () => {
+    const { w, router } = setup({ get: vi.fn(async (d: string, name: string) => rec(d, name, { customer_name: 'Alpha' })) })
+    await router.push('/app/Customer/c1')
+    await flushPromises()
+    const header = section(w, 'Crédit').find('header')
+    const body = section(w, 'Crédit').find('.form-columns')
+    expect(header.attributes('aria-expanded')).toBe('true')
+    const shown = () => (body.element as HTMLElement).style.display !== 'none'
+    expect(shown()).toBe(true)
+    await header.trigger('click')
+    await flushPromises()
+    expect(header.attributes('aria-expanded')).toBe('false')
+    expect(shown()).toBe(false)
+    expect(body.find('[data-field="credit_limit"]').exists()).toBe(true) // v-show : montée, juste masquée
+    await header.trigger('click')
+    await flushPromises()
+    expect(shown()).toBe(true)
+  })
+
+  it('une section livrée `collapsed` arrive repliée, et Entrée la déplie', async () => {
+    const meta: DocTypeMeta = {
+      ...CUSTOMER,
+      layout: CUSTOMER.layout.map((s) => ({ ...s, collapsed: s.collapsible ? true : s.collapsed })),
+    }
+    const { w, router } = setup({
+      meta: vi.fn(async (d: string) => (d === 'Customer' ? meta : CUSTOMER)),
+      get: vi.fn(async (d: string, name: string) => rec(d, name, { customer_name: 'Alpha' })),
+    })
+    await router.push('/app/Customer/c1')
+    await flushPromises()
+    const header = section(w, 'Crédit').find('header')
+    const body = section(w, 'Crédit').find('.form-columns')
+    const shown = () => (body.element as HTMLElement).style.display !== 'none'
+    expect(header.attributes('aria-expanded')).toBe('false')
+    expect(shown()).toBe(false)
+    await header.trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    expect(shown()).toBe(true)
+  })
+})
+
+describe('FormView : l’habillage appliqué par /meta se rend', () => {
+  it('un champ ajouté et la section de l’habillage apparaissent à leur place', async () => {
+    const meta: DocTypeMeta = {
+      ...CUSTOMER,
+      fields: [
+        ...CUSTOMER.fields,
+        { fieldname: 'custom_note', label: 'Note habillée', fieldtype: 'Text', required: false, hidden: false, in_list_view: false },
+      ],
+      layout: [{ section: 'Habillé', collapsible: false, collapsed: false, columns: [['custom_note', 'customer_name']] }],
+    }
+    const { w, router } = setup({
+      meta: vi.fn(async (d: string) => (d === 'Customer' ? meta : CUSTOMER)),
+      get: vi.fn(async (d: string, name: string) => rec(d, name, { customer_name: 'Alpha', custom_note: 'bonjour' })),
+    })
+    await router.push('/app/Customer/c1')
+    await flushPromises()
+    const sec = w.find('section[data-section="Habillé"]')
+    expect(sec.exists()).toBe(true)
+    expect(sec.find('[data-field="custom_note"]').exists()).toBe(true)
+    expect(sec.find('[data-field="customer_name"]').exists()).toBe(true)
+    // le reste du formulaire (les sections du YAML) n’est pas là : l’habillage REMPLACE la disposition
+    expect(w.find('section[data-section="Crédit"]').exists()).toBe(false)
   })
 })

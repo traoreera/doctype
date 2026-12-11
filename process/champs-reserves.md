@@ -65,7 +65,7 @@ des données.
 | Recherche (`/search`, recherche globale) | ne lit que le nom et `title_field`, qui ne peut pas être réservé (chargement) | `DocTypeDef._field_permission_rules` |
 | Historique | les entrées restent (qui, quand), sans les changements des champs cachés ; document supprimé compris | `DocumentService.history` |
 | Corbeille | l'instantané sans les champs cachés ; restaurer les remet tels quels (le serveur recopie) | `DocumentService.trash`, `_create(restoring=)` |
-| Impression, PDF, aperçu de l'éditeur | « imprimer, c'est lire » : rendu depuis `get(ctx)`, la valeur manque, rien n'échoue | `PrintService._html` |
+| Impression, PDF, aperçu de l'éditeur | rendu depuis `get(ctx)` et protégé par le grant `print` ; la valeur réservée manque sans erreur | `PrintService._html` |
 | Fichiers (Image / Attach réservé) | pas de lien signé, absent de l'écran Fichiers et de ses comptes, dépôt et détachement refusés | `FileService._may_read`, `upload` ; `FileLibrary._citers`, `detach` |
 | Connexions | une référence par un lien caché n'est ni listée ni comptée | `DocumentService.connections` |
 | « Créer depuis » (`created_from`) | le brouillon rendu ne recopie que ce que l'appelant lit de la source | `mapped_values`, `available_mappings` |

@@ -107,6 +107,7 @@ MAX_FIND = 500
 # tiendrait en mémoire tout ce qu'une base peut rendre.
 MAX_SCAN = 100_000
 MAX_HISTORY = 200
+MAX_TREE_DEPTH = 200
 MAX_NAME = 140  # largeur de la colonne `name`
 MAX_UNIQUE_VALUE = 500  # largeur de la colonne `value` de xdt_unique
 MAX_BULK = 100  # documents par action en lot

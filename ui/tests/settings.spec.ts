@@ -5,6 +5,7 @@ import { createMemoryHistory, createRouter, type Router } from 'vue-router'
 import FormView from '@/views/FormView.vue'
 import ListView from '@/views/ListView.vue'
 import SettingsView from '@/views/SettingsView.vue'
+import { useSession } from '@/stores/session'
 import { listProps } from '@/router'
 import type { DocTypeMeta, DocTypeSummary } from '@/lib/types'
 import { TASK, doc, flushPromises, mountWith } from './views-fixtures'
@@ -37,13 +38,14 @@ function settingsRouter(): Router {
       { path: '/app/:doctype', name: 'list', component: ListView, props: listProps },
       { path: '/app/:doctype/new', name: 'new', component: { render: () => null } },
       { path: '/app/:doctype/:name', name: 'form', component: FormView, props: true },
+      { path: '/custom-doctypes', name: 'tenant-doctypes', component: { render: () => null } },
     ],
   })
 }
 
 describe('page Paramètres : un seul endroit pour tous les réglages', () => {
   const SUMMARIES = [S('Stock Settings', 'stock', { label: 'Paramètres du stock' }), S('Sales Settings', 'sales'), S('Item', 'stock', { single: false }), S('HR Settings', 'hr', { icon: 'users' })]
-  const open = async (path: string, summaries: DocTypeSummary[], api: Record<string, unknown> = {}, workspaces: { name: string; label: string }[] = []) => {
+  const open = async (path: string, summaries: DocTypeSummary[], api: Record<string, unknown> = {}, workspaces: { name: string; label: string }[] = [], services: Record<string, unknown> = {}) => {
     const r = settingsRouter()
     await r.push(path)
     const { w } = mountWith(
@@ -57,6 +59,7 @@ describe('page Paramètres : un seul endroit pour tous les réglages', () => {
         ...api,
       },
       r,
+      services,
     )
     await flushPromises()
     return { w, r }
@@ -91,6 +94,17 @@ describe('page Paramètres : un seul endroit pour tous les réglages', () => {
   it('aucun réglage lisible : le dit, sans casser', async () => {
     const { w } = await open('/settings', [S('Item', 'stock', { single: false })])
     expect(w.find('[data-testid="settings-empty"]').exists()).toBe(true)
+  })
+
+  it('ne propose les traductions ni les types personnalisés qu’au titulaire du grant de réglages', async () => {
+    const { w } = await open('/settings', SUMMARIES, {}, [], { auth: true })
+    expect(w.find('[data-testid="system-translations"]').exists()).toBe(false)
+    expect(w.find('[data-testid="settings-custom-doctypes"]').exists()).toBe(false)
+
+    useSession().permissions = ['system:system_settings:write']
+    await flushPromises()
+    expect(w.find('[data-testid="system-translations"]').attributes('href')).toBe('/settings/~translations')
+    expect(w.find('[data-testid="settings-custom-doctypes"]').attributes('href')).toBe('/custom-doctypes')
   })
 
   describe('« Général » : les réglages globaux de l’application', () => {

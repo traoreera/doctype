@@ -113,9 +113,24 @@ class Translations:
     def languages(self) -> list[str]:
         return sorted(self._merged)
 
-    def text(self, lang: str | None, value: Any, doctype: str | None = None) -> Any:
+    def catalog(self, lang: str) -> tuple[dict[str, str], dict[str, str]]:
+        messages, context = self._merged.get(lang, ({}, {}))
+        return messages.copy(), context.copy()
+
+    def text(
+        self, lang: str | None, value: Any, doctype: str | None = None,
+        override: tuple[Mapping[str, str], Mapping[str, str]] | None = None,
+    ) -> Any:
         """La traduction de `value` (un texte), d'abord dans le contexte de `doctype`, sinon telle quelle. Autre chose qu'un texte : inchangé."""
-        if not lang or not isinstance(value, str) or not value:
+        if not isinstance(value, str) or not value:
+            return value
+        if override is not None:
+            messages, context = override
+            if doctype is not None and (hit := context.get(f"{doctype}{CONTEXT_SEP}{value}")) is not None:
+                return hit
+            if (hit := messages.get(value)) is not None:
+                return hit
+        if not lang:
             return value
         found = self._merged.get(lang)
         if found is None:
@@ -126,24 +141,26 @@ class Translations:
         return messages.get(value, value)
 
     # ── Ce que le moteur renvoie ──────────────────────────────
-    def localize_meta(self, meta: dict[str, Any], lang: str | None) -> dict[str, Any]:
+    def localize_meta(
+        self, meta: dict[str, Any], lang: str | None, override: tuple[Mapping[str, str], Mapping[str, str]] | None = None
+    ) -> dict[str, Any]:
         """`/meta` dans la langue : le type, ses champs (et ceux des lignes), ses sections et onglets, les libellés de ses options et
         des états de son workflow. Les valeurs ne bougent pas. Modifie et rend `meta`."""
-        if not lang or lang not in self._merged:
+        if (not lang or lang not in self._merged) and not override:
             return meta
         dt = meta.get("name")
-        tr = lambda v: self.text(lang, v, dt)  # noqa: E731
+        tr = lambda v: self.text(lang, v, dt, override)  # noqa: E731
         for key in ("label", "description"):
             if key in meta:
                 meta[key] = tr(meta[key])
-        self._localize_fields(meta.get("fields") or [], lang, dt)
+        self._localize_fields(meta.get("fields") or [], lang, dt, override)
         for section in meta.get("layout") or []:
             for key in ("section", "tab"):
                 if section.get(key):
                     section[key] = tr(section[key])
         for child in (meta.get("children") or {}).values():
-            child["label"] = self.text(lang, child.get("label"), child.get("name"))
-            self._localize_fields(child.get("fields") or [], lang, child.get("name"))
+            child["label"] = self.text(lang, child.get("label"), child.get("name"), override)
+            self._localize_fields(child.get("fields") or [], lang, child.get("name"), override)
         flow = meta.get("workflow")
         if isinstance(flow, Mapping):
             labels = {st["name"]: tr(st["name"]) for st in flow.get("states") or [] if isinstance(st, Mapping) and tr(st["name"]) != st["name"]}
@@ -154,36 +171,45 @@ class Translations:
                 meta["action_labels"] = actions
         return meta
 
-    def _localize_fields(self, fields: list[dict[str, Any]], lang: str, doctype: str | None) -> None:
+    def _localize_fields(
+        self, fields: list[dict[str, Any]], lang: str | None, doctype: str | None,
+        override: tuple[Mapping[str, str], Mapping[str, str]] | None = None,
+    ) -> None:
         for f in fields:
             for key in ("label", "description"):
                 if key in f:
-                    f[key] = self.text(lang, f[key], doctype)
+                    f[key] = self.text(lang, f[key], doctype, override)
             if f.get("fieldtype") == "Select" and isinstance(f.get("options"), list):
-                labels = {str(o): self.text(lang, str(o), doctype) for o in f["options"]}
+                labels = {str(o): self.text(lang, str(o), doctype, override) for o in f["options"]}
                 labels = {k: v for k, v in labels.items() if v != k}
                 if labels:
                     f["option_labels"] = labels
 
-    def localize_summaries(self, items: list[dict[str, Any]], lang: str | None) -> list[dict[str, Any]]:
+    def localize_summaries(
+        self, items: list[dict[str, Any]], lang: str | None,
+        override: tuple[Mapping[str, str], Mapping[str, str]] | None = None,
+    ) -> list[dict[str, Any]]:
         """La liste des types (`/meta`) : leur libellé."""
-        if lang and lang in self._merged:
+        if (lang and lang in self._merged) or override:
             for item in items:
-                item["label"] = self.text(lang, item.get("label"), item.get("name"))
+                item["label"] = self.text(lang, item.get("label"), item.get("name"), override)
         return items
 
-    def localize_workspaces(self, items: list[dict[str, Any]], lang: str | None) -> list[dict[str, Any]]:
+    def localize_workspaces(
+        self, items: list[dict[str, Any]], lang: str | None,
+        override: tuple[Mapping[str, str], Mapping[str, str]] | None = None,
+    ) -> list[dict[str, Any]]:
         """Les espaces de travail : leur libellé, leur description, et les libellés de leurs blocs (titres, raccourcis, cartes)."""
-        if not lang or lang not in self._merged:
+        if (not lang or lang not in self._merged) and not override:
             return items
         for ws in items:
             for key in ("label", "description"):
                 if ws.get(key):
-                    ws[key] = self.text(lang, ws[key])
+                    ws[key] = self.text(lang, ws[key], override=override)
             for block in ws.get("blocks") or []:
                 if not isinstance(block, dict):
                     continue
                 for key in ("label", "text", "title"):
                     if isinstance(block.get(key), str):
-                        block[key] = self.text(lang, block[key], block.get("doctype"))
+                        block[key] = self.text(lang, block[key], block.get("doctype"), override)
         return items

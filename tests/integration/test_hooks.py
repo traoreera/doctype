@@ -274,9 +274,9 @@ async def test_the_owner_plugin_declares_the_grants_derived_from_its_doctypes(hh
     assert event["plugin"] == "sales"
     names = [g["name"] for g in event["grants"]]
     assert names == [
-        "sales:country:delete", "sales:country:read", "sales:country:write",
-        "sales:customer:delete", "sales:customer:own", "sales:customer:read", "sales:customer:write",
-        "sales:invoice:delete", "sales:invoice:read", "sales:invoice:write",
+        "sales:country:delete", "sales:country:email", "sales:country:export", "sales:country:import", "sales:country:print", "sales:country:read", "sales:country:write",
+        "sales:customer:delete", "sales:customer:email", "sales:customer:export", "sales:customer:import", "sales:customer:own", "sales:customer:print", "sales:customer:read", "sales:customer:write",
+        "sales:invoice:delete", "sales:invoice:email", "sales:invoice:export", "sales:invoice:import", "sales:invoice:print", "sales:invoice:read", "sales:invoice:write",
     ]
     assert all(xauth_accepts("sales", n) for n in names)
     # Un grant délégable porte en plus `default_roles` : auth le verse aussi au rôle du propriétaire de l'organisation, sans

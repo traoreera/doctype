@@ -71,7 +71,7 @@ _Entry = Annotated[PermissionEntry, BeforeValidator(_entry_from_str)]
 
 
 class PermissionsDef(BaseModel):
-    """`permissions: {read: [...], write: [...], create: [...], delete: [...], submit: [...], cancel: [...]}`.
+    """`permissions: {read: [...], write: [...], create: [...], delete: [...], submit: [...], cancel: [...], import: [...], export: [...], print: [...], email: [...]}`.
 
     Une action absente retombe sur la convention ; `[]` ne l'ouvre à PERSONNE. Les entrées d'une action s'additionnent (OU).
     """
@@ -84,13 +84,17 @@ class PermissionsDef(BaseModel):
     delete: list[_Entry] | None = None
     submit: list[_Entry] | None = None  # DocType `submittable` seulement
     cancel: list[_Entry] | None = None  # id.
+    import_: list[_Entry] | None = PydanticField(default=None, alias="import")
+    export: list[_Entry] | None = None
+    print: list[_Entry] | None = None
+    email: list[_Entry] | None = None
 
     @model_validator(mode="before")
     @classmethod
     def _reject_row_form(cls, data: Any) -> Any:
         if isinstance(data, list):
             raise ValueError(
-                "`permissions` est un objet {read, write, create, delete, submit, cancel} dont chaque clé liste des grants ; "
+                "`permissions` est un objet {read, write, create, delete, submit, cancel, import, export, print, email} dont chaque clé liste des grants ; "
                 "l'ancienne liste de lignes {grant, read, write…} n'existe plus (process/phase1.md §7)"
             )
         return data
@@ -99,12 +103,15 @@ class PermissionsDef(BaseModel):
     def _no_duplicates(self) -> "PermissionsDef":
         for action in _ACTIONS:
             seen: set[tuple] = set()
-            for e in getattr(self, action) or []:
+            for e in self.for_action(action) or []:
                 key = (e.grant, e.if_owner, e.match)
                 if key in seen:
                     raise ValueError(f"permissions.{action}: entrée dupliquée {e.grant!r}")
                 seen.add(key)
         return self
+
+    def for_action(self, action: str) -> list[PermissionEntry] | None:
+        return getattr(self, "import_" if action == "import" else action)
 
 
 @dataclass(frozen=True, slots=True)

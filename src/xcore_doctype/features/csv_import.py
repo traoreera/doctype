@@ -255,6 +255,7 @@ async def import_csv(documents: "DocumentService", ctx: "RequestContext", doctyp
     """Crée (`insert`) ou met à jour (`update`) un document par ligne, chacun par la porte ordinaire. Le droit de créer (ou d'écrire) le type est
     exigé UNE fois d'abord. Réponse : `{results: [{row, ok, name | code, message, details}], done, failed}` ; `row` est le numéro de la ligne
     dans le fichier, en-tête compris (la première ligne de données est la 2)."""
+    documents = await documents.for_context(ctx)
     documents._enter(ctx, "doc.import", doctype)
     if mode not in MODES:
         raise ValidationFailed(f"mode : {' ou '.join(MODES)}", code="csv_mode")
@@ -262,6 +263,7 @@ async def import_csv(documents: "DocumentService", ctx: "RequestContext", doctyp
     definition = compiled.definition
     if definition.single:
         raise ValidationFailed(f"{doctype} est un document unique : rien à importer", code="single_document")
+    documents._scope(ctx, compiled, "import")
     documents._scope(ctx, compiled, "create" if mode == "insert" else "write")
     header, rows = read_csv(content)
     # Le type tel que CETTE organisation le voit (§3.5) : ses champs ajoutés s'importent et une mise à jour ne les perd pas.

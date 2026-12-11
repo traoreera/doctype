@@ -26,8 +26,8 @@ PLUGIN_DIR = Path(xcore_doctype.__file__).parent / "plugin_dir"
 DEV_SECRET = "integration-test-secret"
 
 # Grants d'un « gestionnaire » de tous les DocTypes de test (voir tests/support/plugins/sales/doctypes/customer.yaml, INVOICE et probe()).
-CUSTOMER_MANAGER = ["sales:customer:read", "sales:customer:write", "sales:customer:delete"]
-INVOICE_MANAGER = ["sales:invoice:read", "sales:invoice:write", "sales:invoice:delete"]
+CUSTOMER_MANAGER = ["sales:customer:read", "sales:customer:write", "sales:customer:delete", "sales:customer:import", "sales:customer:export", "sales:customer:print", "sales:customer:email"]
+INVOICE_MANAGER = ["sales:invoice:read", "sales:invoice:write", "sales:invoice:delete", "sales:invoice:import", "sales:invoice:export", "sales:invoice:print", "sales:invoice:email"]
 DEFAULT_GRANTS = [*CUSTOMER_MANAGER, *INVOICE_MANAGER, "sales:probe:manage"]
 
 
@@ -76,6 +76,14 @@ class Host:
             json={"payload": payload},
             headers=self.headers(token, tenant, key=True),
         )
+        if r.status_code in (401, 403):  # xcore 2.11 refuse AVANT la route : même refus, autre forme
+            body = r.json()
+            code = body.get("error") or (body.get("detail") if isinstance(body.get("detail"), str) else None)
+            if code is None:
+                code = (body.get("detail") or {}).get("code") if isinstance(body.get("detail"), dict) else None
+            if code in (None, "authentication_required", "Authentification tenant requise."):
+                code = "unauthenticated"
+            return {"status": "error", "code": code}
         assert r.status_code == 200, (r.status_code, r.text)
         return r.json()["result"]
 
@@ -318,6 +326,7 @@ async def boot_host(
     plugin_permissions: list[dict] | None = None,
     operator_doctypes: bool = True,
     link_plugins: dict[str, Path] | None = None,
+    plugin_configs: dict[str, dict[str, Any]] | None = None,
     inline_plugins: dict[str, tuple[str, dict[str, str]]] | None = None,
     xauth: bool = False,
     auth_members: dict[str, list[dict[str, str]]] | None = None,
@@ -326,7 +335,8 @@ async def boot_host(
 ):
     """`operator_doctypes=False` : le dossier de l'opérateur reste vide, seuls les plugins apportent des DocTypes. `plugin_permissions` : des
     entrées ajoutées au bloc `permissions` du manifeste de xcore-doctype (l'ouverture d'une action d'opérateur `ops.*`).
-    `link_plugins` : plugins du dépôt (nom -> dossier) liés dans `app/`. `inline_plugins` : nom -> (main.py, fichiers annexes),
+    `link_plugins` : plugins du dépôt (nom -> dossier) liés dans `app/`. `plugin_configs` : manifeste à surcharger pour une copie de test d'un plugin lié.
+    `inline_plugins` : nom -> (main.py, fichiers annexes),
     avec un manifeste de confiance qui `requires: [xcore-doctype]`. `auth_callers` : les `allowed_callers` du plugin de test (défaut : le moteur). `auth_grants` : les grants de chaque identifiant que le plugin de test rend à `xauth.user.permissions` (xflow). `auth_members` : l'annuaire que le plugin de test imite (`xauth.users.list.tenant` : organisation -> [{id, email}]). `xauth=True` : le VRAI xauth (`app/auth`) remplace le plugin de test (nommé `auth`, comme xauth : les plugins du dépôt le `requires`)
     (clés JWT et compte administrateur jetables ; voir `XAUTH_ADMIN`) : les jetons viennent de `POST /app/auth/login`. Le vrai xauth
     (`app/auth`) n'est PAS dans le dépôt : sans lui sur le poste, `xauth=True` saute avec cette raison."""
@@ -341,7 +351,16 @@ async def boot_host(
         shutil.copy(sample / "customer.yaml", doctypes / "customer.yaml")
         shutil.copy(sample / "country.yaml", doctypes / "country.yaml")  # cible du champ Link `Customer.country`
     for name, source in (link_plugins or {}).items():
-        (root / "app" / name).symlink_to(source)
+        override = (plugin_configs or {}).get(name)
+        if override is None:
+            (root / "app" / name).symlink_to(source)
+        else:
+            dest = root / "app" / name
+            shutil.copytree(source, dest, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+            manifest_path = dest / "plugin.yaml"
+            manifest = yaml.safe_load(manifest_path.read_text(encoding="utf-8"))
+            manifest.update(override)
+            manifest_path.write_text(yaml.safe_dump(manifest, allow_unicode=True))
     for name, (main, files) in (inline_plugins or {}).items():
         base = root / "app" / name
         (base / "src").mkdir(parents=True)
@@ -368,7 +387,9 @@ async def boot_host(
     config["plugins"]["directory"] = str(root / "app")
     config["app"].pop("dotenv", None)  # le `.env` du développeur n'entre jamais dans un test
     config["plugins"]["strict_trusted"] = strict_trusted
-    config["tenancy"] = {"enabled": tenancy, "isolate_db": isolate_db}
+    config["tenancy"].update(
+        {"enabled": tenancy, "isolate_db": isolate_db, "tenant_claim": "tenant_id"}
+    )
     db = config["services"]["databases"]["default"]
     db["type"] = db_type
     db["url"] = db_url or (

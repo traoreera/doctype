@@ -46,6 +46,7 @@ const SYSTEM: Record<string, Component> = {
   mail: defineAsyncComponent(() => import('@/components/admin/MailSettings.vue')),
   audit: defineAsyncComponent(() => import('@/components/admin/AuditSettings.vue')),
   api: defineAsyncComponent(() => import('@/components/admin/ApiSettings.vue')),
+  translations: defineAsyncComponent(() => import('@/views/TranslationsView.vue')),
 }
 // Les rubriques réservées à l'administrateur de la plateforme ne sont proposées qu'à lui (confort : xauth refuserait de toute façon aux autres).
 const PLATFORM_ONLY = ['permissions', 'accounts', 'mail']
@@ -56,6 +57,7 @@ const readable = computed(() => new Set((meta.summaries ?? []).map((x) => x.name
 const railItems = computed<{ key: string; doctype: string | null }[]>(() => {
   if (!auth) return []
   return Object.keys(SYSTEM).flatMap((key): { key: string; doctype: string | null }[] => {
+    if (key === 'translations' && !canManageCustomDocTypes.value) return []
     const doctype = BACKED[key]
     if (doctype && readable.value.has(doctype)) return [{ key, doctype }]
     if (doctype && meta.summaries === null) return [] // les types ne sont pas encore connus : pas de lien de repli qui clignote
@@ -73,6 +75,7 @@ const sectionView = computed(() => {
   return SYSTEM[section.value] ?? null
 })
 const session = useSession()
+const canManageCustomDocTypes = computed(() => session.permissions?.includes('system:system_settings:write') === true)
 const theme = useTheme()
 const workspaces = useWorkspaces()
 const confirm = useConfirm()
@@ -196,6 +199,12 @@ onBeforeRouteUpdate((to, from) => {
             <i :class="piIcon(it.icon, 'sliders-h')" />{{ it.label }}
           </RouterLink>
         </div>
+        <div v-if="canManageCustomDocTypes" class="settings-group" data-testid="settings-group-custom-doctypes">
+          <h4 class="settings-module">{{ t.settings.customization }}</h4>
+          <RouterLink class="settings-item" :to="{ name: 'tenant-doctypes' }" data-testid="settings-custom-doctypes">
+            <i class="pi pi-file-edit" />{{ t.settings.customDoctypes }}
+          </RouterLink>
+        </div>
         <div v-if="railItems.length" class="settings-group" data-testid="settings-group-system">
           <h4 class="settings-module">{{ t.admin.group }}</h4>
           <RouterLink
@@ -228,7 +237,7 @@ onBeforeRouteUpdate((to, from) => {
             <i class="pi pi-bolt" />{{ t.automations.title }}
           </RouterLink>
         </div>
-        <p v-if="meta.summaries && !groups.length && !railItems.length && !extraKeys.length" class="desk-muted settings-none" data-testid="settings-empty">{{ t.settings.none }}</p>
+        <p v-if="meta.summaries && !groups.length && !railItems.length && !extraKeys.length && !canManageCustomDocTypes" class="desk-muted settings-none" data-testid="settings-empty">{{ t.settings.none }}</p>
       </nav>
 
       <div class="settings-pane" data-testid="settings-pane">

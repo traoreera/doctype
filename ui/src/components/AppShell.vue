@@ -40,6 +40,16 @@ const spaceNames = computed(() => (workspaces.items ?? []).map((w) => w.name))
 const extLinks = (w: Workspace) => extensions.sidebarLinks(w.name)
 const looseLinks = computed(() => extensions.sidebarLinks(null, spaceNames.value))
 const services = useServices()
+const pluginReports = ref<{ name: string; label: string; doctype: string; filters: string[]; page_size: number }[]>([])
+
+async function loadPluginReports(): Promise<void> {
+  try {
+    pluginReports.value = (await services.api.pluginReports()).items
+  } catch {
+    pluginReports.value = []
+  }
+}
+watch(() => session.tenant, () => void loadPluginReports())
 
 // Le logo est servi par un lien signé de courte durée : s'il a expiré pendant que la page restait ouverte, on le redemande UNE fois.
 const logoFailed = ref(false)
@@ -74,6 +84,7 @@ onMounted(async () => {
     notify.error(e)
   }
   void profile.load() // mon nom affiché et ma photo, si le DocType existe pour moi
+  void loadPluginReports()
 })
 
 // ── Barre latérale : tiroir sur écran étroit, repliable sur grand écran ─────────────────────────────────────────

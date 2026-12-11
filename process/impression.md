@@ -233,8 +233,9 @@ entièrement à la main (§9).
 
 ## 6. Droits, et ce que l'impression ne doit pas devenir
 
-**Imprimer, c'est lire.** La route exige le droit de LIRE le document, avec le périmètre de l'appelant — aucun
-grant nouveau. Un droit d'impression par DocType est une autre affaire (`palier70.md`, ligne K) et reste dehors.
+**Imprimer exige deux droits.** Il faut pouvoir LIRE le document dans son périmètre et posséder le grant `print`
+du DocType. Une absence de lecture ou un document hors périmètre reste indistinguable d'un document absent ; sans
+le grant `print`, un lecteur reçoit `403`. L'éditeur de gabarits requiert en plus le droit `write`.
 
 **Le rendu n'accède pas au réseau.** C'est le point de sécurité central : un moteur HTML qui suit les URL d'un
 gabarit est une faille SSRF, et le gabarit vient de l'organisation.

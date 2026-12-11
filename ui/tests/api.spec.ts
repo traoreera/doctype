@@ -95,6 +95,21 @@ describe('requêtes', () => {
     expect(requests[0]!.url).toBe('/app/xcore-doctype/search/Invoice?q=fa&limit=10&docstatus=0%2C1')
     expect(requests[1]!.url).toBe('/app/xcore-doctype/search/Invoice?q=fa&limit=10')
   })
+
+  it('liste les rapports plugin et encode les filtres de leur exécution', async () => {
+    const { api, requests } = setup([
+      { status: 200, json: { items: [{ name: 'sales.customers', label: 'Clients', doctype: 'Customer', filters: ['type'], page_size: 50 }] } },
+      { status: 200, json: { name: 'sales.customers', items: [], total: 0, limit: 50, offset: 100 } },
+    ])
+    await api.pluginReports()
+    await api.runPluginReport('sales.customers', { type: 'Client' }, 50, 100)
+    expect(requests[0]!.url).toBe('/app/xcore-doctype/reports')
+    const report = new URL(requests[1]!.url, 'http://x')
+    expect(report.pathname).toBe('/app/xcore-doctype/reports/sales.customers')
+    expect(JSON.parse(report.searchParams.get('filters')!)).toEqual({ type: 'Client' })
+    expect(report.searchParams.get('limit')).toBe('50')
+    expect(report.searchParams.get('offset')).toBe('100')
+  })
 })
 
 describe('erreurs', () => {

@@ -20,7 +20,7 @@ from xcore_doctype.document.hooks import HookRegistry
 from xcore_doctype.core.registry import DocTypeRegistry
 from xcore_doctype.core.schema import FieldDef, parse_definition
 
-GRANTS = ["crm:client:read", "crm:client:write", "crm:pays:read", "crm:pays:write", "crm:code:read", "crm:code:write", "crm:reglage:read", "crm:reglage:write"]
+GRANTS = ["crm:client:read", "crm:client:write", "crm:client:import", "crm:pays:read", "crm:pays:write", "crm:code:read", "crm:code:write", "crm:code:import", "crm:reglage:read", "crm:reglage:write"]
 
 
 class _Log:
@@ -348,7 +348,10 @@ class TestImport:
         with pytest.raises(PermissionDenied):
             await import_csv(svc, reader, "Client", "name;Nom\nx;A\n", "update")
         writer_no_create = make_ctx("acme", "wes", permissions=["crm:client:read", "crm:client:write"])
-        assert (await import_csv(svc, writer_no_create, "Client", "Nom\nA\n"))["done"] == 1  # write = créer/modifier (convention)
+        with pytest.raises(PermissionDenied):
+            await import_csv(svc, writer_no_create, "Client", "Nom\nA\n")
+        writer_import = make_ctx("acme", "will", permissions=["crm:client:read", "crm:client:write", "crm:client:import"])
+        assert (await import_csv(svc, writer_import, "Client", "Nom\nA\n"))["done"] == 1
 
     async def test_rows_land_in_the_callers_tenant_only(self, svc):
         await import_csv(svc, ADA, "Client", "Nom\nA\nB\n")

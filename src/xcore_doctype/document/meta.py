@@ -45,7 +45,7 @@ from xcore_doctype.core.errors import (
 from xcore_doctype.document.hooks import ActionHooks, HookEvent, HookRegistry, HookSettings
 from xcore_doctype.features.notifications.notification_rules import DocEvent
 from xcore_doctype.features.files.files import ATTACHMENT_FIELD
-from xcore_doctype.security.permissions import ACTIONS, EVERY_FIELD, Action, Facts, FieldAccess, Scope, field_access, require, scope_for, stored_kind, within_restrictions
+from xcore_doctype.security.permissions import ACTIONS, DISCOVERY_ACTIONS, EVERY_FIELD, Action, Facts, FieldAccess, Scope, field_access, require, scope_for, stored_kind, within_restrictions
 from xcore_doctype.features.notifications.presence import Presence
 from xcore_doctype.store.query import CANCELLED, DRAFT, STATUS_WORDS, SUBMITTED, SYSTEM_SORTABLE, Query, StoredDoc, UniqueViolation
 from xcore_doctype.core.registry import DocTypeRegistry
@@ -218,7 +218,8 @@ class _Meta:
                 "layer": layer, "shareable": shareable}
 
     def list_workspaces(
-        self, ctx: RequestContext, *, overrides: Mapping[str, Any] | None = None, personal: Mapping[str, Any] | None = None
+        self, ctx: RequestContext, *, overrides: Mapping[str, Any] | None = None, personal: Mapping[str, Any] | None = None,
+        translation_override: tuple[Mapping[str, str], Mapping[str, str]] | None = None,
     ) -> list[dict[str, Any]]:
         """Les espaces de travail que l'utilisateur voit, dans l'ordre de la barre latérale (voir `workspaces.py`).
 
@@ -251,12 +252,13 @@ class _Meta:
             blocks, _, content = self._serve_blocks(ctx, ws.blocks)
             if content:
                 out.append(self._workspace_out(ctx, ws, blocks, layer))
-        return self.translations.localize_workspaces(out, ctx.language)
+        return self.translations.localize_workspaces(out, ctx.language, translation_override)
 
     def get_meta(
         self, ctx: RequestContext, doctype: str, *, override: Mapping[str, Any] | None = None, dashboard: Mapping[str, Any] | None = None,
         dashboard_layer: str | None = None, shared: str | None = None, restricted: bool = False,
         compiled: CompiledDocType | None = None, workflow: WorkflowRules = NO_WORKFLOW_RULES, workflow_def: Any = None,
+        translation_override: tuple[Mapping[str, str], Mapping[str, str]] | None = None,
     ) -> dict[str, Any]:
         """Définition + droits effectifs (`all` | `restricted` | `none` par action). Les règles ne sont jamais exposées.
 
@@ -268,7 +270,7 @@ class _Meta:
         compiled = compiled or self._doctype(doctype)
         d = compiled.definition
         rights = {a: scope_for(d, ctx, a).level for a in ACTIONS}
-        if all(level == "none" for level in rights.values()):
+        if all(rights[a] == "none" for a in DISCOVERY_ACTIONS):
             if shared is None:
                 raise PermissionDenied()
             # Aucun rôle, mais des documents de ce type partagés avec lui (`shared` : « read » ou « write ») : de quoi ouvrir CES fiches.
@@ -316,7 +318,7 @@ class _Meta:
                         if kind in mine:
                             cfield[kind] = mine[kind]
         # La langue AVANT l'habillage : un libellé que l'organisation a choisi (dans SA langue) gagne sur la traduction du YAML.
-        self.translations.localize_meta(meta, ctx.language)
+        self.translations.localize_meta(meta, ctx.language, translation_override)
         if override:
             # Les retouches d'écriture (obligatoire, lecture seule, défaut) sont montrées telles que le serveur les appliquera : `form_rules`, tolérante.
             apply_form_override(meta, override, form_rules(compiled, override))

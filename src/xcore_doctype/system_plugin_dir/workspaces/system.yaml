@@ -14,3 +14,11 @@ blocks:
   - { type: shortcut, doctype: Backup }
   - { type: header, text: Droits }
   - { type: shortcut, doctype: User Permission, new: true }
+  - { type: header, text: Assignations }
+  - { type: shortcut, doctype: Assignment Rule, new: true }
+  - { type: header, text: Récurrences }
+  - { type: shortcut, doctype: Recurring Document, new: true }
+  - { type: shortcut, doctype: Recurring Run }
+  - { type: header, text: Rapports par e-mail }
+  - { type: shortcut, doctype: Email Report, new: true }
+  - { type: shortcut, doctype: Email Report Run }

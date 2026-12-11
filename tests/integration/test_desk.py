@@ -47,7 +47,8 @@ async def test_the_desk_gives_no_access_to_documents_or_api_data(dh):
     # (« /desk/../meta » est absent : le client HTTP le réduit à « /meta » avant l'envoi, ce serait l'API.)
     for path in ("/desk/meta", "/desk/list/Customer", "/desk/%2e%2e/meta", "/desk/%2e%2e%2fmeta"):
         r = await public(dh, path)
-        assert r.status_code == 404 and "Customer" not in r.text, path
+        # Un chemin encodé qui sort de /desk/ est décodé avant le middleware : xcore 2.11 répond 401 (pas public) ; le routeur, lui, répond 404.
+        assert r.status_code in (401, 404) and "Customer" not in r.text, path
 
 
 async def test_desk_routes_survive_a_reload_and_vanish_on_unload(dh):

@@ -34,13 +34,20 @@ class TestForPlugin:
         # qu'au rôle `admin` de la PLATEFORME, et celui qui crée son organisation ne peut rien y lire ni y écrire.
         assert decl == [
             {"name": "xsales:customer:delete", "description": "Supprimer Client", "group": "xsales-customer", "tenant_grantable": True, "default_roles": ["tenant_admin"]},
+            {"name": "xsales:customer:email", "description": "Envoyer Client par e-mail", "group": "xsales-customer", "tenant_grantable": True, "default_roles": ["tenant_admin"]},
+            {"name": "xsales:customer:export", "description": "Exporter Client", "group": "xsales-customer", "tenant_grantable": True, "default_roles": ["tenant_admin"]},
+            {"name": "xsales:customer:import", "description": "Importer Client", "group": "xsales-customer", "tenant_grantable": True, "default_roles": ["tenant_admin"]},
+            {"name": "xsales:customer:print", "description": "Imprimer Client", "group": "xsales-customer", "tenant_grantable": True, "default_roles": ["tenant_admin"]},
             {"name": "xsales:customer:read", "description": "Consulter Client", "group": "xsales-customer", "tenant_grantable": True, "default_roles": ["tenant_admin"]},
             {"name": "xsales:customer:write", "description": "Créer/modifier Client", "group": "xsales-customer", "tenant_grantable": True, "default_roles": ["tenant_admin"]},
         ]
 
     def test_a_closed_grant_is_never_given_to_the_owner_by_default(self):
         """Ce qu'un tenant ne peut pas déléguer (le journal de stock, les soldes), il ne l'obtient pas d'office non plus."""
-        c = catalog(doctype("Bin", module="xstock", permissions={"read": [{"grant": "xstock:bin:read", "tenant_grantable": False}], "write": [], "create": [], "delete": []}))
+        c = catalog(doctype("Bin", module="xstock", permissions={
+            "read": [{"grant": "xstock:bin:read", "tenant_grantable": False}], "write": [], "create": [], "delete": [],
+            "import": [], "export": [], "print": [], "email": [],
+        }))
         (spec,) = c.for_plugin("xstock")
         assert spec["tenant_grantable"] is False and "default_roles" not in spec
 

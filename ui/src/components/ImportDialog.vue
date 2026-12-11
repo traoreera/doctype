@@ -26,11 +26,12 @@ const notify = useNotify()
 
 const modes = computed(() =>
   [
-    { value: 'insert' as const, label: t.importCsv.insert, allowed: props.meta.rights.create !== 'none' },
-    { value: 'update' as const, label: t.importCsv.update, allowed: props.meta.rights.write !== 'none' },
+    { value: 'insert' as const, label: t.importCsv.insert, allowed: props.meta.rights.import !== undefined && props.meta.rights.import !== 'none' && props.meta.rights.create !== 'none' },
+    { value: 'update' as const, label: t.importCsv.update, allowed: props.meta.rights.import !== undefined && props.meta.rights.import !== 'none' && props.meta.rights.write !== 'none' },
   ].filter((m) => m.allowed),
 )
 const mode = ref<ImportMode>('insert')
+const modeAllowed = computed(() => modes.value.some((entry) => entry.value === mode.value))
 const file = ref<File | null>(null)
 const busy = ref(false)
 const failure = ref('')
@@ -52,6 +53,7 @@ function pick(e: Event): void {
 }
 
 async function template(): Promise<void> {
+  if (!modeAllowed.value) return
   await host.saveText(csvFilename(`${props.doctype}-modele`, todayIn(props.meta.timezone)), templateCsv(props.meta, mode.value))
 }
 
@@ -61,7 +63,7 @@ const reason = (r: ImportItem): string => {
 }
 
 async function run(): Promise<void> {
-  if (!file.value) return
+  if (!file.value || !modeAllowed.value) return
   busy.value = true
   failure.value = ''
   try {
@@ -89,7 +91,7 @@ async function run(): Promise<void> {
         <span>{{ t.importCsv.file }}</span>
         <input type="file" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values" data-testid="import-file" @change="pick" />
       </label>
-      <Button :label="t.importCsv.template" icon="pi pi-download" text size="small" class="import-template" data-testid="import-template" @click="template" />
+      <Button :label="t.importCsv.template" icon="pi pi-download" text size="small" class="import-template" :disabled="!modeAllowed" data-testid="import-template" @click="template" />
       <Message v-if="failure" severity="error" data-testid="import-error">{{ failure }}</Message>
       <template v-if="result">
         <Message severity="warn" data-testid="import-report">{{ t.importCsv.report(result.done, result.failed) }}</Message>
@@ -102,7 +104,7 @@ async function run(): Promise<void> {
     </div>
     <template #footer>
       <Button :label="t.close" text severity="secondary" @click="visible = false" />
-      <Button :label="t.importCsv.run" icon="pi pi-upload" :loading="busy" :disabled="!file || busy" data-testid="import-run" @click="run" />
+      <Button :label="t.importCsv.run" icon="pi pi-upload" :loading="busy" :disabled="!file || busy || !modeAllowed" data-testid="import-run" @click="run" />
     </template>
   </Dialog>
 </template>

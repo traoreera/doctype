@@ -1,0 +1,20 @@
+# Trace idempotente d'un envoi de rapport; un nom stable est réutilisé après reprise du job.
+schema_version: 1
+name: Email Report Run
+label: Envoi de rapport
+module: system
+naming: prompt
+title_field: report_rule
+permissions:
+  create: []
+  write: []
+  delete: []
+fields:
+  - { fieldname: report_rule, label: Règle, fieldtype: Link, options: Email Report, required: true, in_list_view: true }
+  - { fieldname: run_date, label: Échéance, fieldtype: Date, required: true, in_list_view: true }
+  - { fieldname: status, label: État, fieldtype: Select, options: [sending, sent, failed], required: true, in_list_view: true }
+  - { fieldname: sent_to, label: Destinataires servis, fieldtype: JSON }
+  - { fieldname: error, label: Refus, fieldtype: Text }
+layout:
+  - section: Envoi
+    columns: [[report_rule, run_date, status], [sent_to], [error]]

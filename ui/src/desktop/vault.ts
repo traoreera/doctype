@@ -125,6 +125,7 @@ export function vaultTabSync(vault: Vault): TabSync {
     // en train de suivre une écriture (trois clés, trois annonces) peut ne pas encore connaître — deux noms, et plus de verrou.
     withLock: (_name, fn) => vault.withLock(REFRESH_LOCK, fn),
     read: () => null,
+    latest: () => null,
     write: () => {},
     remove: () => {},
     post: () => {},

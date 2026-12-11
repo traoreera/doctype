@@ -98,8 +98,9 @@ class TestMeta:
     def test_rights_depend_on_the_caller(self, svc):
         # `submit` et `cancel` n'existent que pour un DocType soumettable : « none » pour Customer, quels que soient les grants.
         closed = {"submit": "none", "cancel": "none"}
-        assert self.meta(svc, ALL)["rights"] == {"read": "all", "write": "all", "create": "all", "delete": "all", **closed}
-        assert self.meta(svc, OWN_ONLY)["rights"] == {"read": "restricted", "write": "none", "create": "none", "delete": "none", **closed}
+        operations = {"import": "none", "export": "none", "print": "none", "email": "none"}
+        assert self.meta(svc, ALL)["rights"] == {"read": "all", "write": "all", "create": "all", "delete": "all", **closed, **operations}
+        assert self.meta(svc, OWN_ONLY)["rights"] == {"read": "restricted", "write": "none", "create": "none", "delete": "none", **closed, **operations}
         with pytest.raises(PermissionDenied):
             self.meta(svc, BLIND)
 

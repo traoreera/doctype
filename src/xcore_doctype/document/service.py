@@ -10,6 +10,8 @@ from __future__ import annotations
 from __future__ import annotations
 
 import asyncio
+from copy import copy
+import inspect
 import json
 import re
 import secrets
@@ -25,6 +27,7 @@ from typing import Any, AsyncIterator, Awaitable, Callable, Mapping, Protocol, S
 from xcore_doctype.core import compute, fieldtypes, integrity
 
 from xcore_doctype.features import aggregation, memory
+from .proxies import TenantDocumentProxy, TenantServiceProxy
 from xcore_doctype.core.builder import NO_RULES, NO_WORKFLOW_RULES, CompiledDocType, FormRules, WorkflowRules, required_defaults, same_value
 from xcore_doctype.core.expr import evaluate
 from xcore_doctype.core.decimals import MAX_DIGITS, canonical
@@ -50,12 +53,12 @@ from xcore_doctype.core.errors import (
 from xcore_doctype.document.hooks import ActionHooks, HookEvent, HookRegistry, HookSettings
 from xcore_doctype.features.notifications.notification_rules import DocEvent
 from xcore_doctype.features.files.files import ATTACHMENT_FIELD
-from xcore_doctype.security.permissions import ACTIONS, EVERY_FIELD, Action, Facts, FieldAccess, Scope, field_access, require, scope_for, stored_kind, within_restrictions
+from xcore_doctype.security.permissions import ACTIONS, DISCOVERY_ACTIONS, EVERY_FIELD, Action, Facts, FieldAccess, Scope, field_access, require, scope_for, stored_kind, within_restrictions
 from xcore_doctype.features.notifications.presence import Presence
 from xcore_doctype.store.query import CANCELLED, DRAFT, STATUS_WORDS, SUBMITTED, SYSTEM_SORTABLE, Query, StoredDoc, UniqueViolation
 from xcore_doctype.core.registry import DocTypeRegistry
 from xcore_doctype.core.mapping import already_done, map_document, nothing_left
-from xcore_doctype.core.schema import DECIMAL_TYPES, FILE_TYPES, LINK_FILTER_REF, MAX_MAPPING_SOURCES, TODAY, DocTypeDef, FieldDef, NamingField, NamingTemplate
+from xcore_doctype.core.schema import DECIMAL_TYPES, FILE_TYPES, LINK_FILTER_REF, MAX_MAPPING_SOURCES, TODAY, DocTypeDef, FieldDef, NamingField, NamingTemplate, parse_definition
 from xcore_doctype.security.sealing import MASK, PREFIX as SEALED_PREFIX, Sealer
 from xcore_doctype.features.sources import DocumentSource, DocumentSources
 from xcore_doctype.features.overrides import (
@@ -65,6 +68,8 @@ from xcore_doctype.features.overrides import (
     KIND_WORKFLOW,
     KIND_WORKSPACE,
     KIND_WORKSPACE_USER,
+    KIND_TENANT_DOCTYPE,
+    KIND_TRANSLATION,
     apply_dashboard_override,
     apply_form_override,
     apply_workflow_override,
@@ -97,7 +102,7 @@ from xcore_doctype.features.workspaces import (
     ShortcutBlock,
     SpacerBlock,
 )
-from xcore_doctype.features.translations import Translations
+from xcore_doctype.features.translations import Translations, parse_catalog
 from xcore_doctype.features.workflows.flows import NoFlows
 from xcore_doctype.features.notifications.realtime import NoRealtime
 from xcore_doctype.core.versions import diff, snapshot
@@ -152,6 +157,8 @@ class DocumentService(_Meta, _Virtual, _Crud, _Trash, _Lifecycle, _Values, _Link
         self.files: Any = None  # le `FileService`, posé par le plugin après coup (il a besoin de ce service)
         self.jobs: Any = None  # les tâches de fond (`jobs.JobService`), posées par le plugin : `event.tx.enqueue` passe par elles
         self.notifications: Any = None  # les règles de notification (`NotificationRules`), posées par le plugin après coup
+        self.assignments: Any = None  # les règles d'assignation automatique, après le commit
+        self.automations: Any = None  # les actions déclaratives `automations:` post-commit
         self.realtime: Any = NoRealtime()  # les signaux temps réel (`realtime.Realtime` sur ext.pubsub), posés par le plugin s'il y a un bus
         self.flows: Any = NoFlows()  # les flux xflow qui suivent une transition (`flows.FlowLauncher`), posés par le plugin
         from xcore_doctype.features.workflows.flownodes import FlowCatalog
@@ -164,14 +171,53 @@ class DocumentService(_Meta, _Virtual, _Crud, _Trash, _Lifecycle, _Values, _Link
         self.presence = Presence(db, tables, logger, rls=rls)
 
 
+    async def for_context(self, ctx: RequestContext) -> "DocumentService":
+        """Registre immuable à l'échelle de CET appel, augmenté des DocTypes enregistrés par son organisation."""
+        async with self._query(ctx) as q:
+            stored = await q.overrides(KIND_TENANT_DOCTYPE)
+        if not stored:
+            return self
+        registry = self._registry.clone()
+        definitions: list[tuple[DocTypeDef, str]] = []
+        try:
+            for item in stored:
+                config = item.get("config")
+                raw = config.get("definition") if isinstance(config, Mapping) else None
+                source = f"organisation {ctx.tenant_id}:{item['target']}"
+                definition = parse_definition(raw, source=source)
+                if definition.name != item["target"]:
+                    raise InvalidDefinition(f"{source}: le nom du DocType ne correspond pas à sa clé")
+                if definition.source is not None or definition.hooks.all_refs():
+                    raise InvalidDefinition(f"{source}: les DocTypes d'organisation n'acceptent ni source virtuelle ni hooks")
+                if not definition.istable and definition.module != "custom":
+                    raise InvalidDefinition(f"{source}: `module` doit être `custom`")
+                definitions.append((definition, source))
+            for definition, source in sorted(definitions, key=lambda item: not item[0].istable):
+                registry.register(definition, source=source, owner="custom")
+            registry.validate_links([definition.name for definition, _ in definitions])
+        except Exception as error:
+            raise DoctypeError(
+                "custom_doctype_invalid", "Une définition de DocType de l'organisation est invalide", status=503
+            ) from error
+        view = copy(self)
+        view._registry = registry
+        if self.files is not None and hasattr(self.files, "_docs"):
+            view.files = TenantServiceProxy(self.files, self)
+        return view
+
     # ── Méta ──────────────────────────────────────────────────
-    def list_meta(self, ctx: RequestContext) -> list[dict[str, Any]]:
+    def list_meta(self, ctx: RequestContext, *, translation_override: tuple[Mapping[str, str], Mapping[str, str]] | None = None) -> list[dict[str, Any]]:
         """Seuls les DocTypes sur lesquels l'utilisateur a au moins un droit."""
         self._enter(ctx, "meta.list")
+        return self._meta_summaries(ctx, translation_override)
+
+    def _meta_summaries(
+        self, ctx: RequestContext, translation_override: tuple[Mapping[str, str], Mapping[str, str]] | None
+    ) -> list[dict[str, Any]]:
         out = []
         for name in self._registry.names():
             d = self._registry.get(name).definition
-            if not d.istable and any(scope_for(d, ctx, a).granted for a in ACTIONS):
+            if not d.istable and any(scope_for(d, ctx, a).granted for a in DISCOVERY_ACTIONS):
                 # `create` : l'accueil du Desk propose « Nouveau » seulement là où l'utilisateur peut créer (le serveur reste juge).
                 out.append({"name": d.name, "label": d.label or d.name, "module": d.module, "icon": d.icon, "single": d.single,
                             **({"settings_group": d.settings_group} if d.settings_group else {}),
@@ -180,7 +226,27 @@ class DocumentService(_Meta, _Virtual, _Crud, _Trash, _Lifecycle, _Values, _Link
                             # page qui le fait : il n'a rien à faire dans une liste de « Créer ». Le Desk a besoin de le savoir.
                             **({"per_user": True} if d.naming == "owner" else {}),
                             "create": scope_for(d, ctx, "create").granted and not d.single})
-        return self.translations.localize_summaries(out, ctx.language)
+        return self.translations.localize_summaries(out, ctx.language, translation_override)
+
+    async def fetch_meta_list(self, ctx: RequestContext) -> list[dict[str, Any]]:
+        self._enter(ctx, "meta.list")
+        async with self._query(ctx) as q:
+            translation_override = await self._translation_override(q, ctx)
+        return self._meta_summaries(ctx, translation_override)
+
+    async def _translation_override(
+        self, q: Query, ctx: RequestContext
+    ) -> tuple[dict[str, str], dict[str, str]] | None:
+        if not ctx.language:
+            return None
+        stored = await q.get_override(KIND_TRANSLATION, ctx.language)
+        if stored is None:
+            return None
+        try:
+            return parse_catalog(stored.get("config"), source=f"organisation:{ctx.tenant_id}/{ctx.language}")
+        except InvalidDefinition:
+            self.logger.warning("invalid tenant translation catalog ignored", tenant=ctx.tenant_id, language=ctx.language)
+            return None
 
 
     # ── Espaces de travail ────────────────────────────────────
@@ -633,18 +699,20 @@ class DocumentService(_Meta, _Virtual, _Crud, _Trash, _Lifecycle, _Values, _Link
         async with self._query(ctx) as q:
             org = {o["target"]: o["config"] for o in await q.overrides(KIND_WORKSPACE)}
             mine = await self._personal(q, KIND_WORKSPACE_USER, ctx)
-        return self.list_workspaces(ctx, overrides=org, personal=mine)
+            translation_override = await self._translation_override(q, ctx)
+        return self.list_workspaces(ctx, overrides=org, personal=mine, translation_override=translation_override)
 
     async def fetch_meta(self, ctx: RequestContext, doctype: str) -> dict[str, Any]:
         """Comme `get_meta`, mais applique d'abord l'habillage de formulaire du tenant et le tableau de bord personnalisé (le sien, sinon celui de
         l'organisation) : chemin des routes et de l'action."""
         compiled = self._doctype(doctype)
-        no_role = all(scope_for(compiled.definition, ctx, a).level == "none" for a in ACTIONS)
+        no_role = all(scope_for(compiled.definition, ctx, a).level == "none" for a in DISCOVERY_ACTIONS)
         async with self._query(ctx) as q:
             found = await q.get_override(KIND_FORM, doctype)
             board_org = await q.get_override(KIND_DASHBOARD, doctype)
             board_mine = await q.get_override(KIND_DASHBOARD_USER, user_target(doctype, ctx.owner_id))
             flow = await q.get_override(KIND_WORKFLOW, doctype) if compiled.definition.workflow is not None else None
+            translation_override = await self._translation_override(q, ctx)
             # Sans rôle sur le type, un document partagé avec lui doit encore pouvoir s'ouvrir : sa fiche a besoin de la définition.
             shared = await q.share_level(doctype, ctx.user_id) if no_role and ctx.user_id is not None and stored_kind(compiled.definition) else None
             restricted = await q.restricted(scope_for(compiled.definition, ctx, "read"))
@@ -657,6 +725,7 @@ class DocumentService(_Meta, _Virtual, _Crud, _Trash, _Lifecycle, _Values, _Link
         return self.get_meta(
             ctx, doctype, override=config, dashboard=(board or {}).get("config"), dashboard_layer=layer, shared=shared, restricted=restricted,
             compiled=compiled, workflow=rules, workflow_def=merged if merged is not compiled.definition.workflow else None,
+            translation_override=translation_override,
         )
 
     def _scope(self, ctx: RequestContext, compiled: Any, action: Action, *, single: bool = False) -> Scope:
@@ -697,4 +766,3 @@ class DocumentService(_Meta, _Virtual, _Crud, _Trash, _Lifecycle, _Values, _Link
         if current is None:
             raise NotFound("document_not_found", f"{doctype} {name!r} introuvable")
         return current, scope
-

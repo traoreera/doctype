@@ -28,6 +28,8 @@ CONTACT = {
         {"fieldname": "email", "fieldtype": "Text", "format": "email"},
         {"fieldname": "phone", "fieldtype": "Text", "format": "phone"},
         {"fieldname": "site", "fieldtype": "Text", "format": "url"},
+        {"fieldname": "ean", "fieldtype": "Text", "format": "ean13"},
+        {"fieldname": "lot", "fieldtype": "Text", "format": "code39"},
         {"fieldname": "bio", "fieldtype": "LongText"},
         {"fieldname": "salary", "fieldtype": "Currency", "options": "EUR"},
         {"fieldname": "level", "fieldtype": "Rating"},
@@ -97,6 +99,7 @@ class TestWriteIsStrict:
     def test_good_values(self):
         clean = ok({
             "email": "alice@example.org", "phone": "+33 6 12 34 56 78", "site": "https://exemple.fr/profil?a=1", "bio": "ligne 1\nligne 2",
+            "ean": "5901234123457", "lot": "A-1 $/+%",
             "salary": "2500.5", "level": 4, "mood": 3, "tint": "#a1b2c3", "met_at": "2026-10-18T14:30:05Z",
         })
         assert clean["salary"] == "2500.50" and clean["level"] == 4 and clean["bio"] == "ligne 1\nligne 2"
@@ -107,6 +110,8 @@ class TestWriteIsStrict:
             ("email", "pas-un-courriel"), ("email", "a@b"), ("email", "a b@c.fr"), ("email", "a@c.fr, b@c.fr"), ("email", "x" * 250 + "@a.fr"),
             ("phone", "abc"), ("phone", "12"), ("phone", "+33 (0)1; DROP"), ("phone", "1" * 30),
             ("site", "javascript:alert(1)"), ("site", "data:text/html,x"), ("site", "ftp://x.fr"), ("site", "https://a b.fr"), ("site", "//x.fr"),
+            ("ean", "5901234123458"), ("ean", "590123412345"), ("ean", "590123412345X"), ("ean", "59012341234567"),
+            ("lot", "abc"), ("lot", "héllo"), ("lot", "x" * 49),
             ("salary", 12.5), ("salary", "1.234"), ("salary", "abc"), ("salary", True),
             ("level", 6), ("level", -1), ("level", 2.5), ("level", "3"), ("level", True), ("mood", 4),
             ("tint", "#ABCDEF"), ("tint", "#abc"), ("tint", "rouge"), ("tint", "#12345g"),
@@ -120,6 +125,15 @@ class TestWriteIsStrict:
 
     def test_a_url_scheme_is_case_insensitive_but_only_http(self):
         assert ok({"site": "HTTP://EXEMPLE.FR"})["site"] == "HTTP://EXEMPLE.FR"  # on ne réécrit rien
+
+    def test_other_barcode_symbologies(self):
+        # UPC-A (12 chiffres, poids 3,1…) et Code 128 (ASCII imprimable) : validés par `text_format`, comme à l'écriture.
+        assert fieldtypes.text_format("upc", "036000291452") == "036000291452"
+        assert fieldtypes.text_format("code128", "Lot-42!") == "Lot-42!"
+        with pytest.raises(ValueError):
+            fieldtypes.text_format("upc", "036000291453")
+        with pytest.raises(ValueError):
+            fieldtypes.text_format("code128", "héllo")
 
     def test_the_longest_accepted_values(self):
         assert ok({"bio": "x" * fieldtypes.MAX_LONG_TEXT})["bio"]
