@@ -103,9 +103,10 @@ host = [
     "pyotp (>=2.10.0,<3.0.0)",
     "qrcode (>=8.2,<9.0)",
     "aiosmtplib (>=5.1.3,<6.0.0)",
-    # xauth valide les adresses par `EmailStr` (pydantic[email]). Le paquet n'arrivait que par `fastapi[standard]`, qu'xcore
-    # ne tire plus depuis 2.11 (D32) : sans lui, xauth ne s'importe plus.
-    "email-validator (>=2.3.0,<3.0.0)"
+    # xauth valide les adresses par `EmailStr` (pydantic[email]) et rend ses e-mails avec Jinja2. Les deux paquets n'arrivaient que
+    # par `fastapi[standard]`, qu'xcore ne tire plus depuis 2.11 (D32) : sans eux, xauth ne s'importe plus, puis n'envoie plus rien.
+    "email-validator (>=2.3.0,<3.0.0)",
+    "jinja2 (>=3.1.6,<4.0.0)"
 ]
 
 [tool.pytest.ini_options]

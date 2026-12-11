@@ -42,7 +42,6 @@ tenancy:
     # organisation, accepter une invitation). Chaque route vérifie elle-même le jeton (`get_current_user` relit l'en-tête).
     # PROVISOIRE : la liste appartient à xauth, qui devra la publier comme le moteur publie la sienne.
     - /app/auth/login
-    - /app/auth/register
     - /app/auth/refresh
     - /app/auth/logout
     - /app/auth/me

@@ -212,8 +212,8 @@ D1 à D12 sont retenues (certaines précisées en v3). D13 à D16 sont des propo
     provisoirement dans l'`integration.yaml` du dépôt : la liste appartient à xauth, qui devra la publier de même.
   - **`isolate_db`** : PostgreSQL seulement, échec fermé ailleurs ; le moteur traduit ce refus en erreur de configuration (D3
     recommande déjà `false`).
-  - **Dépendances perdues.** xcore ne tire plus `fastapi[standard]` : `email-validator` (pour le `EmailStr` d'xauth) passe dans le
-    groupe `host`. Un hôte qui charge xauth doit l'installer lui-même.
+  - **Dépendances perdues.** xcore ne tire plus `fastapi[standard]` : `email-validator` (le `EmailStr` d'xauth) et `jinja2` (ses
+    e-mails) passent dans le groupe `host`. Un hôte qui charge xauth doit les installer lui-même.
 
 ## 9. Définition d'un DocType
 
