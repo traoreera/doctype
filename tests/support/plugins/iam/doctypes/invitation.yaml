@@ -1,0 +1,27 @@
+# Une invitation à rejoindre l'organisation. DocType VIRTUEL (`source: xauth`) : xauth garde les invitations et les accepte ; ce DocType ne les copie pas.
+# Le nom d'un document est l'identifiant de l'invitation chez xauth. On crée une invitation ici (c'est la seule manière d'ajouter un membre) ; on ne la modifie pas,
+# on la RÉVOQUE. Le jeton est donné aux administrateurs : sans e-mail (installation locale, sans SMTP) c'est le seul moyen d'accepter pour quelqu'un qui n'a pas reçu le lien.
+schema_version: 1
+name: Invitation
+label: Invitation
+module: iam
+icon: envelope
+source: xauth
+title_field: email
+fields:
+  - { fieldname: email, label: Adresse e-mail, fieldtype: Text, required: true, in_list_view: true, description: "L'invité doit se connecter ou s'inscrire avec CETTE adresse" }
+  - { fieldname: role, label: Rôle, fieldtype: Link, options: Role, in_list_view: true, description: "Le rôle de l'organisation attribué à l'acceptation ; vide = le rôle par défaut" }
+  - { fieldname: expires_hours, label: Validité (heures), fieldtype: Int, default: 72, description: "Au-delà, l'invitation ne s'accepte plus" }
+  - { fieldname: status, label: Statut, fieldtype: Select, options: [En attente, Acceptée, Expirée ou révoquée], read_only: true, in_list_view: true }
+  - { fieldname: expires_at, label: Expire le, fieldtype: Datetime, read_only: true, in_list_view: true }
+  - { fieldname: token, label: Jeton d'acceptation, fieldtype: Text, read_only: true, description: "À transmettre à l'invité quand aucun e-mail ne part ; donné aux seuls administrateurs" }
+layout:
+  - section: Invitation
+    columns: [[email, role], [expires_hours]]
+  - section: État
+    columns: [[status, expires_at], [token]]
+permissions:
+  read: [{ grant: iam:member:write, tenant_grantable: false }]
+  write: []
+  create: [{ grant: iam:member:write, tenant_grantable: false }]
+  delete: [{ grant: iam:member:write, tenant_grantable: false }]

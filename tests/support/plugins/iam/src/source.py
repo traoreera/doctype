@@ -49,6 +49,22 @@ def role_doc(r: dict[str, Any]) -> StoredDoc:
     return StoredDoc("Role", r["id"], data, "xauth", NEVER, NEVER, content_version(data))
 
 
+def invitation_doc(i: dict[str, Any]) -> StoredDoc:
+    """Une invitation de xauth (`invite_dict`). Son état se dit en clair : acceptée, en attente, ou expirée / révoquée."""
+    expires = datetime.fromisoformat(i["expires_at"]) if i.get("expires_at") else NEVER
+    if expires.tzinfo is None:
+        expires = expires.replace(tzinfo=UTC)
+    if i.get("used_at"):
+        status = "Acceptée"
+    elif i.get("pending"):
+        status = "En attente"
+    else:
+        status = "Expirée ou révoquée"
+    data = _clean({"email": i.get("email"), "role": i.get("role_id"), "status": status,
+                   "expires_at": format_instant(expires) if i.get("expires_at") else None, "token": i.get("token")})
+    return StoredDoc("Invitation", i["id"], data, i.get("invited_by") or "xauth", expires, expires, content_version(data))
+
+
 def member_doc(m: dict[str, Any]) -> StoredDoc:
     joined = datetime.fromisoformat(m["joined_at"]) if m.get("joined_at") else NEVER
     if joined.tzinfo is None:
@@ -90,6 +106,8 @@ class XauthSource(ReadOnlySource):
                 return [role_doc(r) for r in (await self._ask(ctx, "xauth.iam.roles"))["items"]]
             case "Member":
                 return [member_doc(m) for m in (await self._ask(ctx, "xauth.iam.members"))["items"]]
+            case "Invitation":
+                return [invitation_doc(i) for i in (await self._ask(ctx, "xauth.iam.invites"))["items"]]
         raise ValidationFailed(f"la source xauth ne connaît pas {doctype.name}")
 
     async def fetch(self, ctx: RequestContext, doctype: DocTypeDef, name: str) -> StoredDoc | None:
@@ -102,6 +120,11 @@ class XauthSource(ReadOnlySource):
 
     # ── Écriture ──────────────────────────────────────────────
     async def insert(self, ctx: RequestContext, doctype: DocTypeDef, data: dict[str, Any]) -> StoredDoc:
+        if doctype.name == "Invitation":
+            invited = await self._ask(
+                ctx, "xauth.iam.invite.create", email=data.get("email"), role_id=data.get("role"), expires_hours=data.get("expires_hours") or 72,
+            )
+            return invitation_doc(invited["invite"])
         if doctype.name != "Role":
             raise ValidationFailed(f"{doctype.name} ne se crée pas ici : un membre rejoint l'organisation par invitation", code="source_read_only")
         saved = await self._ask(
@@ -111,6 +134,8 @@ class XauthSource(ReadOnlySource):
         return role_doc(saved["role"])
 
     async def update(self, ctx: RequestContext, doctype: DocTypeDef, name: str, data: dict[str, Any], version: int) -> StoredDoc:
+        if doctype.name not in ("Role", "Member"):  # une invitation ne se modifie pas : on la révoque. Refusé AVANT tout appel à xauth.
+            raise ValidationFailed(f"{doctype.name} est en lecture seule", code="source_read_only")
         current = await self.fetch(ctx, doctype, name)
         if current is None:
             raise NotFound("document_not_found", f"{doctype.name} {name!r} introuvable")
@@ -138,5 +163,7 @@ class XauthSource(ReadOnlySource):
                 await self._ask(ctx, "xauth.iam.role.delete", role_id=name)
             case "Member":
                 await self._ask(ctx, "xauth.iam.member.remove", user_id=name)
+            case "Invitation":
+                await self._ask(ctx, "xauth.iam.invite.revoke", invite_id=name)
             case _:
                 raise ValidationFailed(f"{doctype.name} est en lecture seule", code="source_read_only")
