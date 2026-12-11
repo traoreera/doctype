@@ -25,7 +25,13 @@ import pytest
 import yaml
 
 import xcore_doctype
-from tests.support import FIXTURES, hermetic_services, install_dev_auth, mint_token
+from tests.support import (
+    FIXTURES,
+    hermetic_services,
+    host_tenancy,
+    install_dev_auth,
+    mint_token,
+)
 
 ROOT = Path(__file__).resolve().parents[2]
 UI = ROOT / "ui"
@@ -80,7 +86,7 @@ def host(tmp_path, request):
     auth_grants = getattr(request, "param", {}).get("auth_grants")  # un chemin (`/erp`) : le Desk AUSSI monté hors du plugin (`mount_desk`)
     config = hermetic_services(yaml.safe_load((ROOT / "integration.yaml").read_text()))  # jamais de Redis dans un test
     config["services"]["databases"]["default"]["url"] = f"sqlite+aiosqlite:///{tmp_path / 'e2e.db'}"
-    config["tenancy"] = {"enabled": True, "isolate_db": False}
+    config["tenancy"] = host_tenancy(config, enabled=True)
     config["app"]["server"]["reload"] = False
     (tmp_path / "integration.yaml").write_text(yaml.safe_dump(config))
     # Le point d'entrée de l'hôte : écrit sur place (le `main.py` de la racine est local au développement, hors dépôt).

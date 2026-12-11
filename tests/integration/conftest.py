@@ -19,7 +19,7 @@ from fastapi import FastAPI
 from xcore import Xcore
 
 import xcore_doctype
-from tests.support import FIXTURES, XAUTH_DIR, hermetic_services, install_dev_auth, mint_token
+from tests.support import FIXTURES, XAUTH_DIR, hermetic_services, host_tenancy, install_dev_auth, mint_token
 
 ROOT = Path(__file__).resolve().parents[2]
 PLUGIN_DIR = Path(xcore_doctype.__file__).parent / "plugin_dir"
@@ -29,6 +29,14 @@ DEV_SECRET = "integration-test-secret"
 CUSTOMER_MANAGER = ["sales:customer:read", "sales:customer:write", "sales:customer:delete"]
 INVOICE_MANAGER = ["sales:invoice:read", "sales:invoice:write", "sales:invoice:delete"]
 DEFAULT_GRANTS = [*CUSTOMER_MANAGER, *INVOICE_MANAGER, "sales:probe:manage"]
+
+
+def refusal_code(r: httpx.Response) -> str | None:
+    """Le code d'un refus HTTP, qu'il vienne du moteur (`{"detail": {"code": …}}`) ou d'xcore lui-même (`{"error": …}` : depuis
+    2.11, son middleware refuse avant le moteur un appel sans jeton, sans claim de tenant ou hors de son tenant ; D32)."""
+    body = r.json()
+    detail = body.get("detail")
+    return detail.get("code") if isinstance(detail, dict) else body.get("error")
 
 
 @dataclass
@@ -79,8 +87,19 @@ class Host:
         assert r.status_code == 200, (r.status_code, r.text)
         return r.json()["result"]
 
+    async def action_refusal(self, name: str, payload: dict, *, token: str | None, tenant: str | None = "acme",
+                             plugin: str | None = None) -> tuple[int, str | None]:
+        """Un appel d'action qu'on attend REFUSÉ : (statut HTTP, code). Le refus vient du moteur (200, `result.code`) ou, depuis
+        xcore 2.11 (D32), d'xcore lui-même avant le moteur (401/403 sur la route IPC, sans jeton valable ou hors de son tenant)."""
+        r = await self.client.post(f"{self.prefix}/ipc/{plugin or self.plugin}/{name}", json={"payload": payload},
+                                   headers=self.headers(token, tenant, key=True))
+        return r.status_code, (r.json()["result"].get("code") if r.status_code == 200 else refusal_code(r))
+
     async def ipc(self, method: str, path: str, **kw) -> httpx.Response:
-        return await self.client.request(method, f"{self.prefix}/ipc{path}", headers={"X-Plugin-Key": self.key}, **kw)
+        """Les routes d'administration d'xcore (`/ipc/status`, `/ipc/<plugin>/load`…). Depuis xcore 2.11 (D32), la clé ne suffit plus :
+        il faut aussi un principal authentifié porteur du claim de tenant (l'opérateur, ici)."""
+        headers = self.headers(self.token("operator"), "acme", key=True)
+        return await self.client.request(method, f"{self.prefix}/ipc{path}", headers=headers, **kw)
 
     def plugin_routes(self) -> list[str]:
         """Opérations réellement montées, lues dans OpenAPI.
@@ -368,7 +387,7 @@ async def boot_host(
     config["plugins"]["directory"] = str(root / "app")
     config["app"].pop("dotenv", None)  # le `.env` du développeur n'entre jamais dans un test
     config["plugins"]["strict_trusted"] = strict_trusted
-    config["tenancy"] = {"enabled": tenancy, "isolate_db": isolate_db}
+    config["tenancy"] = host_tenancy(config, enabled=tenancy, isolate_db=isolate_db)
     db = config["services"]["databases"]["default"]
     db["type"] = db_type
     db["url"] = db_url or (

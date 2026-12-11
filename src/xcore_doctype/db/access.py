@@ -36,6 +36,13 @@ async def ensure_async_database(db: Any) -> str:
     except (TypeError, AttributeError) as e:
         # L'adaptateur synchrone fournit un context manager sans `__aenter__`.
         raise ConfigurationError(f"adaptateur synchrone détecté ({e}). " + _HINT) from e
+    except RuntimeError as e:
+        # xcore ≥ 2.11 (D32) : avec `tenancy.isolate_db`, `TenantAwareDB` échoue fermé hors d'une session PostgreSQL asynchrone
+        # dont le schéma du tenant existe. Le moteur n'en a pas besoin (D3) : on le dit plutôt que de laisser l'erreur brute.
+        if not str(e).startswith("isolation tenant impossible"):
+            raise
+        raise ConfigurationError(f"{e} Mettez `tenancy.isolate_db: false` dans integration.yaml : l'isolation d'xcore-doctype est "
+                                 "la colonne tenant_id (D3). " + _HINT) from e
     # Lecture seule : le dialecte, jamais d'écriture via `.engine` (D3).
     return db.engine.dialect.name
 

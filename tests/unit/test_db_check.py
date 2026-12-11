@@ -38,7 +38,7 @@ async def test_sync_adapter_refused_even_when_wrapped_by_tenancy(sync_adapter):
     """Avec tenancy.isolate_db, `get_service("db")` est un TenantAwareDB : un isinstance ne verrait rien."""
     with pytest.raises(ConfigurationError) as e:
         await ensure_async_database(TenantAwareDB(sync_adapter))
-    assert "sqlite+aio" in str(e.value)
+    assert "sqlite+aio" in str(e.value) and "isolate_db: false" in str(e.value)
 
 
 async def test_missing_database_refused():
@@ -48,4 +48,11 @@ async def test_missing_database_refused():
 
 async def test_async_adapter_accepted_and_dialect_returned(async_adapter):
     assert await ensure_async_database(async_adapter) == "sqlite"
-    assert await ensure_async_database(TenantAwareDB(async_adapter)) == "sqlite"
+
+
+async def test_isolate_db_outside_postgresql_is_a_configuration_error(async_adapter):
+    """xcore ≥ 2.11 (D32) : `TenantAwareDB` (tenancy.isolate_db) échoue fermé hors de PostgreSQL. Le moteur n'en a pas besoin (D3) :
+    l'opérateur reçoit une erreur de configuration qui dit quoi changer, pas un RuntimeError d'xcore."""
+    with pytest.raises(ConfigurationError) as e:
+        await ensure_async_database(TenantAwareDB(async_adapter))
+    assert "PostgreSQL" in str(e.value) and "isolate_db: false" in str(e.value)
