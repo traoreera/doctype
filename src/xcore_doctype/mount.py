@@ -53,6 +53,35 @@ def _check_api_base(url: str) -> str:
     return url.rstrip("/")
 
 
+def public_paths(*, prefix: str = "/app", plugin: str = "xcore-doctype", desk: Config | None = None) -> list[str]:
+    """Les motifs à déclarer dans `tenancy.public_paths` d'xcore (≥ 2.11.2) pour que le moteur fonctionne, tenancy activée.
+
+    Depuis xcore 2.11, toute route HTTP exige un principal porteur d'un claim de tenant ; seules celles de `public_paths` en sont
+    dispensées (process/doctype.md D32). Le moteur n'en a que deux sortes, et aucune ne lit ni n'écrit de données d'organisation :
+
+    - le **Desk** du plugin (`<prefix>/<plugin>/desk/…` : page, `config.json`, build, extensions D28) : il se charge AVANT qu'on ait
+      un jeton, c'est lui qui mène à la connexion ;
+    - le **contenu d'un fichier** par URL signée (`<prefix>/<plugin>/files/<tenant>/<id>`) : la signature tient lieu d'identité
+      (`api/files.py`), une balise `<img>` n'envoie pas de jeton.
+
+    `desk` : le `Config` passé à `mount_desk` quand l'hôte sert aussi le Desk hors du plugin. À la racine, s'ajoute la liste EXACTE de
+    ce que `mount_desk` y pose (jamais `/*`, qui rendrait publique toute l'application) ; sous un chemin (`/erp`), ce chemin et tout
+    ce qui est dessous (`/erp/*` couvre aussi `/erp`).
+
+    L'API du plugin (tout le reste sous `<prefix>/<plugin>/`) n'y figure jamais : elle exige un jeton, et D17 lie son tenant au claim.
+    """
+    base = f"{prefix.rstrip('/')}/{plugin}"
+    out = [f"{base}/desk/*", f"{base}/files/*"]
+    if desk is not None:
+        at = desk.path.rstrip("/")
+        if at:
+            out.append(f"{at}/*")
+        else:
+            # Ce que `build_desk_router(..., catch_all=False)` monte à la racine (api/desk.py), rien de plus.
+            out += ["/", "/index.html", "/config.json", "/manifest.webmanifest", "/sw.js", "/pwa/icon/*", "/assets/*", "/shared/*"]
+    return out
+
+
 def mount_desk(app: FastAPI, config: Config | None = None, **route: Any) -> None:
     """Ajoute à `app` les routes du Desk décrites par `config`. `route` va à `include_router` (`dependencies`, `tags`…)."""
     config = config or Config()
