@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import pytest
 
-from xcore_doctype.grants import GrantCatalog
-from xcore_doctype.registry import DocTypeRegistry
-from xcore_doctype.schema import parse_definition
+from xcore_doctype.security.grants import GrantCatalog
+from xcore_doctype.core.registry import DocTypeRegistry
+from xcore_doctype.core.schema import parse_definition
 
 
 def doctype(name, module=None, label=None, permissions=None):
@@ -120,7 +120,7 @@ class TestWiringWithAuth:
     @pytest.mark.parametrize("reserved", ["admin", "user", "rbac", "auth", "tenants", "license", "plugins"])
     def test_a_module_in_a_reserved_namespace_is_refused_at_load(self, reserved):
         """xauth refuserait la déclaration en silence : on échoue au chargement plutôt qu'avec un `rbac.declare` vide."""
-        from xcore_doctype.errors import InvalidDefinition
+        from xcore_doctype.core.errors import InvalidDefinition
 
         with pytest.raises(InvalidDefinition, match="namespace réservé"):
             doctype("Thing", module=reserved)

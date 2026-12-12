@@ -23,24 +23,24 @@ import pytest
 from tests.conftest import make_ctx
 from tests.unit.test_print_service import MemoryStore
 from tests.unit.test_virtual_doctypes import MemorySource
-from xcore_doctype import files as F
-from xcore_doctype.collaboration import CollaborationService
-from xcore_doctype.context import RequestContext
-from xcore_doctype.csv_import import import_csv
-from xcore_doctype.dashboards import NumberCardBlock
+from xcore_doctype.features.files import files as F
+from xcore_doctype.features.collaboration import CollaborationService
+from xcore_doctype.security.context import RequestContext
+from xcore_doctype.features.csv_import import import_csv
+from xcore_doctype.features.dashboards import NumberCardBlock
 from xcore_doctype.document import DocumentService
-from xcore_doctype.errors import DoctypeError, InvalidDefinition, NotFound
-from xcore_doctype.file_library import FileLibrary
-from xcore_doctype.file_service import FileService
-from xcore_doctype.grants import GrantCatalog
-from xcore_doctype.notification_rules import RESERVED_FIELD, rule_problems
-from xcore_doctype.overrides import validate_workflow_override
-from xcore_doctype.permissions import field_access
-from xcore_doctype.print_service import PrintService
-from xcore_doctype.registry import DocTypeRegistry
-from xcore_doctype.schema import parse_definition
-from xcore_doctype.sealing import Sealer
-from xcore_doctype.sources import DocumentSources
+from xcore_doctype.core.errors import DoctypeError, InvalidDefinition, NotFound
+from xcore_doctype.features.files.file_library import FileLibrary
+from xcore_doctype.features.files.file_service import FileService
+from xcore_doctype.security.grants import GrantCatalog
+from xcore_doctype.features.notifications.notification_rules import RESERVED_FIELD, rule_problems
+from xcore_doctype.features.overrides import validate_workflow_override
+from xcore_doctype.security.permissions import field_access
+from xcore_doctype.features.printing.print_service import PrintService
+from xcore_doctype.core.registry import DocTypeRegistry
+from xcore_doctype.core.schema import parse_definition
+from xcore_doctype.security.sealing import Sealer
+from xcore_doctype.features.sources import DocumentSources
 
 NOW = datetime(2026, 11, 24, 9, 0, tzinfo=UTC)
 SAL_R, SAL_W, GRADE_W, NOTES = "hr:employee:salary_read", "hr:employee:salary_write", "hr:employee:grade_write", "hr:employee:hr_notes"
@@ -194,7 +194,7 @@ async def test_saving_the_form_does_not_erase_what_the_caller_cannot_see(env):
 
 async def _stored(env, name):
     async with env.docs._query(SYSTEM) as q:
-        from xcore_doctype.permissions import Scope
+        from xcore_doctype.security.permissions import Scope
 
         return (await q.get("Employee", name, scope=Scope.everything("read"))).data
 
@@ -238,7 +238,7 @@ async def test_printing_is_reading_with_the_callers_fields(env):
         assert secret not in for_clerk
     assert "Ada Lovelace" in for_clerk and "B2" in for_clerk  # ce qu'il lit s'imprime
     # Un gabarit qui CITE le champ (texte, tableau des lignes) : rendu avec les droits de qui imprime, la valeur manque, rien n'échoue.
-    from xcore_doctype.printing import parse_template
+    from xcore_doctype.features.printing import parse_template
 
     template = parse_template({"schema_version": 1, "doctype": "Employee", "name": "fiche", "blocks": [
         {"type": "text", "text": "Notes : {{ doc.hr_notes }} / {{ doc.salary }}"}, {"type": "table", "field": "bonuses", "columns": [{"field": "label"}, {"field": "amount"}]},

@@ -11,19 +11,19 @@ from sqlalchemy import event
 from tests.conftest import make_ctx
 from tests.unit.test_files import MemoryStore, _Log, png
 from tests.unit.test_virtual_doctypes import MemorySource
-from xcore_doctype import files as F
-from xcore_doctype.collaboration import CollaborationService
+from xcore_doctype.features.files import files as F
+from xcore_doctype.features.collaboration import CollaborationService
 from xcore_doctype.document import DocumentService
-from xcore_doctype.errors import DoctypeError, DocumentLocked, DocumentValidationError, NotFound, PermissionDenied, ValidationFailed, VersionConflict
-from xcore_doctype.file_library import FileLibrary
-from xcore_doctype.file_service import FileService
-from xcore_doctype.hooks import HookRegistry
-from xcore_doctype.query import StoredDoc
-from xcore_doctype.registry import DocTypeRegistry
-from xcore_doctype.permissions import Scope
-from xcore_doctype.schema import parse_definition
-from xcore_doctype.sealing import MASK, PREFIX, Sealer
-from xcore_doctype.sources import DocumentSources
+from xcore_doctype.core.errors import DoctypeError, DocumentLocked, DocumentValidationError, NotFound, PermissionDenied, ValidationFailed, VersionConflict
+from xcore_doctype.features.files.file_library import FileLibrary
+from xcore_doctype.features.files.file_service import FileService
+from xcore_doctype.document.hooks import HookRegistry
+from xcore_doctype.store.query import StoredDoc
+from xcore_doctype.core.registry import DocTypeRegistry
+from xcore_doctype.security.permissions import Scope
+from xcore_doctype.core.schema import parse_definition
+from xcore_doctype.security.sealing import MASK, PREFIX, Sealer
+from xcore_doctype.features.sources import DocumentSources
 
 EMPLOYEE = {
     "schema_version": 1,

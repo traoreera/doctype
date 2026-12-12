@@ -11,10 +11,10 @@ from typing import Any
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile
 from pydantic import BaseModel, ConfigDict
 
-from ..collaboration import CollaborationService
-from ..context import ContextSettings, RequestContext, http_context
-from ..errors import DoctypeError
-from ..files import MAX_MB
+from xcore_doctype.features.collaboration import CollaborationService
+from xcore_doctype.security.context import ContextSettings, RequestContext, http_context
+from xcore_doctype.core.errors import DoctypeError
+from xcore_doctype.features.files.files import MAX_MB
 
 _READ_LIMIT = MAX_MB * 1024 * 1024 + 1  # lu en mémoire : borné AVANT de le garder (comme les champs fichier)
 

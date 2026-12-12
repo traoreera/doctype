@@ -66,8 +66,8 @@ async def test_a_plugin_node_and_event_drive_a_flow_that_reuses_a_previous_resul
 
 
 async def test_a_faulty_section_fails_the_plugin_s_load():
-    from xcore_doctype.flownodes import FlowCatalog
-    from xcore_doctype.errors import InvalidDefinition
+    from xcore_doctype.features.workflows.flownodes import FlowCatalog
+    from xcore_doctype.core.errors import InvalidDefinition
     import pytest
 
     catalog = FlowCatalog()

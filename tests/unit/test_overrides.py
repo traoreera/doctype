@@ -6,16 +6,16 @@ import pytest
 
 from tests.conftest import make_ctx
 from xcore_doctype.document import DocumentService
-from xcore_doctype.errors import PermissionDenied, ValidationFailed
-from xcore_doctype.overrides import (
+from xcore_doctype.core.errors import PermissionDenied, ValidationFailed
+from xcore_doctype.features.overrides import (
     apply_form_override,
     validate_form_override,
     validate_workspace_override,
     workspace_from_override,
 )
-from xcore_doctype.registry import DocTypeRegistry
-from xcore_doctype.schema import parse_definition
-from xcore_doctype.workspaces import parse_workspace
+from xcore_doctype.core.registry import DocTypeRegistry
+from xcore_doctype.core.schema import parse_definition
+from xcore_doctype.features.workspaces import parse_workspace
 
 
 class Log:

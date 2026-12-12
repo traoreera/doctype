@@ -15,17 +15,17 @@ import pytest
 from sqlalchemy import event
 
 from tests.conftest import make_ctx
-from xcore_doctype.context import RequestContext
-from xcore_doctype.db.rls import RLS_EXEMPT
-from xcore_doctype.db.tables import JOB_TABLE
+from xcore_doctype.security.context import RequestContext
+from xcore_doctype.store.rls import RLS_EXEMPT
+from xcore_doctype.store.tables import JOB_TABLE
 from xcore_doctype.document import DocumentService
-from xcore_doctype.errors import DoctypeError, DocumentValidationError, NotFound, PermissionDenied, ValidationFailed
-from xcore_doctype.hooks import HookRegistry
-from xcore_doctype.jobs import DONE, FAILED, MAX_PAYLOAD_BYTES, PENDING, RUNNING, JobService
-from xcore_doctype.registry import DocTypeRegistry
-from xcore_doctype.schema import parse_definition
-from xcore_doctype.sealing import Sealer
-from xcore_doctype.writer import DocumentWriters
+from xcore_doctype.core.errors import DoctypeError, DocumentValidationError, NotFound, PermissionDenied, ValidationFailed
+from xcore_doctype.document.hooks import HookRegistry
+from xcore_doctype.features.jobs import DONE, FAILED, MAX_PAYLOAD_BYTES, PENDING, RUNNING, JobService
+from xcore_doctype.core.registry import DocTypeRegistry
+from xcore_doctype.core.schema import parse_definition
+from xcore_doctype.security.sealing import Sealer
+from xcore_doctype.document.writer import DocumentWriters
 
 ACCOUNT = {
     "schema_version": 1, "name": "Account", "module": "accounts",

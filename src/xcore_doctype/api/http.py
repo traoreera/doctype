@@ -12,12 +12,12 @@ from typing import Any, Awaitable, Callable, NoReturn, TypeVar
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, ConfigDict
 
-from ..flow_nodes_service import FlowNodes
-from ..context import ContextSettings, RequestContext, http_context
-from ..csv_import import import_csv
-from .. import devtools
+from xcore_doctype.features.workflows.flow_nodes_service import FlowNodes
+from xcore_doctype.security.context import ContextSettings, RequestContext, http_context
+from xcore_doctype.features.csv_import import import_csv
+from xcore_doctype.features import devtools
 from ..document import DEFAULT_PAGE, DocumentService
-from ..errors import DoctypeError
+from xcore_doctype.core.errors import DoctypeError
 
 T = TypeVar("T")
 

@@ -15,17 +15,17 @@ import yaml
 
 from tests.conftest import make_ctx
 from tests.unit.test_print_service import MemoryStore, Log, SYSTEM_SETTINGS
-from xcore_doctype import files as F
-from xcore_doctype import pdf as engine
-from xcore_doctype.context import RequestContext
+from xcore_doctype.features.files import files as F
+from xcore_doctype.features.printing import pdf as engine
+from xcore_doctype.security.context import RequestContext
 from xcore_doctype.document import DocumentService
-from xcore_doctype.errors import DoctypeError, InvalidDefinition, NotFound, PermissionDenied, ValidationFailed
-from xcore_doctype.file_service import FileService
-from xcore_doctype.print_data import MAX_DATA_ROWS, compile_source, data_problems
-from xcore_doctype.print_service import EXAMPLE_NAME, SOURCE_GENERATED, SOURCE_ORG, SOURCE_PLUGIN, DataPrinters, PrintService
-from xcore_doctype.registry import DocTypeChannel, DocTypeRegistry
-from xcore_doctype.schema import parse_definition
-from xcore_doctype.sealing import Sealer
+from xcore_doctype.core.errors import DoctypeError, InvalidDefinition, NotFound, PermissionDenied, ValidationFailed
+from xcore_doctype.features.files.file_service import FileService
+from xcore_doctype.features.printing.print_data import MAX_DATA_ROWS, compile_source, data_problems
+from xcore_doctype.features.printing.print_service import EXAMPLE_NAME, SOURCE_GENERATED, SOURCE_ORG, SOURCE_PLUGIN, DataPrinters, PrintService
+from xcore_doctype.core.registry import DocTypeChannel, DocTypeRegistry
+from xcore_doctype.core.schema import parse_definition
+from xcore_doctype.security.sealing import Sealer
 
 DATA = {
     "company": "Kounandy SARL",

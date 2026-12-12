@@ -10,12 +10,12 @@ from datetime import UTC, datetime
 import pytest
 
 from tests.conftest import make_ctx
-from xcore_doctype import fieldtypes
-from xcore_doctype.builder import CompiledDocType
+from xcore_doctype.core import fieldtypes
+from xcore_doctype.core.builder import CompiledDocType
 from xcore_doctype.document import DocumentService
-from xcore_doctype.errors import InvalidDefinition, ValidationFailed
-from xcore_doctype.registry import DocTypeRegistry
-from xcore_doctype.schema import parse_definition
+from xcore_doctype.core.errors import InvalidDefinition, ValidationFailed
+from xcore_doctype.core.registry import DocTypeRegistry
+from xcore_doctype.core.schema import parse_definition
 
 CTX = make_ctx("acme", "alice", permissions=["shop:contact:read", "shop:contact:write"])
 NOW = datetime(2026, 10, 18, 14, 30, 5, tzinfo=UTC)

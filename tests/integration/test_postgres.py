@@ -11,7 +11,7 @@ import asyncpg
 import pytest
 
 from tests.integration.conftest import boot_host
-from xcore_doctype.db.tables import DOCUMENT_TABLE
+from xcore_doctype.store.tables import DOCUMENT_TABLE
 
 PG_URL = os.environ.get("XCORE_DOCTYPE_TEST_PG_URL")
 pytestmark = [

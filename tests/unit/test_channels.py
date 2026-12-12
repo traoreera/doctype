@@ -15,8 +15,8 @@ import asyncio
 import pytest
 
 from tests.unit.test_notification_rules import AGENT, MEMBERS, RITA, Bell, Env, People
-from xcore_doctype.channels import ChannelError, ChannelNotifier, ChannelRegistry, Notification, document_of
-from xcore_doctype.errors import ValidationFailed
+from xcore_doctype.features.notifications.channels import ChannelError, ChannelNotifier, ChannelRegistry, Notification, document_of
+from xcore_doctype.core.errors import ValidationFailed
 
 
 class Phone:

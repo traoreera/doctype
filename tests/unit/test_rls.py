@@ -16,14 +16,14 @@ from xcore.services.database.adapters.async_sql import AsyncSQLAdapter
 
 from tests.conftest import CUSTOMER_GRANTS, PG_URL, make_ctx
 from tests.unit.test_query_leak import SCENARIOS, Env, check_isolation
-from xcore_doctype.db.access import create_system_tables
-from xcore_doctype.db.rls import POLICY, RLS_EXEMPT, bind_tenant, ensure_rls
-from xcore_doctype.db.tables import JOB_TABLE, NAMING_TABLE, VERSION_TABLE, build_system_tables
+from xcore_doctype.store.access import create_system_tables
+from xcore_doctype.store.rls import POLICY, RLS_EXEMPT, bind_tenant, ensure_rls
+from xcore_doctype.store.tables import JOB_TABLE, NAMING_TABLE, VERSION_TABLE, build_system_tables
 from xcore_doctype.document import DocumentService
-from xcore_doctype.errors import ConfigurationError, DocumentInUse
-from xcore_doctype.query import Query
-from xcore_doctype.registry import DocTypeRegistry
-from xcore_doctype.schema import parse_definition
+from xcore_doctype.core.errors import ConfigurationError, DocumentInUse
+from xcore_doctype.store.query import Query
+from xcore_doctype.core.registry import DocTypeRegistry
+from xcore_doctype.core.schema import parse_definition
 
 pytestmark = pytest.mark.postgres
 
@@ -202,7 +202,7 @@ class TestIsolationEnforcedByTheDatabase:
         monkeypatch.setattr(Query, "_scope", lambda self, *conds, scope=None: __import__("sqlalchemy").and_(*conds, self._permission_clause(scope) if scope else True))
         async with adapter.session() as s:
             await bind_tenant(s, "acme")
-            from xcore_doctype.permissions import Scope
+            from xcore_doctype.security.permissions import Scope
 
             docs, total = await Query(s, make_ctx("acme"), tables).list(
                 parse_definition({"schema_version": 1, "name": "Customer", "fields": [{"fieldname": "customer_name", "fieldtype": "Text"}]}),
@@ -217,7 +217,7 @@ class TestEveryQueryScenarioUnderRls:
         from sqlalchemy import event
 
         from tests.conftest import CUSTOMER
-        from xcore_doctype.builder import CompiledDocType
+        from xcore_doctype.core.builder import CompiledDocType
 
         adapter, tables = app
         env = RlsEnv(adapter, tables, CompiledDocType.compile(parse_definition(CUSTOMER)))

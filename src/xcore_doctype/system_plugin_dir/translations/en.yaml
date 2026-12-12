@@ -5,7 +5,7 @@ messages:
   AAAA-MM-JJ: YYYY-MM-DD
   JJ/MM/AAAA: DD/MM/YYYY
   MM/JJ/AAAA: MM/DD/YYYY
-  Active: Active
+  Active: Enabled
   Administration: Administration
   "Affiché en haut du Desk (PNG, JPEG, GIF ou WebP)": "Shown at the top of the Desk (PNG, JPEG, GIF or WebP)"
   "Affiché en haut du Desk à la place de « Desk »": "Shown at the top of the Desk instead of “Desk”"
@@ -78,3 +78,30 @@ messages:
   Zone réservée en bas (mm): Reserved area at the bottom (mm)
   "La hauteur que le fond occupe en haut de chaque page : le contenu commence en dessous": "The height the background takes at the top of each page: the content starts below it"
   "La hauteur que le fond occupe en bas de chaque page : le contenu s'arrête au-dessus": "The height the background takes at the bottom of each page: the content stops above it"
+  Sauvegarde: Backup
+  Sauvegardes: Backups
+  Politique de sauvegarde: Backup policy
+  Politique: Policy
+  Date: Date
+  État: Status
+  Succès: Success
+  Échec: Failure
+  "Taille (octets)": "Size (bytes)"
+  Identifiant de stockage: Storage id
+  Nom de stockage: Storage name
+  Espace de stockage: Storage namespace
+  Erreur: Error
+  Nom: Name
+  "Toutes les (minutes)": "Every (minutes)"
+  Heure quotidienne: Daily time
+  Archives conservées: Kept archives
+  "Phrase secrète": Passphrase
+  Archive: Archive
+  Stockage: Storage
+  Rythme: Schedule
+  Sécurité: Security
+  "Vide pour une sauvegarde lancée à la main": "Empty for a backup started by hand"
+  "0 = une fois par jour, à l'heure ci-dessous ; sinon, au plus toutes les N minutes": "0 = once a day, at the time below; otherwise, at most every N minutes"
+  "Format HH:MM, dans le fuseau de l'organisation (ex. : 02:30)": "HH:MM format, in the organisation's time zone (e.g. 02:30)"
+  "Les plus récentes ; les autres partent, fichier compris": "The most recent ones; the others go, file included"
+  "Elle scelle chaque archive : sans elle, aucune ne se rouvre. Conservez-la hors de l'application": "It seals every archive: without it none can be reopened. Keep it outside the application"

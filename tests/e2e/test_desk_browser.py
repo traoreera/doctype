@@ -97,7 +97,7 @@ def host(tmp_path, request):
         'app = FastAPI(title=".", version="0.1.0", lifespan=lifespan)\n\n'
         "xcore.setup(app)\n\n\n@app.get(\"/health\")\nasync def health():\n    return {\"status\": \"ok\"}\n"
         + (
-            "\n\nfrom xcore_doctype.mount import Config, mount_desk\n\n"
+            "\n\nfrom xcore_doctype.features.mount import Config, mount_desk\n\n"
             f"mount_desk(app, Config(path={mounted!r}, api_base={PREFIX!r}, login_url=None))\n"
             if mounted else ""
         )

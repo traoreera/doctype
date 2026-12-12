@@ -52,6 +52,8 @@ export function createDeskRouter(pinia: Pinia): Router {
       { path: '/files', name: 'files', component: () => import('@/views/FilesView.vue') },
       // Les tâches de fond du serveur que je peux voir (une installation longue, un envoi) : leur état, et relancer un échec.
       { path: '/jobs', name: 'jobs', component: () => import('@/views/JobsView.vue') },
+      // Les sauvegardes de l'organisation (process/sauvegarde.md) : lister, télécharger, sauvegarder, restaurer, purger.
+      { path: '/backups', name: 'backups', component: () => import('@/views/BackupsView.vue') },
       { path: '/api/:doctype?', name: 'api-docs', component: () => import('@/views/ApiDocsView.vue'), props: true },
       { path: '/dev/doctype/:doctype?', name: 'dev-doctype', component: () => import('@/views/DoctypeBuilderView.vue'), props: true },
       { path: '/customize/:doctype', name: 'customize', component: () => import('@/views/FormBuilderView.vue'), props: true },

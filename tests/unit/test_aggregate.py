@@ -11,12 +11,12 @@ from decimal import Decimal
 import pytest
 
 from tests.conftest import make_ctx
-from xcore_doctype import aggregation
-from xcore_doctype.aggregation import Metric
+from xcore_doctype.features import aggregation
+from xcore_doctype.features.aggregation import Metric
 from xcore_doctype.document import DocumentService
-from xcore_doctype.errors import NotFound, PermissionDenied, ValidationFailed
-from xcore_doctype.registry import DocTypeRegistry
-from xcore_doctype.schema import parse_definition
+from xcore_doctype.core.errors import NotFound, PermissionDenied, ValidationFailed
+from xcore_doctype.core.registry import DocTypeRegistry
+from xcore_doctype.core.schema import parse_definition
 
 ALL = ["shop:sale:read", "shop:sale:write", "shop:client:read", "shop:client:write"]
 OWN = ["shop:sale:read_own", "shop:sale:write", "shop:client:read", "shop:client:write"]
@@ -286,8 +286,8 @@ class TestPermissions:
             await svc.aggregate(ALICE, "Nope")
 
     async def test_the_caller_must_be_identified(self, svc):
-        from xcore_doctype.context import RequestContext
-        from xcore_doctype.errors import ContextError
+        from xcore_doctype.security.context import RequestContext
+        from xcore_doctype.core.errors import ContextError
 
         with pytest.raises(ContextError):
             await svc.aggregate(RequestContext("acme", None, "http"), "Sale")

@@ -9,10 +9,10 @@ from __future__ import annotations
 import pytest
 import yaml
 
-from xcore_doctype.registry import DocTypeRegistry
+from xcore_doctype.core.registry import DocTypeRegistry
 
-from xcore_doctype.errors import InvalidDefinition
-from xcore_doctype.printing import (
+from xcore_doctype.core.errors import InvalidDefinition
+from xcore_doctype.features.printing import (
     Formats,
     generated_template,
     PRINT_SPECIALS,
@@ -21,7 +21,7 @@ from xcore_doctype.printing import (
     reserved_margins_css,
     template_fields_problems,
 )
-from xcore_doctype.schema import parse_definition
+from xcore_doctype.core.schema import parse_definition
 
 
 def f(fieldname, fieldtype="Text", **kw):
@@ -473,7 +473,7 @@ class TestNumbersAndDatesReadInTheOrganisationsLanguage:
         assert ">1234567.50<" in shown(formats=None)
 
     def test_an_amount_keeps_its_currency_code_after_the_readable_number(self):
-        from xcore_doctype.printing import _cell
+        from xcore_doctype.features.printing.render import _cell
 
         assert _cell("1200.00", INVOICE.field_map["total"], None, "EUR", FR) == f"1{NBSP}200,00 EUR"
 

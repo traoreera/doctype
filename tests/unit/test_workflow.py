@@ -14,8 +14,8 @@ from __future__ import annotations
 
 import pytest
 
-from xcore_doctype.errors import InvalidDefinition
-from xcore_doctype.schema import parse_definition
+from xcore_doctype.core.errors import InvalidDefinition
+from xcore_doctype.core.schema import parse_definition
 
 STATES = [
     {"name": "Brouillon"},
@@ -184,9 +184,9 @@ class TestWhatAWorkflowRequiresOfItsDocType:
 
 from tests.conftest import make_ctx  # noqa: E402
 from xcore_doctype.document import DocumentService  # noqa: E402
-from xcore_doctype.errors import DoctypeError, InvalidDocStatus, NotFound, PermissionDenied, ValidationFailed, VersionConflict  # noqa: E402
-from xcore_doctype.hooks import HookRegistry  # noqa: E402
-from xcore_doctype.registry import DocTypeRegistry  # noqa: E402
+from xcore_doctype.core.errors import DoctypeError, InvalidDocStatus, NotFound, PermissionDenied, ValidationFailed, VersionConflict  # noqa: E402
+from xcore_doctype.document.hooks import HookRegistry  # noqa: E402
+from xcore_doctype.core.registry import DocTypeRegistry  # noqa: E402
 
 BASE = ["hr:leave_request:read", "hr:leave_request:write", "hr:leave_request:delete"]
 SOUMETTRE = "hr:leave_request:workflow_soumettre"

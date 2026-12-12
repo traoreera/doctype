@@ -14,13 +14,13 @@ from typing import Any
 import pytest
 
 from tests.conftest import make_ctx
-from xcore_doctype.context import RequestContext
+from xcore_doctype.security.context import RequestContext
 from xcore_doctype.document import DocumentService
-from xcore_doctype.errors import DoctypeError, DocumentInUse, InvalidDefinition, NotFound, PermissionDenied, ValidationFailed, VersionConflict
-from xcore_doctype.query import StoredDoc
-from xcore_doctype.registry import DocTypeRegistry
-from xcore_doctype.schema import parse_definition
-from xcore_doctype.sources import DocumentSources, ReadOnlySource, content_version
+from xcore_doctype.core.errors import DoctypeError, DocumentInUse, InvalidDefinition, NotFound, PermissionDenied, ValidationFailed, VersionConflict
+from xcore_doctype.store.query import StoredDoc
+from xcore_doctype.core.registry import DocTypeRegistry
+from xcore_doctype.core.schema import parse_definition
+from xcore_doctype.features.sources import DocumentSources, ReadOnlySource, content_version
 
 NOW = datetime(2026, 10, 17, 9, 0, tzinfo=UTC)
 FIELDS = [
@@ -441,7 +441,7 @@ class TestRegistry:
 
 class TestHooksCannotWriteThere:
     async def test_a_transition_hook_reads_a_virtual_document_but_never_writes_it(self, svc, source):
-        from xcore_doctype.document import _Transaction  # noqa: PLC0415
+        from xcore_doctype.document.service import _Transaction  # noqa: PLC0415
 
         made = await svc.create(ALICE, "SaleV", {"note": "lu"})
         tx = _Transaction(svc, ALICE, None, "on_submit")  # type: ignore[arg-type]

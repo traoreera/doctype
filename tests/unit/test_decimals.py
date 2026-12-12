@@ -10,11 +10,11 @@ from pathlib import Path
 import pytest
 
 from tests.conftest import make_ctx
-from xcore_doctype.decimals import MAX_DIGITS, canonical
+from xcore_doctype.core.decimals import MAX_DIGITS, canonical
 from xcore_doctype.document import DocumentService
-from xcore_doctype.errors import ValidationFailed
-from xcore_doctype.registry import DocTypeRegistry
-from xcore_doctype.schema import parse_definition
+from xcore_doctype.core.errors import ValidationFailed
+from xcore_doctype.core.registry import DocTypeRegistry
+from xcore_doctype.core.schema import parse_definition
 
 
 VECTORS = json.loads((Path(__file__).resolve().parent.parent / "vectors" / "decimal_cases.json").read_text())["cases"]

@@ -8,11 +8,11 @@ import pytest
 from sqlalchemy import Column, Integer, MetaData, String, Table, text
 
 from tests.conftest import make_ctx
-from xcore_doctype.db.access import create_system_tables
-from xcore_doctype.db.tables import DOCUMENT_TABLE, build_system_tables
-from xcore_doctype.errors import ConfigurationError
-from xcore_doctype.permissions import Scope
-from xcore_doctype.query import Query
+from xcore_doctype.store.access import create_system_tables
+from xcore_doctype.store.tables import DOCUMENT_TABLE, build_system_tables
+from xcore_doctype.core.errors import ConfigurationError
+from xcore_doctype.security.permissions import Scope
+from xcore_doctype.store.query import Query
 
 CTX = make_ctx("acme", "alice")
 

@@ -16,10 +16,10 @@ import threading
 
 import pytest
 
-from xcore_doctype import pdf as engine
-from xcore_doctype.registry import DocTypeChannel, DocTypeRegistry
-from xcore_doctype.schema import parse_definition
-from xcore_doctype.translations import Translations
+from xcore_doctype.features.printing import pdf as engine
+from xcore_doctype.core.registry import DocTypeChannel, DocTypeRegistry
+from xcore_doctype.core.schema import parse_definition
+from xcore_doctype.features.translations import Translations
 
 INVOICE = {
     "schema_version": 1, "name": "Sales Invoice", "module": "accounts", "label": "Sales Invoice",

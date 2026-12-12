@@ -13,12 +13,12 @@ from __future__ import annotations
 import pytest
 
 from tests.conftest import make_ctx
-from xcore_doctype.csv_import import MAX_COLUMNS, MAX_ROWS, NAME, SKIP, cell_value, import_csv, map_columns, read_csv
+from xcore_doctype.features.csv_import import MAX_COLUMNS, MAX_ROWS, NAME, SKIP, cell_value, import_csv, map_columns, read_csv
 from xcore_doctype.document import DocumentService
-from xcore_doctype.errors import DocumentValidationError, PermissionDenied, ValidationFailed
-from xcore_doctype.hooks import HookRegistry
-from xcore_doctype.registry import DocTypeRegistry
-from xcore_doctype.schema import FieldDef, parse_definition
+from xcore_doctype.core.errors import DocumentValidationError, PermissionDenied, ValidationFailed
+from xcore_doctype.document.hooks import HookRegistry
+from xcore_doctype.core.registry import DocTypeRegistry
+from xcore_doctype.core.schema import FieldDef, parse_definition
 
 GRANTS = ["crm:client:read", "crm:client:write", "crm:pays:read", "crm:pays:write", "crm:code:read", "crm:code:write", "crm:reglage:read", "crm:reglage:write"]
 
@@ -328,7 +328,7 @@ class TestImport:
         assert (await svc.get(ADA, "Client", made["name"]))["data"]["age"] == 40
 
     async def test_past_the_time_limit_the_remaining_rows_are_reported_not_processed(self, svc, monkeypatch):
-        import xcore_doctype.csv_import as module
+        import xcore_doctype.features.csv_import as module
 
         ticks = [0.0, 0.0, 0.0]  # l'échéance, la ligne 2, la ligne 3 ; ensuite le temps est écoulé
         monkeypatch.setattr(module, "_clock", lambda: ticks.pop(0) if ticks else 999.0)

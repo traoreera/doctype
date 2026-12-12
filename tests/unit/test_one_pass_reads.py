@@ -16,11 +16,11 @@ from sqlalchemy import event
 
 from tests.conftest import make_ctx
 from tests.unit.test_virtual_doctypes import ALICE, BOB_OWN, NOBODY, SYSTEM, _Log, both, source, strip, svc, twin  # noqa: F401 (fixtures)
-from xcore_doctype.document import MAX_SCAN, DocumentService, SystemReaders, _Readings
-from xcore_doctype.errors import DoctypeError, PermissionDenied, ValidationFailed
-from xcore_doctype.registry import DocTypeRegistry
-from xcore_doctype.schema import parse_definition
-from xcore_doctype.writer import DocumentWriter
+from xcore_doctype.document.service import MAX_SCAN, DocumentService, SystemReaders, _Readings
+from xcore_doctype.core.errors import DoctypeError, PermissionDenied, ValidationFailed
+from xcore_doctype.core.registry import DocTypeRegistry
+from xcore_doctype.core.schema import parse_definition
+from xcore_doctype.document.writer import DocumentWriter
 
 
 class Capture:

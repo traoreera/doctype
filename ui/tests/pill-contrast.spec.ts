@@ -4,7 +4,7 @@
  */
 import Aura from '@primeuix/themes/aura'
 import { describe, expect, it } from 'vitest'
-// @ts-expect-error -- API de Node, sans ses types dans ce projet : vitest vide les imports CSS, même `?raw`, on lit donc le fichier
+// vitest vide les imports CSS, même `?raw` : on lit donc le fichier. Types de Node via `@types/node` (transitif).
 import { readFileSync } from 'node:fs'
 import { gray } from '@/theme/frappe'
 

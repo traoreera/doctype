@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from xcore_doctype.overrides import keep_hidden
+from xcore_doctype.features.overrides import keep_hidden
 
 
 def sc(name, **extra):

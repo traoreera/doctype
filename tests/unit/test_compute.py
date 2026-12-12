@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import pytest
 
-from xcore_doctype.compute import (
+from xcore_doctype.core.compute import (
     MAX_TERMS,
     compute_order,
     Product,
@@ -24,8 +24,8 @@ from xcore_doctype.compute import (
     has_computes,
     parse_compute,
 )
-from xcore_doctype.errors import InvalidDefinition
-from xcore_doctype.schema import parse_definition
+from xcore_doctype.core.errors import InvalidDefinition
+from xcore_doctype.core.schema import parse_definition
 
 
 def f(fieldname, fieldtype="Decimal", **kw):

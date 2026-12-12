@@ -236,6 +236,15 @@ MODULES: tuple[Module, ...] = (
                     '                    "usable": bool(m.free) or everything or m.code in entitled,\n',
                 ),
             ),
+            # Les shims racine de xcore_doctype ont été supprimés (refonte d'architecture) : les imports
+            # de l'amont doivent viser les paquets canoniques, sinon `No module named 'xcore_doctype.context'`.
+            "src/doctypes.py": (
+                ("xcore_doctype.context", "xcore_doctype.security.context"),
+                ("xcore_doctype.errors", "xcore_doctype.core.errors"),
+                ("xcore_doctype.query", "xcore_doctype.store.query"),
+                ("xcore_doctype.schema", "xcore_doctype.core.schema"),
+                ("xcore_doctype.sources", "xcore_doctype.features.sources"),
+            ),
         },
         overlay="adaptations/xlicense",
     ),

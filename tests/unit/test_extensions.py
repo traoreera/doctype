@@ -7,9 +7,9 @@ import yaml
 
 from tests.conftest import make_ctx
 from xcore_doctype.document import DocumentService
-from xcore_doctype.errors import DoctypeError, InvalidDefinition, ValidationFailed
-from xcore_doctype.hooks import HookEvent, HookRegistry
-from xcore_doctype.registry import DocTypeChannel, DocTypeRegistry
+from xcore_doctype.core.errors import DoctypeError, InvalidDefinition, ValidationFailed
+from xcore_doctype.document.hooks import HookEvent, HookRegistry
+from xcore_doctype.core.registry import DocTypeChannel, DocTypeRegistry
 
 STOCK_GRANTS = ["stock:item:read", "stock:item:write", "stock:item:delete", "sales:customer:read", "sales:customer:write"]
 

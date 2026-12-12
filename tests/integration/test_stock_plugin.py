@@ -248,7 +248,7 @@ PG_URL = os.environ.get("XCORE_DOCTYPE_TEST_PG_URL")
 async def test_simultaneous_http_issues_never_overdraw_on_postgresql(tmp_path):
     import asyncpg
 
-    from xcore_doctype.db.tables import build_system_tables
+    from xcore_doctype.store.tables import build_system_tables
 
     conn = await asyncpg.connect(PG_URL.replace("postgresql+asyncpg", "postgresql"))
     for name in build_system_tables().metadata.tables:

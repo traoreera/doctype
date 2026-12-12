@@ -8,8 +8,8 @@ from xcore.kernel.tenancy.services import TenantAwareDB
 from xcore.services.database.adapters.async_sql import AsyncSQLAdapter
 from xcore.services.database.adapters.sql import SQLAdapter
 
-from xcore_doctype.db.access import ensure_async_database
-from xcore_doctype.errors import ConfigurationError
+from xcore_doctype.store.access import ensure_async_database
+from xcore_doctype.core.errors import ConfigurationError
 
 
 @pytest.fixture
@@ -50,9 +50,9 @@ async def test_async_adapter_accepted_and_dialect_returned(async_adapter):
     assert await ensure_async_database(async_adapter) == "sqlite"
 
 
-async def test_isolate_db_outside_postgresql_is_a_configuration_error(async_adapter):
-    """xcore ≥ 2.11 (D32) : `TenantAwareDB` (tenancy.isolate_db) échoue fermé hors de PostgreSQL. Le moteur n'en a pas besoin (D3) :
-    l'opérateur reçoit une erreur de configuration qui dit quoi changer, pas un RuntimeError d'xcore."""
+async def test_tenant_aware_db_needs_postgresql(async_adapter):
+    """xcore ≥ 2.11 : TenantAwareDB (tenancy.isolate_db) n'isole que par search_path PostgreSQL —
+    un adaptateur sqlite enveloppé est refusé explicitement, et doit le dire au on_load."""
     with pytest.raises(ConfigurationError) as e:
         await ensure_async_database(TenantAwareDB(async_adapter))
-    assert "PostgreSQL" in str(e.value) and "isolate_db: false" in str(e.value)
+    assert "PostgreSQL" in str(e.value) and "isolate_db: false" in str(e.value)  # D32 : dire quoi changer

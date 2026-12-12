@@ -19,7 +19,7 @@ import pytest
 from tests.conftest import make_ctx
 from xcore_doctype import DocumentValidationError
 from xcore_doctype.document import DocumentService, valid_name
-from xcore_doctype.errors import (
+from xcore_doctype.core.errors import (
     DoctypeError,
     DocumentInUse,
     DocumentLocked,
@@ -27,9 +27,9 @@ from xcore_doctype.errors import (
     NotFound,
     ValidationFailed,
 )
-from xcore_doctype.hooks import HookRegistry
-from xcore_doctype.registry import DocTypeRegistry
-from xcore_doctype.schema import parse_definition
+from xcore_doctype.document.hooks import HookRegistry
+from xcore_doctype.core.registry import DocTypeRegistry
+from xcore_doctype.core.schema import parse_definition
 
 COMPANY = {
     "schema_version": 1, "name": "Company", "module": "crm", "title_field": "title",
@@ -359,7 +359,7 @@ class TestFetchFrom:
         compiled = env.svc._registry.get("Invoice")
         ctx = make_ctx("acme", "alice", permissions=GRANTS)
         async with env.svc._query(ctx) as q:
-            from xcore_doctype.document import _Transaction
+            from xcore_doctype.document.service import _Transaction
 
             tx = _Transaction(env.svc, ctx, q, "test")
             doc = await tx.create("Invoice", {"company": c["name"]})

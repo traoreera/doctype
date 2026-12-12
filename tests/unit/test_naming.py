@@ -10,12 +10,12 @@ import pytest
 
 from tests.conftest import make_ctx
 from xcore_doctype.document import DocumentService
-from xcore_doctype.errors import InvalidDefinition, ValidationFailed
-from xcore_doctype.hooks import HookRegistry
-from xcore_doctype.naming import SeriesPattern
-from xcore_doctype.query import Query
-from xcore_doctype.registry import DocTypeRegistry
-from xcore_doctype.schema import parse_definition
+from xcore_doctype.core.errors import InvalidDefinition, ValidationFailed
+from xcore_doctype.document.hooks import HookRegistry
+from xcore_doctype.core.naming import SeriesPattern
+from xcore_doctype.store.query import Query
+from xcore_doctype.core.registry import DocTypeRegistry
+from xcore_doctype.core.schema import parse_definition
 
 NOW = datetime(2026, 10, 17, 9, 30, tzinfo=UTC)
 
@@ -205,7 +205,7 @@ class TestService:
         assert await create(svc) == "FA-2026-00001"
 
     async def test_a_hook_that_refuses_consumes_no_number(self, db, tables):
-        from xcore_doctype.errors import DocumentValidationError
+        from xcore_doctype.core.errors import DocumentValidationError
 
         reg = DocTypeRegistry()
         reg.register(parse_definition(INVOICE | {"hooks": {"validate": ["t.refuse_bad"]}}))

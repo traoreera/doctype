@@ -1,0 +1,25 @@
+{
+  "name": "Desk",
+  "short_name": "Desk",
+  "description": "Le Desk : documents, listes et tableaux de bord de l'organisation.",
+  "lang": "fr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#1f3a5f",
+  "icons": [
+    {
+      "src": "./icons/logo.png",
+      "sizes": "1918x1939",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/logo.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

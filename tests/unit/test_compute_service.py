@@ -14,9 +14,9 @@ import pytest
 
 from tests.conftest import make_ctx
 from xcore_doctype.document import DocumentService
-from xcore_doctype.hooks import HookRegistry
-from xcore_doctype.registry import DocTypeRegistry
-from xcore_doctype.schema import parse_definition
+from xcore_doctype.document.hooks import HookRegistry
+from xcore_doctype.core.registry import DocTypeRegistry
+from xcore_doctype.core.schema import parse_definition
 
 LINE = {
     "schema_version": 1, "name": "Ligne", "istable": True,
@@ -138,7 +138,7 @@ class TestTheClientCannotTypeIt:
 
     async def test_bulk_refuses_a_computed_field(self, svc):
         """Un champ calculé ne se modifie pas en lot : il ne se modifie pas du tout."""
-        from xcore_doctype.errors import ValidationFailed
+        from xcore_doctype.core.errors import ValidationFailed
 
         doc = await invoice(svc)
         with pytest.raises(ValidationFailed) as e:

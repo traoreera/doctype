@@ -1,0 +1,180 @@
+"""Les références : citations, connexions, renommage et repointage."""
+
+from __future__ import annotations
+
+import secrets
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from decimal import Decimal
+from typing import Any, Collection, Mapping, Sequence
+
+from sqlalchemy import JSON, Integer, SmallInteger, String, and_, case, cast, column, delete, exists, false, func, insert, literal, literal_column, null, or_, select, true, update
+from sqlalchemy.dialects import postgresql, sqlite
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from xcore_doctype.features.aggregation import BUCKET_WIDTH, SYSTEM_CATEGORIES, SYSTEM_TIMES, Group, Metric
+from xcore_doctype.core.builder import FILTER_OPS, SYSTEM_FILTERS, Filter, RowFilter
+from xcore_doctype.core.decimals import MAX_DIGITS
+from xcore_doctype.security.context import RequestContext
+from xcore_doctype.store.tables import SystemTables
+from xcore_doctype.core.errors import AlreadyExists, DocumentLocked, InvalidDocStatus, NotFound, ValidationFailed, VersionConflict
+from xcore_doctype.features.files.files import ATTACHMENT_FIELD
+from xcore_doctype.security.permissions import USER_PERMISSION, Facts, Scope
+from xcore_doctype.core.schema import DECIMAL_TYPES, DocTypeDef
+from xcore_doctype.features.tags import TAG_FILTER
+from xcore_doctype.core.versions import KEPT_ACTIONS
+
+from .qbase import *  # noqa: F401,F403
+from .qbase import _typed, _utc, UNION_CHUNK  # noqa: F401
+
+
+class _Refs:
+
+    async def references_to(
+        self, target: str, name: str, referrers: Sequence[tuple[Any, ...]], *, docstatus: int | None = None
+    ) -> list[tuple[Any, ...]]:
+        """Les références parmi `referrers` dont au moins un document pointe vers `target`/`name`.
+
+        Une référence est `(doctype, champ, table)` ou, pour un champ DynamicLink, `(doctype, champ, table, champ_type)` : le champ_type dit
+        DANS quel DocType chercher, il doit valoir `target`. `table` est le champ Table dont les LIGNES portent le Link (`None` : le Link est dans le
+        document lui-même). La réponse reprend les références telles qu'elles ont été données. `docstatus` : seuls les documents citants
+        dans cet état comptent (une annulation n'est bloquée que par une pièce SOUMISE).
+        VOLONTAIREMENT sans périmètre de permission : une référence que l'utilisateur ne peut pas lire empêche quand
+        même la suppression, sinon il laisserait un lien orphelin. Le tenant, lui, reste imposé par `_scope`.
+        """
+        used = []
+        for ref in referrers:
+            doctype, fieldname, table, *rest = ref
+            cond = self._points_to(fieldname, name, table, rest[0] if rest else None, target)
+            conds = [self._t.c.doctype == doctype, cond]
+            if doctype == target:
+                conds.append(self._t.c.name != name)  # un document qui se cite lui-même ne se bloque pas
+            if docstatus is not None:
+                conds.append(self._t.c.docstatus == docstatus)
+            stmt = select(literal(1)).where(self._scope(*conds)).limit(1)
+            if (await self._session.execute(stmt)).first() is not None:
+                used.append(ref)
+        return used
+
+    async def cited_rows(self, doctype: str, table: str, field: str, name: str, *, limit: int) -> list[list[Any]]:
+        """Les LIGNES de `table` des documents de `doctype` dont au moins une ligne a `field == name`, les annulées exclues.
+
+        C'est la matière du « reste à faire » du mapper (process/mapper.md §5) : ce qui a déjà été émis pour une source. La somme
+        se fait en Python, avec `Decimal`, parce qu'elle doit rester EXACTE : PostgreSQL ne sait tester la contenance d'un
+        tableau JSONB que par `@>` (une existence, pas une somme), et côté SQLite une somme de `Decimal` passerait par des
+        doubles. Les documents qui citent UNE source étant peu nombreux, on les lit et on somme soi-même.
+
+        VOLONTAIREMENT sans périmètre de permission, comme `references_to` : un document cible que l'appelant ne peut pas
+        lire a tout de même consommé la quantité, et l'ignorer ferait préremplir — donc livrer — deux fois. Rien de ce qui
+        est lu ici ne ressort : l'appelant n'obtient qu'une quantité, jamais la liste des documents. Le tenant, lui, reste
+        imposé par `_scope`.
+
+        `limit` borne la lecture : au-delà, l'appelant doit refuser de prétendre connaître le reste plutôt que d'en annoncer
+        un faux (voir `MAX_MAPPING_SOURCES`). On en lit un de plus pour que le dépassement soit détectable.
+        """
+        stmt = (
+            select(self._t.c.data[table].as_json())
+            .where(self._scope(self._t.c.doctype == doctype, self._points_to(field, name, table), self._t.c.docstatus != CANCELLED))
+            .order_by(self._t.c.name)  # déterministe : le plafond doit couper toujours au même endroit
+            .limit(limit + 1)
+        )
+        return [rows if isinstance(rows, list) else [] for (rows,) in (await self._session.execute(stmt)).all()]
+
+    async def connections(
+        self, target: str, name: str, referrers: Sequence[tuple[Any, ...]], scopes: Mapping[str, Scope]
+    ) -> list[tuple[Any, ...]]:
+        """Pour chaque référence de `referrers` (même forme que `references_to`) : combien de documents LISIBLES par l'appelant citent `target`/`name`.
+
+        Contrairement à `references_to` (qui protège l'intégrité et ne regarde donc aucun périmètre), c'est une réponse faite à un utilisateur :
+        chaque DocType est compté dans SON périmètre de lecture (`scopes[doctype]`), un document hors de portée n'existe pas. Rend
+        `(doctype, champ, table, compte)` pour les seules références dont le compte n'est pas nul.
+        """
+        found = []
+        await self._know_restrictions(*scopes.values())
+        for ref in referrers:
+            doctype, fieldname, table, *rest = ref
+            conds = [self._t.c.doctype == doctype, self._points_to(fieldname, name, table, rest[0] if rest else None, target)]
+            if doctype == target:
+                conds.append(self._t.c.name != name)
+            stmt = select(func.count()).select_from(self._t).where(self._scope(*conds, scope=scopes[doctype]))
+            if count := (await self._session.execute(stmt)).scalar_one():
+                found.append((doctype, fieldname, table, count))
+        return found
+
+    def _points_to(self, fieldname: str, name: str, table: str | None, type_field: str | None = None, target: str | None = None) -> Any:
+        """Le document (ou une ligne de sa table `table`) a `fieldname == name` ; pour un DynamicLink (`type_field`), son champ de type vaut aussi `target`. Opérateurs JSON propres à chaque base."""
+        if table is None:
+            cond = self._t.c.data[fieldname].as_string() == name
+            return cond if type_field is None else and_(cond, self._t.c.data[type_field].as_string() == target)
+        if self._session.get_bind().dialect.name == "postgresql":
+            # Contenance JSONB : `data -> 'items' @> '[{"item": "X"}]'`. Les noms de champs viennent d'une définition validée.
+            wanted = {fieldname: name, **({type_field: target} if type_field else {})}
+            return cast(self._t.c.data[table].as_json(), JSONB).contains([wanted])
+        rows = func.json_each(self._t.c.data, f"$.{table}").table_valued("value", joins_implicitly=True)
+        match = [func.json_extract(rows.c.value, f"$.{fieldname}") == name]
+        if type_field:
+            match.append(func.json_extract(rows.c.value, f"$.{type_field}") == target)
+        return exists(select(literal(1)).select_from(rows).where(and_(*match)))
+
+
+    # ── Renommer ──────────────────────────────────────────────
+    async def rename(self, doctype: str, old: str, new: str, *, scope: Scope) -> StoredDoc:
+        """Change le NOM d'un brouillon : le document, son historique, ses commentaires, assignations, pièces jointes et valeurs uniques le suivent.
+
+        Un nom déjà pris est un conflit (`AlreadyExists`). Les documents qui le CITENT se réécrivent à part (`referrers_of`, `relink`).
+        """
+        await self._know_restrictions(scope)
+        stmt = (
+            update(self._t)
+            .where(self._scope(self._t.c.doctype == doctype, self._t.c.name == old, self._t.c.docstatus == DRAFT, scope=scope))
+            .values(name=new, modified=datetime.now(UTC), version=self._t.c.version + 1)
+        )
+        try:
+            result = await self._session.execute(stmt)
+        except IntegrityError:
+            raise AlreadyExists(f"{doctype} {new!r} existe déjà") from None
+        if result.rowcount == 0:
+            found = await self.get(doctype, old, scope=Scope.everything("read"))
+            if found is None:
+                raise NotFound("document_not_found", f"{doctype} {old!r} introuvable")
+            raise DocumentLocked(f"{doctype} {old!r} est {STATUS_WORDS[found.docstatus]} : il ne se renomme plus") if found.docstatus != DRAFT else NotFound("document_not_found", f"{doctype} {old!r} introuvable")
+        for table in (self._comments, self._assignments, self._attachments, self._uniques, self._tags, self._shares):
+            await self._session.execute(update(table).where(self._cscope(table, table.c.doctype == doctype, table.c.docname == old)).values(docname=new))
+        await self._move_history(doctype, old, new)
+        return await self._reload(doctype, new)
+
+    async def _move_history(self, doctype: str, old: str, new: str) -> None:
+        """L'historique suit le document renommé : sa génération VIVANTE seulement (celles des homonymes supprimés restent à l'ancien nom,
+        qui les montre comme avant). Si le nouveau nom a déjà servi, ses générations closes peuvent être plus récentes que les entrées du
+        document : celles-ci sont recopiées APRÈS elles (ids croissants, dans leur ordre), pour rester « après la dernière suppression »
+        du nom qu'elles rejoignent (`versions`)."""
+        v = self._versions
+        mine = self._vscope(v.c.doctype == doctype, v.c.docname == old, *await self._generation(doctype, old, closed=False))
+        if not await self._deletions(doctype, new):  # le nouveau nom n'a jamais servi : un simple changement de nom
+            await self._session.execute(update(v).where(mine).values(docname=new))
+            return
+        rows = (await self._session.execute(select(v).where(mine).order_by(v.c.id))).mappings().all()
+        for row in rows:  # une à une, dans l'ordre : les ids suivent (la rétention borne leur nombre)
+            await self._session.execute(insert(v).values({c.name: row[c.name] for c in v.columns if c.name != "id"} | {"docname": new}))
+        await self._session.execute(delete(v).where(mine))
+
+    async def referrers_of(self, target: str, name: str, referrers: Sequence[tuple[Any, ...]]) -> list[StoredDoc]:
+        """Les documents du tenant qui citent `target`/`name` par l'une des références `referrers` (même forme que `references_to`), SANS périmètre de permission."""
+        found: dict[tuple[str, str], StoredDoc] = {}
+        for doctype, fieldname, table, *rest in referrers:
+            conds = [self._t.c.doctype == doctype, self._points_to(fieldname, name, table, rest[0] if rest else None, target)]
+            if doctype == target:
+                conds.append(self._t.c.name != name)
+            for row in (await self._session.execute(select(self._t).where(self._scope(*conds)))).mappings().all():
+                doc = self._doc(row)
+                found[(doc.doctype, doc.name)] = doc
+        return list(found.values())
+
+    async def relink(self, doctype: str, name: str, data: dict[str, Any]) -> StoredDoc:
+        """Réécrit le contenu d'un document dont un Link vient d'être renommé, QUEL QUE SOIT son état (un document soumis cite lui aussi l'ancien nom). Réservé à `rename`."""
+        stmt = update(self._t).where(self._scope(self._t.c.doctype == doctype, self._t.c.name == name)).values(data=data, modified=datetime.now(UTC), version=self._t.c.version + 1)
+        if (await self._session.execute(stmt)).rowcount == 0:
+            raise NotFound("document_not_found", f"{doctype} {name!r} introuvable")
+        return await self._reload(doctype, name)

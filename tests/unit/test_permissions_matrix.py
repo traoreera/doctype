@@ -23,13 +23,13 @@ from __future__ import annotations
 
 import pytest
 
-from xcore_doctype.context import RequestContext
+from xcore_doctype.security.context import RequestContext
 from xcore_doctype.document import DocumentService
-from xcore_doctype.errors import NotFound, PermissionDenied
-from xcore_doctype.query import Query
-from xcore_doctype.permissions import USER_PERMISSION, Scope
-from xcore_doctype.registry import DocTypeRegistry
-from xcore_doctype.schema import parse_definition
+from xcore_doctype.core.errors import NotFound, PermissionDenied
+from xcore_doctype.store.query import Query
+from xcore_doctype.security.permissions import USER_PERMISSION, Scope
+from xcore_doctype.core.registry import DocTypeRegistry
+from xcore_doctype.core.schema import parse_definition
 
 ALL = ("read", "write", "create", "delete")
 
@@ -41,7 +41,7 @@ def g(name: str) -> str:
 
 @pytest.fixture(autouse=True)
 def _match_enabled(monkeypatch):
-    from xcore_doctype import schema
+    from xcore_doctype.core.schema import doctype_def as schema
 
     monkeypatch.setattr(schema, "MATCH_ENABLED", True)
 
@@ -397,7 +397,7 @@ async def test_doctype_without_rules_is_denied_to_everyone_but_system(db, tables
 
 async def test_update_is_conflict_not_forbidden_when_version_is_stale(seeded):
     """Le contrôle de version reste l'arbitre d'une modification concurrente."""
-    from xcore_doctype.errors import VersionConflict
+    from xcore_doctype.core.errors import VersionConflict
 
     ctx = ctx_of("alice", ["Admin"], "FR")
     await seeded.update(ctx, "Ticket", "d1", {"title": "a"}, 1)

@@ -10,7 +10,7 @@ from decimal import Decimal
 
 import pytest
 
-from xcore_doctype.mapping import (
+from xcore_doctype.core.mapping import (
     already_done,
     copied_fields,
     copied_row_fields,
@@ -21,7 +21,7 @@ from xcore_doctype.mapping import (
     remaining_quantity,
     same_number_kind,
 )
-from xcore_doctype.schema import CreatedFrom, MappingLines, MappingQuantity, parse_definition
+from xcore_doctype.core.schema import CreatedFrom, MappingLines, MappingQuantity, parse_definition
 
 
 def dt(name, fields, **extra):

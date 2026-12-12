@@ -30,12 +30,12 @@ import pytest
 
 from tests.conftest import make_ctx
 from xcore_doctype.document import DocumentService
-from xcore_doctype.errors import NotFound, ValidationFailed, VersionConflict
-from xcore_doctype.hooks import HookRegistry
-from xcore_doctype.query import StoredDoc
-from xcore_doctype.registry import DocTypeRegistry
-from xcore_doctype.schema import parse_definition
-from xcore_doctype.sources import DocumentSources, ReadOnlySource, content_version
+from xcore_doctype.core.errors import NotFound, ValidationFailed, VersionConflict
+from xcore_doctype.document.hooks import HookRegistry
+from xcore_doctype.store.query import StoredDoc
+from xcore_doctype.core.registry import DocTypeRegistry
+from xcore_doctype.core.schema import parse_definition
+from xcore_doctype.features.sources import DocumentSources, ReadOnlySource, content_version
 
 NOW = datetime(2026, 11, 23, 9, 0, tzinfo=UTC)
 

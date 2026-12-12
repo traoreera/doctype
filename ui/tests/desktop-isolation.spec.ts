@@ -5,9 +5,9 @@
  * fichier qui a le droit de le faire : en ajouter un ailleurs fait échouer ce test, et la correction est de passer par le contrat — ou
  * d'ajouter une ligne ici en disant pourquoi (le détail est dans `docs/desktop.md`).
  */
-// @ts-expect-error -- API de Node, sans ses types dans ce projet (comme tests/pill-contrast.spec.ts)
+// API de Node : ses types arrivent par `@types/node`, que happy-dom et vite tirent (`pnpm why @types/node`). Si un jour
+// ils ne le tirent plus, ces deux imports échoueront ici — c'est le bon endroit pour l'apprendre.
 import { readdirSync, readFileSync, statSync } from 'node:fs'
-// @ts-expect-error -- idem
 import { join, relative, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 

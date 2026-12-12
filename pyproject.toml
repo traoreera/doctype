@@ -24,6 +24,9 @@ classifiers = [
 ]
 dependencies = [
     # [sqlite] apporte SQLAlchemy asyncio + aiosqlite (développement)
+    # D32 : 2.11.2 au moins. Le plafond `==2.11.1` du 10 déc. 2026 attendait que le TenantMiddleware accepte des chemins
+    # publics et lise un claim configurable : c'est xcore#333, publié en 2.11.2 (`tenancy.public_paths`, `tenancy.tenant_claim`,
+    # renseignés dans integration.yaml).
     "xcoreruntime[sqlite] (>=2.11.2,<3.0.0)",
     "xcdk (>=0.2.0,<0.3.0)",
     "xcorecli (>=2.3.0,<3.0.0)",

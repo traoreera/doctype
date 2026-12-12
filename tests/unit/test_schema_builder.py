@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import pytest
 
-from xcore_doctype.builder import CompiledDocType
-from xcore_doctype.errors import InvalidDefinition, ValidationFailed
-from xcore_doctype.schema import parse_definition
+from xcore_doctype.core.builder import CompiledDocType
+from xcore_doctype.core.errors import InvalidDefinition, ValidationFailed
+from xcore_doctype.core.schema import parse_definition
 
 
 def definition(**over):
@@ -205,7 +205,7 @@ class TestFrozenMatch:
             parse_definition(with_perm({"read": [{"grant": "a:b:c", "match": MATCH}]}))
 
     def test_the_machinery_is_kept_and_can_be_enabled(self, monkeypatch):
-        from xcore_doctype import schema
+        from xcore_doctype.core.schema import doctype_def as schema
 
         monkeypatch.setattr(schema, "MATCH_ENABLED", True)
         d = parse_definition(with_perm({"read": [{"grant": "a:b:c", "match": MATCH}]}))
@@ -221,7 +221,7 @@ class TestFrozenMatch:
         ],
     )
     def test_invalid_matches_are_still_rejected_when_enabled(self, monkeypatch, match):
-        from xcore_doctype import schema
+        from xcore_doctype.core.schema import doctype_def as schema
 
         monkeypatch.setattr(schema, "MATCH_ENABLED", True)
         with pytest.raises(InvalidDefinition):

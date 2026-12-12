@@ -36,6 +36,11 @@ EXPECTED_ROUTES = sorted(
     f"{op} /app/xcore-doctype{path}"
     for op, path in [
         ("GET", "/meta"),
+        # Sauvegarde et restauration par organisation (process/sauvegarde.md).
+        ("POST", "/backups/run"),
+        ("GET", "/backups/download/{name}"),
+        ("POST", "/backups/restore"),
+        ("DELETE", "/backups/{name}"),
         ("GET", "/meta/{doctype}"),
         ("GET", "/workspaces"),
         # Le catalogue de l'éditeur d'automatisations (nœuds des plugins et de l'organisation, flownodes.py / flow_nodes_service.py).

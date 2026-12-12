@@ -16,9 +16,10 @@ from types import SimpleNamespace
 import pytest
 
 from tests.support.erp_set import load_erp_set
-from xcore_doctype import platform_plugins_dir, printing
-from xcore_doctype.errors import InvalidDefinition
-from xcore_doctype.registry import DocTypeChannel, DocTypeRegistry
+from xcore_doctype import platform_plugins_dir
+from xcore_doctype.features import printing
+from xcore_doctype.core.errors import InvalidDefinition
+from xcore_doctype.core.registry import DocTypeChannel, DocTypeRegistry
 
 ROOT = Path(__file__).resolve().parents[2]
 ERP_DIR = ROOT / "doctypes"
@@ -126,7 +127,7 @@ async def test_only_the_doctypes_present_get_their_template(tmp_path):
 async def test_a_broken_template_fails_the_plugin_instead_of_being_skipped(tmp_path, monkeypatch):
     """Un gabarit FAUTIF est un défaut à corriger : il fait échouer le chargement, jamais un silence."""
     reg = DocTypeRegistry()
-    from xcore_doctype.schema import parse_definition
+    from xcore_doctype.core.schema import parse_definition
 
     reg.register(parse_definition({"schema_version": 1, "name": "Sales Invoice", "module": "accounts",
                                    "fields": [{"fieldname": "customer_name", "fieldtype": "Text"}]}))
@@ -144,7 +145,7 @@ async def test_a_broken_template_fails_the_plugin_instead_of_being_skipped(tmp_p
 
 def test_the_channel_says_whether_a_doctype_is_loaded():
     reg = DocTypeRegistry()
-    from xcore_doctype.schema import parse_definition
+    from xcore_doctype.core.schema import parse_definition
 
     reg.register(parse_definition({"schema_version": 1, "name": "Livre", "module": "biblio", "fields": [{"fieldname": "titre", "fieldtype": "Text"}]}))
     channel = DocTypeChannel(reg)

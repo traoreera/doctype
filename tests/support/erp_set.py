@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from xcore_doctype.registry import DocTypeRegistry
+from xcore_doctype.core.registry import DocTypeRegistry
 
 # Les dossiers du sous-module qui ne sont PAS des modules de DocTypes. Toute autre arborescence ajoutée
 # au sous-module doit être nommée ici — ou un chargement échouera bruyamment, ce qui est le but d'une garde.

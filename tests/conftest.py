@@ -15,11 +15,11 @@ from sqlalchemy import text
 from xcore.configurations.sections import DatabaseConfig
 from xcore.services.database.adapters.async_sql import AsyncSQLAdapter
 
-from xcore_doctype.builder import CompiledDocType
-from xcore_doctype.context import RequestContext
-from xcore_doctype.db.access import create_system_tables
-from xcore_doctype.db.tables import SystemTables, build_system_tables
-from xcore_doctype.schema import parse_definition
+from xcore_doctype.core.builder import CompiledDocType
+from xcore_doctype.security.context import RequestContext
+from xcore_doctype.store.access import create_system_tables
+from xcore_doctype.store.tables import SystemTables, build_system_tables
+from xcore_doctype.core.schema import parse_definition
 
 ROOT = Path(__file__).resolve().parent.parent
 PG_URL = os.environ.get("XCORE_DOCTYPE_TEST_PG_URL")

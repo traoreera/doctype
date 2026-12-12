@@ -12,12 +12,12 @@ import pytest
 
 from tests.conftest import make_ctx
 from xcore_doctype import DocumentValidationError, HookEvent, HookRegistrationError, HookRegistry
-from xcore_doctype.context import RequestContext
+from xcore_doctype.security.context import RequestContext
 from xcore_doctype.document import DocumentService
-from xcore_doctype.errors import DoctypeError, PermissionDenied
-from xcore_doctype.hooks import ActionHooks, HookSettings
-from xcore_doctype.registry import DocTypeRegistry
-from xcore_doctype.schema import parse_definition
+from xcore_doctype.core.errors import DoctypeError, PermissionDenied
+from xcore_doctype.document.hooks import ActionHooks, HookSettings
+from xcore_doctype.core.registry import DocTypeRegistry
+from xcore_doctype.core.schema import parse_definition
 
 ORDER_MANAGER, ORDER_FR = "orders:order:manage", "orders:order:fr"
 FR_MATCH = {"field": "country", "principal_attr": "country"}
@@ -28,7 +28,7 @@ GLOBEX = make_ctx("globex", "bob", permissions=[ORDER_MANAGER])
 @pytest.fixture(autouse=True)
 def _match_enabled(monkeypatch):
     """`match` est gelé en production ; ces tests s'en servent pour vérifier le périmètre APRÈS les hooks."""
-    from xcore_doctype import schema
+    from xcore_doctype.core.schema import doctype_def as schema
 
     monkeypatch.setattr(schema, "MATCH_ENABLED", True)
 
@@ -610,7 +610,7 @@ class TestSettings:
                                        {"hook_timeout_seconds": 1000}, {"hook_max_payload_bytes": 70_000},
                                        {"hook_max_payload_bytes": 5.5}, {"hook_max_payload_bytes": True}])
     def test_rejects_bad_values(self, block):
-        from xcore_doctype.errors import ConfigurationError
+        from xcore_doctype.core.errors import ConfigurationError
 
         with pytest.raises(ConfigurationError):
             HookSettings.from_plugin_config({"doctype": block})

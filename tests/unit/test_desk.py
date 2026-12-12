@@ -7,7 +7,7 @@ import pytest
 from fastapi import FastAPI
 
 from xcore_doctype.api.desk import DeskSettings, build_desk_router
-from xcore_doctype.errors import ConfigurationError
+from xcore_doctype.core.errors import ConfigurationError
 
 PREFIX = "/app/xcore-doctype"
 
@@ -218,8 +218,8 @@ class TestSettings:
 
 # ── D28 : les extensions JavaScript des plugins ────────────────────────────────────────────────────────────────────
 
-from xcore_doctype.desk_extensions import DeskExtensions  # noqa: E402
-from xcore_doctype.errors import InvalidDefinition  # noqa: E402
+from xcore_doctype.features.desk_extensions import DeskExtensions  # noqa: E402
+from xcore_doctype.core.errors import InvalidDefinition  # noqa: E402
 
 
 @pytest.fixture
@@ -464,7 +464,7 @@ class TestInstallable:
         assert m["name"] == "Desk" and [i["sizes"] for i in m["icons"]] == ["192x192", "512x512"]
 
     async def test_the_worker_and_the_manifest_of_a_root_mounted_desk(self, dist, icons):
-        from xcore_doctype.mount import Config, mount_desk
+        from xcore_doctype.features.mount import Config, mount_desk
 
         app = FastAPI()
         mount_desk(app, Config(path="/", api_base="https://api.example.com", dist_dir=dist, pwa={"name": "Racine", "icons": [{"src": str(icons / "icon-192.png"), "sizes": "192x192"}]}))
@@ -500,7 +500,7 @@ class TestInstallable:
         ],
     )
     def test_a_wrong_block_refuses_at_startup(self, tmp_path, icons, block):
-        from xcore_doctype.pwa import PwaSettings
+        from xcore_doctype.features.pwa import PwaSettings
 
         if block.get("icons") and block["icons"][0].get("src") == "x.png":
             block = {**block, "icons": [{**block["icons"][0], "src": str(icons / "icon-192.png")}]}
@@ -508,7 +508,7 @@ class TestInstallable:
             PwaSettings.from_block(block, tmp_path)
 
     def test_an_icon_smaller_than_192_is_refused(self, tmp_path, icons):
-        from xcore_doctype.pwa import PwaSettings
+        from xcore_doctype.features.pwa import PwaSettings
 
         with pytest.raises(ConfigurationError, match="192"):
             PwaSettings.from_block({"icons": [{"src": str(icons / "icon-192.png"), "sizes": "96x96"}]}, tmp_path)

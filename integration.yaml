@@ -31,8 +31,23 @@ app:
 # celles de `public_paths`. Le moteur garde sa propre liaison (D17), sur le même claim.
 # isolate_db: false car TenantAwareDB n'isole qu'en PostgreSQL ; l'isolation est la colonne tenant_id (D3).
 tenancy:
+  # Active le système multi-tenant (false = tout tourne sous default_tenant)
   enabled: true
+  # Header HTTP lu pour identifier le tenant
+  header: "X-Tenant-ID"
+  # Extraire le tenant depuis le sous-domaine (acme.myapp.com → "acme")
+  subdomain: false
+  # Tenant utilisé si aucun header / sous-domaine trouvé
+  default_tenant: "default"
+  # Préfixe automatique des clés cache par tenant_id ("acme:invoices")
+  isolate_cache: true
+  # SET search_path TO <tenant_id>, public avant chaque requête DB (PostgreSQL)
   isolate_db: false
+  # Préfixe les job_id APScheduler par tenant_id ("acme:cleanup")
+  isolate_scheduler: false
+  # Vérifie allowed_callers sur chaque appel IPC plugin-à-plugin. `true`, le défaut d'xcore : sans lui, `allowed_callers` ne
+  # protège plus rien (tests/integration/test_directory_api.py et test_h2_api.py le vérifient).
+  enforce_ipc: true
   tenant_claim: tenant_id
   public_paths:
     # Le moteur : `xcore_doctype.public_paths()` (le Desk se charge avant la connexion ; un fichier se sert par URL signée).
@@ -42,6 +57,7 @@ tenancy:
     # organisation, accepter une invitation). Chaque route vérifie elle-même le jeton (`get_current_user` relit l'en-tête).
     # PROVISOIRE : la liste appartient à xauth, qui devra la publier comme le moteur publie la sienne.
     - /app/auth/login
+    - /app/auth/register
     - /app/auth/refresh
     - /app/auth/logout
     - /app/auth/me
@@ -127,9 +143,11 @@ services:
         max_size_mb: 10
         # La liste par défaut d'xstorage refuse .html, .md, .json… Le moteur juge déjà lui-même (une image est reconnue à ses
         # octets, une pièce jointe est TOUJOURS téléchargée, jamais affichée) : en développement on accepte donc aussi ces
-        # formats-là. Ce que l'opérateur refuse ici, le moteur le renvoie en 415 (`file_type_not_allowed`), jamais en 500.
+        # formats-là, ainsi que .xdtbk pour les archives de sauvegarde. Ce que l'opérateur refuse ici, le moteur le renvoie en
+        # 415 (`file_type_not_allowed`), jamais en 500.
         allowed_extensions: [.pdf, .doc, .docx, .odt, .rtf, .txt, .md, .html, .htm, .json, .xml, .xls, .xlsx, .csv, .ods,
-                             .jpg, .jpeg, .png, .gif, .webp, .svg, .bmp, .tiff, .zip, .tar, .gz, .rar, .7z, .ppt, .pptx, .odp]
+                             .jpg, .jpeg, .png, .gif, .webp, .svg, .bmp, .tiff, .zip, .tar, .gz, .rar, .7z, .ppt, .pptx, .odp,
+                             .xdtbk]
         local:
           path: data/storage
 

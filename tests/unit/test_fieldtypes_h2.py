@@ -10,12 +10,12 @@ import json
 import pytest
 
 from tests.conftest import make_ctx
-from xcore_doctype.context import RequestContext
+from xcore_doctype.security.context import RequestContext
 from xcore_doctype.document import DocumentService, SystemReaders
-from xcore_doctype.errors import DoctypeError, InvalidDefinition, PermissionDenied, ValidationFailed
-from xcore_doctype.registry import DocTypeRegistry
-from xcore_doctype.schema import parse_definition
-from xcore_doctype.sealing import MASK, PREFIX, Sealer
+from xcore_doctype.core.errors import DoctypeError, InvalidDefinition, PermissionDenied, ValidationFailed
+from xcore_doctype.core.registry import DocTypeRegistry
+from xcore_doctype.core.schema import parse_definition
+from xcore_doctype.security.sealing import MASK, PREFIX, Sealer
 
 KEY = "une-cle-de-test-assez-longue-pour-chiffrer"
 GRANTS = ["lab:sample:read", "lab:sample:write", "lab:sample:delete"]
@@ -313,7 +313,7 @@ class TestPasswords:
             await svc.update(CTX, "Sample", made["name"], {"title": f"{PREFIX}abc"}, made["version"])
         assert e.value.details[0] == {"field": "title", "msg": e.value.details[0]["msg"], "type": "sealed_prefix"}
         async with db.session() as session:  # écrite avant ce contrôle
-            from xcore_doctype.query import Query
+            from xcore_doctype.store.query import Query
 
             legacy = await Query(session, CTX, tables).insert("Sample", "legacy", {"title": f"{PREFIX}ancien"})
         kept = await svc.update(CTX, "Sample", "legacy", {"title": f"{PREFIX}ancien", "n": 1}, legacy.version)
@@ -352,8 +352,8 @@ class TestMultiselect:
 
 
 async def _raw(db, tables, doctype: str, name: str) -> dict:
-    from xcore_doctype.permissions import Scope
-    from xcore_doctype.query import Query
+    from xcore_doctype.security.permissions import Scope
+    from xcore_doctype.store.query import Query
 
     async with db.session() as session:
         doc = await Query(session, RequestContext.system("acme", "test"), tables).get(doctype, name, scope=Scope.everything("read"))

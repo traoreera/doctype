@@ -66,6 +66,8 @@ export function buildCommands({ workspaces, summaries, recents, extensions = [],
     if (d.create) out.push(make({ id: `new:${d.name}`, label: t.homeNew(d.label), icon: 'plus', group: 'new', to: { name: 'new', params: { doctype: d.name } } }, `creer ajouter ${d.name}`))
   }
   if (summaries.length) out.push(make({ id: 'files', label: t.fileLibrary.title, icon: 'paperclip', group: 'go', to: { name: 'files' } }, t.fileLibrary.keywords))
+  // Les sauvegardes vivent dans le plugin `system` (le type `Backup`) : sans lui, l'écran n'aurait rien à montrer.
+  if (summaries.some((d) => d.name === 'Backup')) out.push(make({ id: 'backups', label: t.backups.title, icon: 'cloud-upload', group: 'go', to: { name: 'backups' } }, t.backups.keywords))
   if (summaries.length) out.push(make({ id: 'api-docs', label: t.apiDocs.title, icon: 'code', group: 'go', to: { name: 'api-docs' } }, 'api rest swagger curl documentation developpeur'))
   if (billing) {
     out.push(make({ id: 'modules', label: t.billing.myModules, hint: t.billing.group, icon: 'th-large', group: 'go', to: { name: 'settings', params: { doctype: '~modules' } } }, 'modules abonnement facturation paiement catalogue acheter prendre'))

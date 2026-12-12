@@ -13,10 +13,10 @@ from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict
 
-from ..context import ContextSettings, RequestContext, http_context
-from ..errors import DoctypeError
-from ..files import PRINT_BACKGROUND_MAX_MB, PRINT_IMAGE_MAX_MB, content_disposition
-from ..print_service import PrintService
+from xcore_doctype.security.context import ContextSettings, RequestContext, http_context
+from xcore_doctype.core.errors import DoctypeError
+from xcore_doctype.features.files.files import PRINT_BACKGROUND_MAX_MB, PRINT_IMAGE_MAX_MB, content_disposition
+from xcore_doctype.features.printing.print_service import PrintService
 
 # Le nom d'un gabarit, et `letterhead` (seul `none` a un sens : imprimer SANS le fond PDF) : bornés ici pour que rien de démesuré n'atteigne le service.
 _NAME = {"max_length": 140}

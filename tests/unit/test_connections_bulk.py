@@ -12,7 +12,7 @@ import pytest
 
 from tests.conftest import make_ctx
 from tests.unit.test_properties_h2 import ALICE, GLOBEX, GRANTS, Env as H2Env
-from xcore_doctype.errors import DoctypeError, NotFound, PermissionDenied, ValidationFailed
+from xcore_doctype.core.errors import DoctypeError, NotFound, PermissionDenied, ValidationFailed
 
 
 @pytest.fixture
@@ -63,9 +63,9 @@ class TestConnections:
 
     async def test_documents_outside_the_read_scope_are_not_counted(self, env, db, tables):
         from xcore_doctype.document import DocumentService
-        from xcore_doctype.hooks import HookRegistry
-        from xcore_doctype.registry import DocTypeRegistry
-        from xcore_doctype.schema import parse_definition
+        from xcore_doctype.document.hooks import HookRegistry
+        from xcore_doctype.core.registry import DocTypeRegistry
+        from xcore_doctype.core.schema import parse_definition
 
         reg = DocTypeRegistry()
         reg.register(parse_definition({"schema_version": 1, "name": "Client", "module": "crm", "fields": [{"fieldname": "n", "fieldtype": "Text"}]}))

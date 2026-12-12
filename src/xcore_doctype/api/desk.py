@@ -27,9 +27,9 @@ from urllib.parse import urlsplit
 from fastapi import APIRouter, Request
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 
-from ..desk_extensions import DeskExtensions
-from ..errors import ConfigurationError
-from ..pwa import PwaSettings
+from xcore_doctype.features.desk_extensions import DeskExtensions
+from xcore_doctype.core.errors import ConfigurationError
+from xcore_doctype.features.pwa import PwaSettings
 
 DEFAULT_DIST = Path(__file__).resolve().parent.parent / "ui" / "dist"
 # Le dossier sous lequel xcore monte ce plugin : sert à situer le plugin `auth` sur le même préfixe que l'API.

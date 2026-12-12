@@ -7,12 +7,12 @@ import json
 import pytest
 
 from tests.conftest import make_ctx
-from xcore_doctype.context import RequestContext
+from xcore_doctype.security.context import RequestContext
 from xcore_doctype.document import DocumentService
-from xcore_doctype.errors import NotFound, PermissionDenied, ValidationFailed
-from xcore_doctype.expr import compile_expr, evaluate
-from xcore_doctype.registry import DocTypeRegistry
-from xcore_doctype.schema import parse_definition
+from xcore_doctype.core.errors import NotFound, PermissionDenied, ValidationFailed
+from xcore_doctype.core.expr import compile_expr, evaluate
+from xcore_doctype.core.registry import DocTypeRegistry
+from xcore_doctype.core.schema import parse_definition
 
 DEF = {
     "schema_version": 1, "name": "Customer", "label": "Client", "module": "sales", "title_field": "customer_name",
@@ -139,7 +139,7 @@ class TestSearch:
             await svc.search(ALL, "Nope", "x")
 
     async def test_anonymous_is_refused(self, svc):
-        from xcore_doctype.errors import ContextError
+        from xcore_doctype.core.errors import ContextError
 
         with pytest.raises(ContextError):
             await svc.search(RequestContext("acme", None, "http"), "Customer")

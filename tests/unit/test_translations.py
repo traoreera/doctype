@@ -17,13 +17,13 @@ import pytest
 from starlette.requests import Request
 
 from tests.conftest import make_ctx
-from xcore_doctype.context import ContextSettings, RequestContext
+from xcore_doctype.security.context import ContextSettings, RequestContext
 from xcore_doctype.document import DocumentService
-from xcore_doctype.errors import InvalidDefinition, ValidationFailed
-from xcore_doctype.preferences import Preferences
-from xcore_doctype.registry import DocTypeRegistry
-from xcore_doctype.schema import parse_definition
-from xcore_doctype.translations import Translations, parse_language
+from xcore_doctype.core.errors import InvalidDefinition, ValidationFailed
+from xcore_doctype.features.preferences import Preferences
+from xcore_doctype.core.registry import DocTypeRegistry
+from xcore_doctype.core.schema import parse_definition
+from xcore_doctype.features.translations import Translations, parse_language
 
 LINE = {"schema_version": 1, "name": "Entry Line", "istable": True, "fields": [{"fieldname": "qty", "fieldtype": "Decimal", "decimals": 3, "label": "Quantity"}]}
 ENTRY = {

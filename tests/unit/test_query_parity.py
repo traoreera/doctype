@@ -12,9 +12,9 @@ from contextlib import asynccontextmanager
 import pytest
 
 from tests.conftest import make_ctx
-from xcore_doctype.errors import AlreadyExists, NotFound, ValidationFailed, VersionConflict
-from xcore_doctype.permissions import Scope
-from xcore_doctype.query import Query
+from xcore_doctype.core.errors import AlreadyExists, NotFound, ValidationFailed, VersionConflict
+from xcore_doctype.security.permissions import Scope
+from xcore_doctype.store.query import Query
 
 ROWS = {
     # name:  customer_name, credit_limit, vip,   since,        type
@@ -340,7 +340,7 @@ class TestOperators:
 
     async def test_query_itself_refuses_an_operator_the_type_does_not_allow(self, db, tables, customer):
         """Défense en profondeur : le constructeur SQL ne fait pas confiance à l'appelant."""
-        from xcore_doctype.builder import Filter
+        from xcore_doctype.core.builder import Filter
 
         async with db.session() as s:
             with pytest.raises(ValidationFailed):
@@ -378,7 +378,7 @@ class TestSearch:
         assert await self.search(db, tables, customer, "zzzz") == []
 
     async def test_respects_the_permission_scope(self, rows, db, tables, customer):
-        from xcore_doctype.permissions import Clause, Scope
+        from xcore_doctype.security.permissions import Clause, Scope
 
         mine = Scope("read", (Clause(owner="alice", match=None),))
         theirs = Scope("read", (Clause(owner="bob", match=None),))

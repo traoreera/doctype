@@ -16,12 +16,12 @@ from __future__ import annotations
 import pytest
 
 from tests.conftest import make_ctx
-from xcore_doctype import printing
+from xcore_doctype.features import printing
 from xcore_doctype.document import DocumentService
-from xcore_doctype.errors import InvalidDefinition
-from xcore_doctype.print_service import PrintService
-from xcore_doctype.registry import DocTypeRegistry
-from xcore_doctype.schema import parse_definition
+from xcore_doctype.core.errors import InvalidDefinition
+from xcore_doctype.features.printing.print_service import PrintService
+from xcore_doctype.core.registry import DocTypeRegistry
+from xcore_doctype.core.schema import parse_definition
 
 CURRENCY = {
     "schema_version": 1, "name": "Currency", "module": "erp", "naming": {"field": "code"},

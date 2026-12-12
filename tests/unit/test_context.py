@@ -6,8 +6,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from xcore_doctype.context import ContextSettings, RequestContext, _bind_tenant
-from xcore_doctype.errors import ConfigurationError, ContextError
+from xcore_doctype.security.context import ContextSettings, RequestContext, _bind_tenant
+from xcore_doctype.core.errors import ConfigurationError, ContextError
 
 S = ContextSettings()  # défauts : liaison exigée, claim obligatoire
 
