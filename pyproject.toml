@@ -24,14 +24,10 @@ classifiers = [
 ]
 dependencies = [
     # [sqlite] apporte SQLAlchemy asyncio + aiosqlite (développement)
-    # PLAFOND à 2.11, mesuré le 10 déc. 2026 : son `TenantMiddleware` exige un principal authentifié porteur d'un claim
-    # `tenant` ou `user.tenant` sur CHAQUE route HTTP, sans aucune exclusion de chemin. Or cet hôte a des routes publiques
-    # par conception — `/app/auth/login` (où l'on n'a pas encore de jeton), les fichiers du Desk, les URL signées des
-    # fichiers : toutes répondaient 401 `authentication_required`. Et xauth émet `tenant_id`, que `principal_tenant` ne lit
-    # pas : même avec un jeton valide, c'était 403 `tenant_claim_required` (ce que la suite d'intégration montrait aussi).
-    # Rien n'utilise 2.11 : le service `keys` qu'il apporte est explicitement contourné (`features/backups/secrets.py`).
-    # À relever quand le middleware acceptera des chemins publics, ou quand le claim lu sera configurable.
-    "xcoreruntime[sqlite] (==2.11.1)",
+    # D32 : 2.11.2 au moins. Le plafond `==2.11.1` du 10 déc. 2026 attendait que le TenantMiddleware accepte des chemins
+    # publics et lise un claim configurable : c'est xcore#333, publié en 2.11.2 (`tenancy.public_paths`, `tenancy.tenant_claim`,
+    # renseignés dans integration.yaml).
+    "xcoreruntime[sqlite] (>=2.11.2,<3.0.0)",
     "xcdk (>=0.2.0,<0.3.0)",
     "xcorecli (>=2.3.0,<3.0.0)",
     "pydantic (>=2.13.5,<3.0.0)",
@@ -109,7 +105,11 @@ host = [
     "passlib[argon2] (>=1.7.4,<2.0.0)",
     "pyotp (>=2.10.0,<3.0.0)",
     "qrcode (>=8.2,<9.0)",
-    "aiosmtplib (>=5.1.3,<6.0.0)"
+    "aiosmtplib (>=5.1.3,<6.0.0)",
+    # xauth valide les adresses par `EmailStr` (pydantic[email]) et rend ses e-mails avec Jinja2. Les deux paquets n'arrivaient que
+    # par `fastapi[standard]`, qu'xcore ne tire plus depuis 2.11 (D32) : sans eux, xauth ne s'importe plus, puis n'envoie plus rien.
+    "email-validator (>=2.3.0,<3.0.0)",
+    "jinja2 (>=3.1.6,<4.0.0)"
 ]
 
 [tool.pytest.ini_options]

@@ -73,6 +73,49 @@ def host_tenancy_enabled(config: dict) -> bool:
     return bool((config.get("tenancy") or {}).get("enabled"))
 
 
+# La version d'xcore retenue pour la pile (process/doctype.md D32) : la première qui lie le tenant au principal ET laisse nommer
+# son claim (`tenancy.tenant_claim`) et déclarer les routes sans identité (`tenancy.public_paths`).
+XCORE_MIN = (2, 11, 2)
+
+
+def _xcore_version() -> tuple[int, ...] | None:
+    """La version du PAQUET installé, pas `xcore.__version__` : celui-ci vaut encore 2.11.0 dans xcoreruntime 2.11.2 (D32)."""
+    from importlib import metadata
+
+    try:
+        raw = metadata.version("xcoreruntime")
+    except metadata.PackageNotFoundError:
+        return None
+    parts = re.findall(r"\d+", raw)[:3]
+    return tuple(int(p) for p in parts) if parts else None
+
+
+def tenancy_findings(tenancy: dict, engine_claim: str) -> list[Finding]:
+    """Ce que la tenancy de l'hôte doit porter pour xcore ≥ 2.11.2, tenancy activée (D32) : le claim du MOTEUR, et ses chemins publics."""
+    from xcore_doctype.features.mount import public_paths
+
+    out: list[Finding] = []
+    version = _xcore_version()
+    if version is not None and version < XCORE_MIN:
+        out.append(Finding("error", f"xcore {'.'.join(map(str, version))} installé : la pile exige xcore ≥ {'.'.join(map(str, XCORE_MIN))} "
+                                    "(process/doctype.md D32). Mettez à jour xcoreruntime"))
+        return out
+    claim = tenancy.get("tenant_claim")
+    if claim != engine_claim:
+        out.append(Finding("error", f"tenancy.tenant_claim vaut « {claim or 'absent'} » : xcore cherchera alors "
+                                    f"{'ce claim' if claim else '`tenant` puis `user.tenant`'} et refusera (403 tenant_claim_required) les "
+                                    f"jetons du moteur, qui portent « {engine_claim} ». Mettez tenancy.tenant_claim: {engine_claim}"))
+    declared = {str(p) for p in tenancy.get("public_paths") or ()}
+    missing = [p for p in public_paths() if p not in declared]
+    if missing:
+        out.append(Finding("error", "tenancy.public_paths ne déclare pas " + ", ".join(missing) + " : xcore répondra 401 au Desk (il se charge "
+                                    "avant la connexion) et aux URL signées des fichiers. Ajoutez-les (xcore_doctype.public_paths() les donne ; "
+                                    "un Desk servi par mount_desk ajoute les siens : public_paths(desk=config))"))
+    if not out:
+        out.append(Finding("ok", f"tenancy prête pour xcore ≥ 2.11.2 (claim « {engine_claim} », chemins publics du moteur déclarés)"))
+    return out
+
+
 def diagnose(config_path: Path, plugins_dir: Path | None = None) -> list[Finding]:
     """Ce qui, dans l'instance, empêcherait xcore-doctype de fonctionner (CLAUDE.md : « xcore integration facts »)."""
     try:
@@ -143,6 +186,9 @@ def diagnose(config_path: Path, plugins_dir: Path | None = None) -> list[Finding
                                             "claim de tenant que rien ne fournit. Mettez doctype.enforce_tenant_binding à false dans le manifeste installé"))
             else:
                 out.append(Finding("ok", f"tenancy cohérente (xcore : {'activée' if on else 'désactivée'}, enforce_tenant_binding : {str(binding).lower()})"))
+            if on:
+                engine_claim = str((manifest_data.get("doctype") or {}).get("tenant_claim") or "tenant_id")
+                out.extend(tenancy_findings(tenancy, engine_claim))
 
     # xpulse : un manifeste installé avant le 5 nov. n'a pas `allowed_callers` (gardé par `install`) ; xcore refuse alors `ipc_denied` à
     # tout module qui publie un message temps réel (`xpulse.publish`, docs/guide.md §3.7). On le dit, sans réécrire le fichier.

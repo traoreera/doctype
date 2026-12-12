@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from tests.integration.conftest import boot_host
+from tests.integration.conftest import boot_host, refusal_code
 from tests.support import FIXTURES
 
 STOCK, GEO = FIXTURES / "stock", FIXTURES / "geo"
@@ -296,4 +296,4 @@ async def test_a_server_button_writes_with_the_user_s_rights(tmp_path):
 
         assert (await h.client.post(url, json=body, headers=h.headers(None, "acme"))).status_code == 401
         elsewhere = await h.client.post(url, json=body, headers=h.headers(t, "globex"))
-        assert elsewhere.status_code == 403 and elsewhere.json()["detail"]["code"] == "tenant_mismatch"
+        assert elsewhere.status_code == 403 and refusal_code(elsewhere) == "tenant_mismatch"

@@ -7,15 +7,23 @@ from importlib import metadata
 import pytest
 import yaml
 
-from xcore_doctype import __version__, platform_plugins_dir, plugin_dir
+from xcore_doctype import (
+    __version__,
+    cli,
+    platform_plugins_dir,
+    plugin_dir,
+    public_paths,
+)
 from xcore_doctype.cli import diagnose, install, main
 
 GOOD_MAIN = "app = FastAPI()\nxcore.setup(app)\n"
 BAD_MAIN = "app = FastAPI()\n"  # ce que génère `xcli init`
 
 
-def instance(tmp_path, *, db="sqlite+aio", main_py=GOOD_MAIN, tenancy=None, strict=False, directory="./app", isolate=None):
-    """Une instance xcore comme `xcli init` la génère, avec ce qu'il faut changer pour chaque cas."""
+def instance(tmp_path, *, db="sqlite+aio", main_py=GOOD_MAIN, tenancy=None, strict=False, directory="./app", isolate=None,
+             claim="tenant_id", public=True):
+    """Une instance xcore comme `xcli init` la génère, avec ce qu'il faut changer pour chaque cas. Tenancy activée : le claim et les
+    chemins publics que xcore ≥ 2.11.2 exige (D32), sauf `claim=None` / `public=False`."""
     config = {
         "app": {"plugin_prefix": "/app"},
         "plugins": {"directory": directory, "strict_trusted": strict},
@@ -23,6 +31,9 @@ def instance(tmp_path, *, db="sqlite+aio", main_py=GOOD_MAIN, tenancy=None, stri
     }
     if tenancy is not None:
         config["tenancy"] = {"enabled": tenancy, **({"isolate_db": isolate} if isolate is not None else {})}
+        if tenancy:
+            config["tenancy"].update({"tenant_claim": claim} if claim else {})
+            config["tenancy"].update({"public_paths": public_paths()} if public else {})
     (tmp_path / "integration.yaml").write_text(yaml.safe_dump(config))
     (tmp_path / "main.py").write_text(main_py)
     (tmp_path / "app").mkdir(exist_ok=True)
@@ -225,6 +236,32 @@ class TestDiagnose:
         root = instance(tmp_path, tenancy=True, directory="./plugins")
         install(root / "app")
         assert any("xcore ne le verra pas" in m for m in warns(diagnose(root / "integration.yaml", root / "app")))
+
+    def test_xcore_2_11_needs_the_engine_s_tenant_claim(self, tmp_path):
+        """D32 : sans `tenancy.tenant_claim: tenant_id`, xcore cherche `tenant` et refuse chaque jeton du moteur (403)."""
+        root = instance(tmp_path, tenancy=True, claim=None)
+        install(root / "app")
+        (msg,) = [m for m in errors(diagnose(root / "integration.yaml", root / "app")) if m.startswith("tenancy.tenant_claim")]
+        assert "tenant_claim_required" in msg and "tenancy.tenant_claim: tenant_id" in msg
+
+    def test_xcore_2_11_needs_the_engine_s_public_paths(self, tmp_path):
+        """D32 : sans eux, xcore répond 401 au Desk (chargé AVANT la connexion) et aux URL signées des fichiers."""
+        root = instance(tmp_path, tenancy=True, public=False)
+        install(root / "app")
+        (msg,) = [m for m in errors(diagnose(root / "integration.yaml", root / "app")) if m.startswith("tenancy.public_paths")]
+        assert all(p in msg for p in public_paths())
+
+    def test_an_xcore_older_than_the_stack_s_version_is_an_error(self, tmp_path, monkeypatch):
+        root = instance(tmp_path, tenancy=True)
+        install(root / "app")
+        monkeypatch.setattr(cli, "_xcore_version", lambda: (2, 9, 1))
+        assert any("xcore 2.9.1 installé" in m and "D32" in m for m in errors(diagnose(root / "integration.yaml", root / "app")))
+
+    def test_without_tenancy_xcore_2_11_asks_nothing_more(self, tmp_path):
+        """Tenancy désactivée : xcore n'exige aucune identité, donc ni claim ni chemins publics."""
+        root = instance(tmp_path, tenancy=None)
+        install(root / "app")
+        assert not [m for m in errors(diagnose(root / "integration.yaml", root / "app")) if m.startswith("tenancy.")]
 
     def test_an_unreadable_config_is_an_error_not_a_crash(self, tmp_path):
         (tmp_path / "integration.yaml").write_text("services: [unclosed")

@@ -15,7 +15,7 @@ YAML + Python + JavaScript. Chaque section y renvoie.
 
 ### 1.1 Ce qu'il faut
 
-- Python **3.14** et une instance **xcore ≥ 2.9** (`xcoreruntime`) ;
+- Python **3.14** et une instance **xcore ≥ 2.11.2** (`xcoreruntime`, la version de la pile : `process/doctype.md` D32) ;
 - une base **asynchrone** : `sqlite+aio` (développement) ou `postgresql+aio` (production, avec l'extra `[postgres]`) ;
 - un plugin d'authentification nommé **`auth`** (xauth) : c'est lui qui délivre les jetons et reçoit les grants.
 
@@ -56,6 +56,11 @@ app:
 tenancy:
   enabled: true
   isolate_db: false              # OBLIGATOIRE : l'isolation est la colonne tenant_id (sinon HTTP et IPC divergent)
+  tenant_claim: tenant_id        # OBLIGATOIRE (xcore ≥ 2.11.2) : le claim des jetons d'xauth ; sinon 403 tenant_claim_required
+  public_paths:                  # OBLIGATOIRE : ce qui se charge SANS jeton (xcore_doctype.public_paths() les donne)
+    - /app/xcore-doctype/desk/*  #   le Desk (il mène à la connexion)
+    - /app/xcore-doctype/files/* #   le contenu d'un fichier par URL signée
+    # + les routes de connexion d'xauth (voir l'integration.yaml du dépôt) ; + public_paths(desk=config) si mount_desk
 
 plugins:
   directory: ./app
@@ -98,6 +103,8 @@ mount_desk(app, Config(path="/erp", api_base="/app/xcore-doctype", login_url="/a
 ```
 
 Le Desk monté lit la liste des extensions et l'annonce du temps réel chez le plugin : laissez `doctype.desk.enabled` à `true`.
+Ses chemins doivent aussi être publics : `public_paths(desk=Config(path="/erp"))` donne la liste à mettre dans `tenancy.public_paths`
+(à la racine, la liste EXACTE des fichiers du Desk, jamais `/*`).
 
 ### 1.5 Le manifeste du moteur (`app/xcore-doctype/plugin.yaml`, bloc `doctype:`)
 
@@ -164,7 +171,7 @@ mon_module/
 ```yaml
 name: biblio
 version: 0.1.0
-framework_version: ">=2.9"
+framework_version: ">=2.11.0,<3.0.0"   # xcore compare à SON __version__ (2.11.0 dans le paquet 2.11.2) ; « <3 » seul est refusé
 execution_mode: trusted          # un plugin en bac à sable n'a pas accès aux services du moteur
 entry_point: src/main.py
 requires: [xcore-doctype, auth]  # le moteur fournit les services ; auth reçoit les grants

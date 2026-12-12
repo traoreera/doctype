@@ -5,7 +5,7 @@
 name: biblio
 version: 0.1.0
 description: "Exemple : des livres et leurs emprunts (YAML + Python + JavaScript)."
-framework_version: ">=2.9"
+framework_version: ">=2.11.0,<3.0.0"  # pile : xcore 2.11.2 (D32), exigé par pyproject ; xcoreruntime 2.11.2 se déclare encore 2.11.0 (__version__.py), et « <3 » seul est refusé
 execution_mode: trusted
 entry_point: src/main.py
 # xcore-doctype doit être chargé avant (il fournit les services), auth aussi (il reçoit `rbac.declare`).

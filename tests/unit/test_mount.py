@@ -128,3 +128,61 @@ def test_bad_addresses_are_refused_at_mount(dist, config):
 def test_an_unbuilt_desk_says_so(tmp_path):
     r = client(tmp_path / "missing").get("/")
     assert r.status_code == 503 and r.json()["detail"]["code"] == "desk_not_built"
+
+
+# ── `public_paths` : ce que xcore ≥ 2.11.2 doit laisser passer sans jeton (D32) ──────────────────────────────────────────────
+
+
+def _desk_routes(at: str) -> list[str]:
+    app = FastAPI()
+    before = len(app.routes)
+    mount_desk(app, Config(path=at))
+    return [r.path for r in app.routes[before].original_router.routes]
+
+
+def _concrete(route: str) -> str:
+    """Un chemin de requête pour un gabarit de route (`/assets/{asset_path:path}` → `/assets/x`)."""
+    import re
+
+    return re.sub(r"\{[^}]+\}", "x", route)
+
+
+def test_public_paths_of_the_plugin_are_the_desk_and_signed_files_only():
+    from xcore.kernel.tenancy.middleware import path_is_public
+
+    from xcore_doctype import public_paths
+
+    paths = public_paths()
+    assert paths == ["/app/xcore-doctype/desk/*", "/app/xcore-doctype/files/*"]
+    for public in ("/app/xcore-doctype/desk", "/app/xcore-doctype/desk/config.json", "/app/xcore-doctype/files/acme/abc"):
+        assert path_is_public(public, paths), public
+    # L'API, elle, exige toujours un jeton : un motif trop large la rendrait publique.
+    for api in ("/app/xcore-doctype/meta", "/app/xcore-doctype/doc/Customer", "/app/xcore-doctype/desktop", "/app/xcore-doctype/desk/../meta"):
+        assert not path_is_public(api, paths), api
+    assert public_paths(prefix="/plugin/", plugin="xdt") == ["/plugin/xdt/desk/*", "/plugin/xdt/files/*"]
+
+
+@pytest.mark.parametrize("at", ["/", "/erp"])
+def test_public_paths_cover_every_route_mount_desk_poses(at):
+    """Chaque route que `mount_desk` pose est couverte, sauf `ext/` à la racine : vide hors du plugin (`DeskExtensions()`), les
+    extensions viennent du plugin (`extensions_from`) ; la rendre publique ouvrirait pour rien un `/ext/…` de l'application."""
+    from xcore.configurations.sections import public_path_problem
+    from xcore.kernel.tenancy.middleware import path_is_public
+
+    from xcore_doctype import public_paths
+
+    paths = public_paths(desk=Config(path=at))
+    assert [p for p in paths if public_path_problem(p)] == []  # xcore refuserait de démarrer
+    uncovered = [r for r in _desk_routes(at) if not path_is_public(_concrete(r), paths)]
+    assert uncovered == ([] if at == "/erp" else ["/ext/{plugin}/{asset_path:path}"])
+
+
+def test_public_paths_at_the_root_never_open_the_whole_application():
+    from xcore.kernel.tenancy.middleware import path_is_public
+
+    from xcore_doctype import public_paths
+
+    paths = public_paths(desk=Config(path="/"))
+    assert "/*" not in paths
+    for app_route in ("/health", "/api/orders", "/app/xcore-doctype/meta", "/ext/x/y.js", "/index.html/../health"):
+        assert not path_is_public(app_route, paths), app_route

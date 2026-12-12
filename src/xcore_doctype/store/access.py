@@ -38,6 +38,10 @@ async def ensure_async_database(db: Any) -> str:
         # session : soit l'adaptateur encapsulé n'est pas async (« sessions SQL asynchrones »),
         # soit l'isolation tenant exige PostgreSQL (« seul le dialecte PostgreSQL »). Les deux
         # sont des erreurs de configuration à nommer, pas des adaptateurs synchrones à deviner.
+        if str(e).startswith("isolation tenant impossible"):
+            # D32 : le moteur n'a pas besoin de `tenancy.isolate_db` (son isolation est la colonne tenant_id, D3).
+            raise ConfigurationError(f"{e} Mettez `tenancy.isolate_db: false` dans integration.yaml : l'isolation "
+                                     "d'xcore-doctype est la colonne tenant_id (D3). " + _HINT) from e
         if "asynchrones" in str(e):
             raise ConfigurationError(f"adaptateur synchrone détecté ({e}). " + _HINT) from e
         raise ConfigurationError(f"base indisponible en l'état ({e}).") from e

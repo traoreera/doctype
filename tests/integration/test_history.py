@@ -23,7 +23,7 @@ class Plugin(AutoDispatchMixin, TrustedBase):
         return await self.call_plugin("xcore-doctype", "ops.history.purge", payload)
 """
 RELAY_MANIFEST = yaml.safe_dump({
-    "name": "relay", "version": "0.1.0", "framework_version": ">=2.9", "execution_mode": "trusted", "entry_point": "src/main.py",
+    "name": "relay", "version": "0.1.0", "framework_version": ">=2.11.0,<3.0.0", "execution_mode": "trusted", "entry_point": "src/main.py",
     "requires": ["xcore-doctype"], "permissions": [{"resource": "relay.*", "actions": ["execute"], "effect": "allow"}],
 })
 
@@ -113,7 +113,8 @@ async def test_the_purge_is_refused_without_the_right(tmp_path):
     async with boot_host(tmp_path / "opened", plugin_permissions=OPEN_PURGE, inline_plugins=inline) as host:
         alice = host.token(sub="alice")  # tous les grants de ses DocTypes, pas le grant transverse
         doc = await make(host, alice, customer_name="Gardé")
-        assert (await host.action("ops.history.purge", soon, token=None))["code"] == "forbidden"  # la clé du plugin seule ne suffit pas
+        # La clé du plugin seule ne suffit pas : depuis xcore 2.11 (D32), c'est xcore qui refuse, avant le moteur.
+        assert await host.action_refusal("ops.history.purge", soon, token=None) == (401, "authentication_required")
         assert (await host.action("ops.history.purge", soon, token=alice))["code"] == "forbidden"
         assert (await host.action("relay.purge", soon, token=alice, plugin="relay"))["code"] == "forbidden"  # un plugin qui relaie
         assert (await host.http("GET", f"/history/Customer/{doc['name']}", token=alice)).json()["total"] == 1  # rien n'a été purgé
