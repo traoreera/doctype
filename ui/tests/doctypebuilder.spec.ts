@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  addField, assemble, boardOf, typedDefault, emptyDefinition, fieldnameOf, optionsKind, patchField, removeField, renameField, retypeField, uniqueName, yamlFileName,
+  addField, assemble, boardOf, typedDefault, emptyDefinition, fieldnameOf, optionsKind, patchField, permEntries, permMode, permRows, PERM_ACTIONS, removeField, renameField, retypeField, uniqueName, withPermEntries, withPermRows, yamlFileName,
   type DevDefinition,
 } from '@/lib/doctypebuilder'
 import { moveField, placed, unplace } from '@/lib/formbuilder'
@@ -85,6 +85,13 @@ describe('le constructeur de DocTypes (mode développeur)', () => {
     expect(assemble(DEF, unplace(unplace(unplace(unplace(unplace(boardOf(DEF), 'ref'), 'qty'), 'kind'), 'target'), 'copy')).layout).toBeUndefined()
   })
 
+  it('assembler : un type enfant (`istable`) n\'émet jamais de disposition', () => {
+    const def: DevDefinition = { ...DEF, istable: true }
+    const out = assemble(def, boardOf(def))
+    expect(out.layout).toBeUndefined()
+    expect(out.fields.length).toBeGreaterThan(0)
+  })
+
   it('le sens de `options` selon le type', () => {
     expect(['Select', 'Link', 'Table', 'DynamicLink', 'Text'].map((t) => optionsKind(t as never))).toEqual(['values', 'doctype', 'child', 'typeField', null])
   })
@@ -96,5 +103,30 @@ describe('le constructeur de DocTypes (mode développeur)', () => {
     expect(typedDefault('Decimal', '12.50')).toBe('12.50') // un décimal reste une chaîne exacte
     expect(typedDefault('Date', 'today')).toBe('today')
     expect(typedDefault('Text', '  ')).toBeUndefined()
+  })
+
+  it('les droits : absent = convention, `[]` = personne, une liste = des grants ; `if_owner` fait un objet', () => {
+    const def: DevDefinition = { ...DEF, permissions: { read: ['sales:invoice:read', { grant: 'stock:item:read', if_owner: true }], write: [] } }
+    expect(permMode(def, 'read')).toBe('custom')
+    expect(permMode(def, 'write')).toBe('closed')
+    expect(permMode(def, 'delete')).toBe('default')
+    expect(permEntries(def, 'read')).toHaveLength(2)
+    expect(permRows(permEntries(def, 'read'))).toEqual([
+      { grant: 'sales:invoice:read', if_owner: false },
+      { grant: 'stock:item:read', if_owner: true },
+    ])
+    // Le mode « défaut » retire la clé ; `permissions` disparaît s'il ne reste rien.
+    const cleared = withPermEntries(withPermEntries(def, 'read', null), 'write', null)
+    expect(permEntries(cleared, 'read')).toBeUndefined()
+    expect(cleared.permissions).toBeUndefined()
+    // Les lignes de l'écran : un grant seul reste une chaîne, `if_owner` un objet ; les vides sont ignorées.
+    const edited = withPermRows(def, 'create', [
+      { grant: '@authenticated', if_owner: false },
+      { grant: 'system:system_settings:write', if_owner: true },
+      { grant: '', if_owner: false },
+    ])
+    expect((edited.permissions as Record<string, unknown>).create).toEqual(['@authenticated', { grant: 'system:system_settings:write', if_owner: true }])
+    expect(PERM_ACTIONS).toContain('submit')
+    expect(PERM_ACTIONS).toContain('email')
   })
 })

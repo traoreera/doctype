@@ -34,6 +34,7 @@ import CalendarView from '@/components/views/CalendarView.vue'
 import GalleryView from '@/components/views/GalleryView.vue'
 import GanttView from '@/components/views/GanttView.vue'
 import KanbanView from '@/components/views/KanbanView.vue'
+import MatrixView from '@/components/views/MatrixView.vue'
 import ReportView from '@/components/views/ReportView.vue'
 import TreeView from '@/components/views/TreeView.vue'
 import { describeError, useNotify } from '@/composables/useNotify'
@@ -1019,6 +1020,7 @@ function title(r: DocRecord): string {
       </div>
 
       <ReportView v-else-if="current === 'report'" :doctype="doctype" :meta="meta" :filters="applied" @drill="drill" />
+      <MatrixView v-else-if="current === 'matrix'" :doctype="doctype" :meta="meta" :filters="applied" />
       <GalleryView
         v-else-if="current === 'gallery'"
         v-model:selection="selection"

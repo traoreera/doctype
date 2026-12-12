@@ -15,7 +15,7 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, tzinfo
 from functools import cached_property
 from types import MappingProxyType
-from typing import Any, AsyncIterator, Awaitable, Callable, Mapping, Protocol, Sequence, overload
+from typing import Any, AsyncIterator, Awaitable, Callable, Iterable, Mapping, Protocol, Sequence, overload
 
 from xcore_doctype.core import compute, fieldtypes, integrity
 
@@ -253,6 +253,23 @@ class _Meta:
             if content:
                 out.append(self._workspace_out(ctx, ws, blocks, layer))
         return self.translations.localize_workspaces(out, ctx.language, translation_override)
+
+    def desk_extensions_visible(self, ctx: RequestContext, served: Iterable[str]) -> list[str]:
+        """Les extensions JavaScript du Desk (D28) que cet utilisateur peut voir, parmi `served` (ce que l'opérateur laisse servir).
+
+        Une extension appartient à un plugin : elle n'est montrée que si l'utilisateur peut ÉCRIRE au moins un DocType que ce
+        plugin possède — un rôle qui ne donne que la lecture ne voit rien du module (les écrans de l'extension lisent les
+        données du module, la lecture seule n'y donne rien). Un plugin sans DocType n'a pas de module à juger : son extension
+        reste visible, ses routes jugent ses droits comme avant. Le code, lui, reste public et servi : ce filtrage n'est
+        qu'une visibilité, jamais une protection — le serveur juge chaque appel de l'extension.
+        """
+        self._enter(ctx, "desk.extensions")
+        owned: dict[str, list[DocTypeDef]] = {}
+        for name in self._registry.names():
+            owner = self._registry.owner_of(name)
+            if owner is not None and not self._registry.get(name).definition.istable:
+                owned.setdefault(owner, []).append(self._registry.get(name).definition)
+        return [name for name in served if name not in owned or any(scope_for(d, ctx, "write").granted for d in owned[name])]
 
     def get_meta(
         self, ctx: RequestContext, doctype: str, *, override: Mapping[str, Any] | None = None, dashboard: Mapping[str, Any] | None = None,

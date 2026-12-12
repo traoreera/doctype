@@ -6,7 +6,7 @@ import pytest
 
 from tests.conftest import make_ctx
 from xcore_doctype.document import DocumentService, TenantDocumentProxy
-from xcore_doctype.core.errors import DoctypeError, NotFound
+from xcore_doctype.core.errors import DoctypeError, NotFound, PermissionDenied
 from xcore_doctype.core.registry import DocTypeRegistry
 from xcore_doctype.features.tenant_doctypes import TenantDocTypeDefinitions
 
@@ -62,3 +62,13 @@ async def test_custom_doctypes_are_loaded_only_into_their_tenants_registry(docum
     with pytest.raises(DoctypeError) as err:
         await definitions.delete(acme, NOTE["name"])
     assert err.value.code == "doctype_in_use"
+
+    # Les droits ne figent pas la structure : ils se rouvrent après la première fiche, et s'appliquent tout de suite.
+    reader = make_ctx("acme", "reader", permissions=[])
+    with pytest.raises(NotFound):  # avant : invisible pour tout non-administrateur (lecture d'un document nommé → 404)
+        await desk.get(reader, NOTE["name"], made["name"])
+    reopened = await definitions.save(acme, {**NOTE, "permissions": {"read": ["@authenticated"]}})
+    assert reopened["definition"]["permissions"]["read"] == ["@authenticated"]
+    assert (await desk.get(reader, NOTE["name"], made["name"]))["data"]["title"] == "Acme"
+    with pytest.raises(PermissionDenied):  # écrire reste réservé aux administrateurs (actions non déclarées)
+        await desk.create(reader, NOTE["name"], {"title": "no"})

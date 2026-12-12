@@ -451,6 +451,7 @@ class DocumentService(_Meta, _Virtual, _Crud, _Trash, _Lifecycle, _Values, _Link
         doctype: str,
         *,
         group_by: str | None = None,
+        group_by2: str | None = None,
         bucket: str | None = None,
         metrics: Sequence[str] | None = None,
         filters: Mapping[str, Any] | None = None,
@@ -467,17 +468,19 @@ class DocumentService(_Meta, _Virtual, _Crud, _Trash, _Lifecycle, _Values, _Link
         scope = self._scope(ctx, compiled, "read")
         hidden = self._access(ctx, compiled).hidden
         spec = aggregation.resolve(
-            compiled.definition, group_by=group_by, bucket=bucket, metrics=metrics, periods=periods, limit=limit, hidden=hidden
+            compiled.definition, group_by=group_by, group_by2=group_by2, bucket=bucket, metrics=metrics, periods=periods, limit=limit, hidden=hidden
         )
         coerced = aggregation.validate_filters(compiled, filters, hidden=hidden)
         keys = aggregation.window(spec, now=self._clock(), tz=self._timezone)
         if (source := self._source(compiled)) is not None:
             chosen = memory.select(compiled.definition, memory.visible(await self._source_docs(ctx, compiled, source), scope), coerced)
-            rows, truncated = memory.aggregate(compiled.definition, chosen, group=spec.group, metrics=spec.metrics, keys=keys, limit=spec.limit)
+            rows, truncated = memory.aggregate(
+                compiled.definition, chosen, group=spec.group, group2=spec.group2, metrics=spec.metrics, keys=keys, limit=spec.limit
+            )
             return aggregation.result(compiled.definition, spec, rows, keys, truncated=truncated)
         async with self._query(ctx) as q:
             rows, truncated = await q.aggregate(
-                compiled.definition, filters=coerced, group=spec.group, metrics=spec.metrics, keys=keys, limit=spec.limit, scope=scope
+                compiled.definition, filters=coerced, group=spec.group, group2=spec.group2, metrics=spec.metrics, keys=keys, limit=spec.limit, scope=scope
             )
         return aggregation.result(compiled.definition, spec, rows, keys, truncated=truncated)
 

@@ -2,7 +2,7 @@
  * L'hôte des extensions (D28) : ce que chacune enregistre dans `setup`, rangé par extension pour pouvoir tout retirer d'un coup
  * quand elle échoue. Le Desk lit ces listes (fiche, liste, barre latérale, palette, blocs) ; rien n'est global : une instance par Desk.
  */
-import { defineComponent, h, inject, markRaw, shallowReactive, type Component } from 'vue'
+import { defineComponent, h, inject, markRaw, ref, shallowReactive, type Component } from 'vue'
 import type { Router } from 'vue-router'
 import type { ApiClient } from '@/lib/api'
 import type { RealtimeClient, RealtimeMessage } from '@/lib/realtime'
@@ -79,6 +79,12 @@ export class ExtensionHost {
   readonly blockItems = shallowReactive(new Map<string, { extension: string; component: Component }>())
   readonly loaded = shallowReactive<string[]>([])
   readonly failures = shallowReactive<ExtensionFailure[]>([])
+  /**
+   * Les extensions que l'utilisateur peut VOIR (D28, `/extensions`) : le serveur ne garde que celles de son plugin quand il
+   * peut écrire un de ses DocTypes — un rôle qui ne donne que la lecture ne voit rien du module. `null` : pas encore filtré
+   * (tests, Desk sans session évaluée) ; un `Set` : seules celles-là apparaissent, partout (liens, commandes, actions, pages).
+   */
+  readonly visible = ref<Set<string> | null>(null)
   private readonly removers = new Map<string, (() => void)[]>()
   private readonly closed = new Set<string>()
 
@@ -227,18 +233,29 @@ export class ExtensionHost {
     if (i >= 0) this.loaded.splice(i, 1)
   }
 
+  /** L'extension `name` est-elle visible pour l'utilisateur ? (`visible === null` : rien n'est filtré.) */
+  isVisible(name: string): boolean {
+    const v = this.visible.value
+    return v === null || v.has(name)
+  }
+
+  /** Le serveur a jugé les extensions de cette session (ou `null` pour ne plus filtrer, ex. vieil endpoint absent). */
+  setVisibility(names: Iterable<string> | null): void {
+    this.visible.value = names === null ? null : new Set(names)
+  }
+
   // ── Ce que le Desk lit ────────────────────────────────────
   formActions(ctx: FormContext): Owned<FormAction>[] {
-    return this.formActionItems.filter((a) => matches(a.doctype, ctx.doctype) && shown(a, ctx))
+    return this.formActionItems.filter((a) => this.isVisible(a.extension) && matches(a.doctype, ctx.doctype) && shown(a, ctx))
   }
 
   formPanels(ctx: FormContext): Owned<FormPanel>[] {
-    return this.formPanelItems.filter((p) => matches(p.doctype, ctx.doctype) && shown(p, ctx))
+    return this.formPanelItems.filter((p) => this.isVisible(p.extension) && matches(p.doctype, ctx.doctype) && shown(p, ctx))
   }
 
   /** Les actions qui portent sur les documents COCHÉS (la barre groupée). Celles qui ne demandent rien sont ailleurs (`listPageActions`). */
   listActions(ctx: ListContext): Owned<ListAction>[] {
-    return this.listActionItems.filter((a) => (a.selection ?? 'some') === 'some' && matches(a.doctype, ctx.doctype) && shown(a, ctx))
+    return this.listActionItems.filter((a) => this.isVisible(a.extension) && (a.selection ?? 'some') === 'some' && matches(a.doctype, ctx.doctype) && shown(a, ctx))
   }
 
   /**
@@ -246,12 +263,12 @@ export class ExtensionHost {
    * Atteignables sans rien cocher, à la façon des actions de fiche.
    */
   listPageActions(ctx: ListContext): Owned<ListAction>[] {
-    return this.listActionItems.filter((a) => a.selection === 'none' && matches(a.doctype, ctx.doctype) && shown(a, ctx))
+    return this.listActionItems.filter((a) => this.isVisible(a.extension) && a.selection === 'none' && matches(a.doctype, ctx.doctype) && shown(a, ctx))
   }
 
   /** Les actions d'UNE ligne (son menu « ⋯ ») : `when` est jugé sur CE document. */
   rowActions(ctx: RowContext): Owned<RowAction>[] {
-    return this.rowActionItems.filter((a) => matches(a.doctype, ctx.doctype) && shown(a, ctx))
+    return this.rowActionItems.filter((a) => this.isVisible(a.extension) && matches(a.doctype, ctx.doctype) && shown(a, ctx))
   }
 
   /**
@@ -260,7 +277,7 @@ export class ExtensionHost {
    * exister pour des lignes dont aucune action ne s'affiche, et chaque ligne sans action ne montre pas de bouton.
    */
   hasRowActions(ctx: Omit<RowContext, 'record'>): boolean {
-    return this.rowActionItems.some((a) => matches(a.doctype, ctx.doctype))
+    return this.rowActionItems.some((a) => this.isVisible(a.extension) && matches(a.doctype, ctx.doctype))
   }
 
   /** Un type a-t-il des actions de liste d'extension (pour offrir la sélection même sans droit d'écriture) ? */
@@ -272,11 +289,17 @@ export class ExtensionHost {
 
   /** Les liens d'un espace (`workspace` donné), ou ceux qui n'en nomment aucun connu (`known` : les espaces affichés). */
   sidebarLinks(workspace: string | null, known: readonly string[] = []): Owned<SidebarLink>[] {
-    return this.sidebarItems.filter((l) => (workspace === null ? !l.workspace || !known.includes(l.workspace) : l.workspace === workspace))
+    return this.sidebarItems.filter((l) => this.isVisible(l.extension) && (workspace === null ? !l.workspace || !known.includes(l.workspace) : l.workspace === workspace))
+  }
+
+  /** Les commandes de palette des extensions VISIBLES (les autres sont ignorées, comme leurs liens). */
+  commands(): Owned<CommandContribution>[] {
+    return this.commandItems.filter((c) => this.isVisible(c.extension))
   }
 
   block(component: string): { extension: string; component: Component } | undefined {
-    return this.blockItems.get(component)
+    const found = this.blockItems.get(component)
+    return found !== undefined && this.isVisible(found.extension) ? found : undefined
   }
 
   /** Lancer une action d'extension sans que son erreur remonte dans la page : elle devient une notification. */

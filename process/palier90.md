@@ -47,7 +47,7 @@ YAML, n'enregistre rien — par design) ; l'inventaire élargi est estimé à ~6
 | Journal d'activité | pas de journal des lectures | étendre l'historique existant ou s'appuyer sur l'audit xauth |
 | Champs personnalisés | ajoutés par plugin (D26), pas par un administrateur sans code | dépend de l'éditeur de DocType (§3) ou d'un écran d'extension de site |
 | Journal d'accès et d'audit | historique par document oui, pas de journal des lectures | idem ligne ci-dessus |
-| Éditeur de DocType dans le Desk | L → ◐ (recompte 9 déc.) | mode développeur fait (`devtools.py` + `DoctypeBuilderView` + `check` au chargement) ; il produit du YAML, n'enregistre rien — la persistance est la décision §4.2 |
+| Éditeur de DocType dans le Desk | L → ◐ (recompte 9 déc.) | mode développeur fait (`devtools.py` + `DoctypeBuilderView` + `check` au chargement) ; il produit du YAML, n'enregistre rien — la persistance est la décision §4.2. **Depuis : les DocTypes d'organisation existent** (`tenant_doctypes.py`, `/doctype-definitions`, écrans `/custom-doctypes` — champs, sections, conditions, nommage, permissions de base par grants existants ; hooks exclus par décision) |
 
 ### 2.2 Les non faits (hors ✖)
 
@@ -80,7 +80,7 @@ Réalisé : tests du repli et du chemin habillé (vitest), `read_only_depends_on
 
 Par ordre de valeur pour un utilisateur non développeur :
 
-1. **Éditeur de DocType dans le Desk** (L) — le plus gros morceau, et la justification du palier : sans lui, un administrateur ne peut rien configurer sans écrire du YAML. L'étude `programme.md` §3.5 a tranché où vit la définition ; le chemin naturel est DocType virtuel + `schema.py` en validation + permissions existantes. À découper en sous-phases : lecture/édition des champs → sections et conditions → hooks déclaratifs limités → publication.
+1. **Éditeur de DocType dans le Desk** (L) — le plus gros morceau, et la justification du palier : sans lui, un administrateur ne peut rien configurer sans écrire du YAML. L'étude `programme.md` §3.5 a tranché où vit la définition ; le chemin naturel est DocType virtuel + `schema.py` en validation + permissions existantes. À découper en sous-phases : lecture/édition des champs → sections et conditions → hooks déclaratifs limités → publication. **État : la persistance par organisation est faite** (`features/tenant_doctypes.py` : définitions en overrides `doctype_definition`, registre cloné par tenant dans `for_context`, grants = `system:system_settings:write` par défaut ou grants existants choisis à l'écran — les hooks restent dans les plugins, §4.2). Reste à trancher : l'édition des vues (kanban/calendrier) et le champ `single`/réglages à l'écran si le besoin s'en fait sentir.
 2. **Clés d'API** (M) — **FAIT le 9 déc.** (`apikeys.py`, `/api-keys`, `Bearer xdtk_…` ; écran Desk de gestion à ajouter si besoin — la ligne est ✔ par le backend prouvé).
 3. **Traductions** (M) — écran + import/export CSV des catalogues.
 4. **Le trio K** : assignation automatique, documents récurrents, rapports par e-mail — une seule phase « planification et livraison », adossée à `jobs.py`.
@@ -93,7 +93,7 @@ Par ordre de valeur pour un utilisateur non développeur :
 
 Ces travaux ne font pas monter le pourcentage mais lèvent les plafonds que les lignes ✔ cachent :
 
-- `group_by` à deux axes + vue « rapport mesuré » (`palier70.md` §3.7, décidé, non fait) — prérequis des balances accounts/stock/manufacturing.
+- ~~`group_by` à deux axes + vue « rapport mesuré »~~ **fait le 12 déc. 2026** (`group_by2` dans `/aggregate`, `views.matrix` en YAML, écran Matrice du Desk ; prérequis des balances accounts/stock/manufacturing levé).
 - Tables dédiées + migrations (phase B) — quand le volume du JSON générique le demande.
 - Journal des lectures si un utilisateur réel en a besoin (sinon reste ◐ honnête).
 

@@ -106,6 +106,14 @@ l'utilisateur : il a sa session, ses droits, tout ce que le Desk peut faire. D'o
 - **Déclarée par le plugin** : `doctype_registry.load_desk(self.ctx.name, dossier)` ; le dossier contient `index.js` (le point d'entrée)
   et ce qu'il importe. Retirée par `unregister_owner`. Le Desk la découvre par `config.json` (`extensions: [{name, url}]`, `url` porte
   l'empreinte du contenu pour que le navigateur ne garde pas une version périmée).
+- **Visible selon les droits (12 déc.).** Le code reste public et servi — ce filtrage n'est qu'une VISIBILITÉ, jamais une protection :
+  le serveur juge chaque appel de l'extension. Après login, le Desk demande `GET /extensions` : le serveur ne garde une extension que si
+  l'appelant peut ÉCRIRE au moins un DocType que son plugin possède (`DocumentService.desk_extensions_visible`, tout DocType `istable`
+  excepté). Un rôle qui ne donne que la lecture ne voit donc RIEN du module : les écrans de l'extension lisent les données du module,
+  et la lecture seule ne s'y fait que dans les modules auxquels il a droit. Un plugin sans DocType n'a pas de module à juger : son
+  extension reste visible et ses routes jugent leurs droits comme avant. Côté Desk, `ExtensionHost.setVisibility` masque alors TOUT ce
+  que l'extension a enregistré — liens de barre latérale, pages `#/x/…` (un écran « non accessible » s'affiche si on y va quand même),
+  commandes de palette, actions et panneaux de fiche et de liste, blocs d'espace (aucune trace, pas même l'encart « introuvable »).
 
 **Le contrat (API d'extension, version 1).** `index.js` exporte par défaut `defineExtension({...})` :
 
@@ -188,7 +196,9 @@ du contrat sont dans `ui/src/extensions/types.ts` ; le SDK exporte `defineExtens
 Vite relaie les extensions que le backend sert.
 
 **Preuves.** `tests/unit/test_desk.py::TestExtensions` (liste blanche, traversée, lien symbolique, types de média, empreinte de
-version, CSP de l'import map), `ui/tests/extensions.spec.ts` (contrat, isolation des pannes et du délai, contributions mal formées,
+version, CSP de l'import map), `tests/unit/test_desk_extension_visibility.py` et
+`tests/integration/test_desk_api.py::test_extensions_endpoint_follows_write_rights_on_the_plugin` (le endpoint et le droit d'écriture
+par plugin), `ui/tests/extensions.spec.ts` (contrat, isolation des pannes et du délai, contributions mal formées,
 routes, filtres `when`, client du plugin confiné à ses routes, `readExtensions` même origine, blocs, fiche), et le scénario Chromium
 `ui/e2e/extensions.e2e.mjs` (`tests/e2e/test_desk_browser.py`) : l'extension de `sales` se charge sous la vraie CSP, lien direct,
 rechargement, panneau, action, barre latérale, palette, sans aucune erreur de console. `ui/tests/extension-contract.spec.ts` charge pour de vrai l'extension de `sales` et le modèle de `new-desk-extension` ; `tests/unit/test_cli.py` couvre `check` (D26-D28) et `new-desk-extension`.

@@ -325,6 +325,8 @@ export interface Workspace {
 
 export interface AggregateQuery {
   group_by?: string
+  /** Second axe de regroupement : la réponse est alors une matrice (lignes × colonnes). */
+  group_by2?: string
   bucket?: 'day' | 'month' | 'year'
   /** `count`, `sum:champ`, `avg:champ`, `min:champ`, `max:champ`. */
   metrics?: string[]
@@ -351,13 +353,16 @@ export interface AggregateGroup {
 }
 
 export interface AggregateRow {
-  key: string | number | boolean | null
+  /** Une clé, ou `[clé1, clé2]` à deux axes (`group_by2`). */
+  key: string | number | boolean | null | (string | number | boolean | null)[]
   /** Un entier (`count`), une chaîne exacte (Decimal), un nombre, ou `null` (moyenne d'aucun document). */
   values: (number | string | null)[]
 }
 
 export interface AggregateResult {
   group: AggregateGroup | null
+  /** Le second axe quand la requête en portait un (`group_by2`). */
+  group2?: AggregateGroup | null
   metrics: AggregateMetric[]
   rows: AggregateRow[]
   /** Il y avait plus de groupes que la limite : seuls les premiers sont là. */
@@ -366,11 +371,24 @@ export interface AggregateResult {
 
 // ── Vues d'un type ──────────────────────────────────────────
 
-export type ViewName = 'list' | 'gallery' | 'report' | 'dashboard' | 'kanban' | 'calendar' | 'gantt' | 'tree'
+export type ViewName = 'list' | 'gallery' | 'report' | 'dashboard' | 'matrix' | 'kanban' | 'calendar' | 'gantt' | 'tree'
+
+/** La vue « rapport mesuré » déclarée par le type (`views.matrix`) : la mesure de chaque case lignes × colonnes. */
+export interface MatrixViewMeta {
+  rows: string
+  columns: string
+  bucket?: 'day' | 'month' | 'year'
+  periods?: number
+  function: AggFunction
+  field?: string
+  filters?: Filters
+  limit: number
+}
 
 export interface ViewsMeta {
   available: ViewName[]
   default: ViewName
+  matrix?: MatrixViewMeta
   kanban?: { field: string; card_fields: string[] }
   calendar?: { start: string; end?: string; title?: string; color?: string }
   gantt?: { start: string; end: string; title?: string; color?: string }

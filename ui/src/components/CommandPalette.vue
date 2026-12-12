@@ -28,7 +28,7 @@ const query = ref('')
 const active = ref(0)
 const input = ref<HTMLInputElement | null>(null)
 
-const extensionCommands = computed(() => extensions.commandItems.map((c) => ({ ...c, run: () => extensions.run(c.extension, (tools) => c.run(tools)) })))
+const extensionCommands = computed(() => extensions.commands().map((c) => ({ ...c, run: () => extensions.run(c.extension, (tools) => c.run(tools)) })))
 const commands = computed(() => buildCommands({ workspaces: workspaces.items ?? [], summaries: meta.summaries ?? [], recents: recents.items, extensions: extensionCommands.value, developer: deskConfig.developer === true, billing: !!license, automations: !!automations }))
 
 // La recherche GLOBALE (documents, tous types confondus) s'ajoute aux commandes dès deux caractères saisis. Débouncée, et gardée

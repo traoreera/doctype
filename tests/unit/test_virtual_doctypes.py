@@ -235,6 +235,13 @@ class TestParity:
             {"group_by": "due", "bucket": "day", "periods": 30},
             {"group_by": "status", "limit": 2},
             {"group_by": "status", "filters": {"paid": True}},
+            # Deux axes (matrice) : catégories, et période × catégorie des deux côtés — le SQL et son jumeau Python doivent répondre pareil.
+            {"group_by": "status", "group_by2": "paid"},
+            {"group_by": "status", "group_by2": "paid", "metrics": ["sum:amount", "count"]},
+            {"group_by": "status", "group_by2": "due", "bucket": "month", "periods": 6},
+            {"group_by": "due", "group_by2": "status", "bucket": "month", "periods": 6},
+            {"group_by": "status", "group_by2": "due", "bucket": "month"},
+            {"group_by": "status", "group_by2": "paid", "limit": 3},
             {"metrics": ["sum:dur", "avg:pct", "max:n", "min:n", "sum:n"]},
             {"group_by": "status", "metrics": ["sum:dur", "avg:pct"]},
             {"filters": {"status": ["!=", "Payée"]}, "metrics": ["sum:amount", "avg:qty"]},

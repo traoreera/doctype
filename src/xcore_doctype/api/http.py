@@ -12,6 +12,7 @@ from typing import Any, Awaitable, Callable, NoReturn, TypeVar
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, ConfigDict
 
+from xcore_doctype.features.desk_extensions import DeskExtensions
 from xcore_doctype.features.workflows.flow_nodes_service import FlowNodes
 from xcore_doctype.security.context import ContextSettings, RequestContext, http_context
 from xcore_doctype.features.csv_import import import_csv
@@ -109,7 +110,7 @@ def _guard_sync(fn: Callable[[], T]) -> T:
         _raise(e)
 
 
-def build_router(documents: DocumentService, settings: ContextSettings, *, developer: bool = False) -> APIRouter:
+def build_router(documents: DocumentService, settings: ContextSettings, *, developer: bool = False, desk_extensions: DeskExtensions | None = None) -> APIRouter:
     base_documents = documents._service if isinstance(documents, TenantDocumentProxy) else documents
     if not isinstance(documents, TenantDocumentProxy):
         documents = TenantDocumentProxy(documents)  # type: ignore[assignment]
@@ -175,6 +176,13 @@ def build_router(documents: DocumentService, settings: ContextSettings, *, devel
     async def workspaces(ctx: RequestContext = Depends(ctx_dep)):
         return await _guard(documents.fetch_workspaces(ctx))
 
+    @router.get("/extensions")
+    async def desk_extensions_visible(ctx: RequestContext = Depends(ctx_dep)):
+        """D28 : les extensions du Desk que l'appelant peut voir (écriture sur un DocType du plugin)."""
+        served = [e.name for e in desk_extensions.served()] if desk_extensions is not None else []
+        service = await documents.for_context(ctx)  # le registre de l'organisation : ses DocTypes propres comptent aussi
+        return {"items": _guard_sync(lambda: service.desk_extensions_visible(ctx, served))}
+
     flow_nodes = FlowNodes(documents)
 
     @router.get("/flow-catalog")
@@ -230,7 +238,8 @@ def build_router(documents: DocumentService, settings: ContextSettings, *, devel
     async def doc_aggregate(
         doctype: str,
         group_by: str | None = Query(None, description="champ Select, Link, Boolean, Date, ou docstatus / owner / creation / modified"),
-        bucket: str | None = Query(None, description="day | month | year, pour un regroupement par date"),
+        group_by2: str | None = Query(None, description="second axe de regroupement (matrice : lignes × colonnes)"),
+        bucket: str | None = Query(None, description="day | month | year, pour l'axe temporel"),
         metrics: str = Query("count", description="mesures séparées par des virgules : count, sum:champ, avg:champ, min:champ, max:champ"),
         filters: str | None = Query(None, description="les filtres de /list"),
         periods: int | None = Query(None, description="les N dernières périodes, l'actuelle comprise (regroupement par date)"),
@@ -245,7 +254,7 @@ def build_router(documents: DocumentService, settings: ContextSettings, *, devel
             ) from None
         return await _guard(
             documents.aggregate(
-                ctx, doctype, group_by=group_by, bucket=bucket, metrics=[m for m in metrics.split(",") if m],
+                ctx, doctype, group_by=group_by, group_by2=group_by2, bucket=bucket, metrics=[m for m in metrics.split(",") if m],
                 filters=parsed, periods=periods, limit=limit,
             )
         )

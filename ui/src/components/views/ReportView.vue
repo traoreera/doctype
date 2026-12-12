@@ -177,7 +177,7 @@ const totalOf = (key: string): string => {
 const groupTitle = computed(() => groupable.value.find((g) => g.value === groupBy.value)?.label ?? groupBy.value)
 const groupRows = computed(() =>
   (grouped.value?.rows ?? []).map((r) => ({
-    key: r.key,
+    key: Array.isArray(r.key) ? null : r.key,
     label: groupLabel(grouped.value!.group, r.key, links.title),
     count: formatMetric(r.values[0], grouped.value!.metrics[0]),
     sums: sums.value.map((_, i) => formatMetric(r.values[i + 1], grouped.value!.metrics[i + 1])),

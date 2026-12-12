@@ -20,9 +20,10 @@ from pydantic import (
 )
 from pydantic import Field as PydanticField
 
+from xcore_doctype.features import aggregation
 from xcore_doctype.features.dashboards import VIEW_NAMES, ViewsDef, default_dashboard
 from xcore_doctype.core.decimals import MAX_DECIMALS, MAX_DIGITS, canonical
-from xcore_doctype.core.errors import InvalidDefinition
+from xcore_doctype.core.errors import InvalidDefinition, ValidationFailed
 from xcore_doctype.core import fieldtypes
 from xcore_doctype.core.expr import ExprError, compile_expr, referenced_fields
 from xcore_doctype.core.naming import SeriesPattern
@@ -551,6 +552,21 @@ class DocTypeDef(BaseModel):
             parent = field("tree.parent", v.tree.parent, ("Link",), "un Link vers ce même type")
             if parent.options != self.name:
                 raise ValueError(f"views.tree.parent: {parent.fieldname!r} est un Link vers {parent.options!r}, il faut un Link vers {self.name!r}")
+        if v.matrix is not None:
+            # La matrice est une requête d'agrégat à deux axes : `resolve` connaît les règles (axes distincts, un seul axe
+            # temporel, types de regroupement et de mesure) — les filtres, eux, se valident à la compilation (`catalog`).
+            m = v.matrix
+            if m.function == "count" and m.field is not None:
+                raise ValueError("views.matrix: `field` n'a pas de sens avec `function: count`")
+            if m.function != "count" and m.field is None:
+                raise ValueError(f"views.matrix: `function: {m.function}` exige `field` (un champ Number ou Decimal)")
+            try:
+                aggregation.resolve(
+                    self, group_by=m.rows, group_by2=m.columns, bucket=m.bucket,
+                    metrics=[aggregation.Metric(m.function, m.field)], periods=m.periods, limit=m.limit,
+                )
+            except ValidationFailed as e:
+                raise ValueError(f"views.matrix: {e.message}") from None
         if v.default not in self.available_views():
             raise ValueError(f"views.default: la vue {v.default!r} n'est pas déclarée (disponibles : {', '.join(self.available_views())})")
         return self
@@ -563,6 +579,7 @@ class DocTypeDef(BaseModel):
             "calendar": v.calendar if v else None,
             "gantt": v.gantt if v else None,
             "tree": v.tree if v else None,
+            "matrix": v.matrix if v else None,
             "gallery": self.image_field if not self.single else None,
         }
         return [name for name in VIEW_NAMES if name in ("list", "report", "dashboard") or declared.get(name) is not None]
@@ -581,6 +598,8 @@ class DocTypeDef(BaseModel):
             out["gantt"] = v.gantt.model_dump(mode="json", exclude_none=True)
         if v.tree is not None:
             out["tree"] = {"parent": v.tree.parent}
+        if v.matrix is not None:
+            out["matrix"] = v.matrix.model_dump(mode="json", exclude_none=True)
         blocks = [b.model_dump(mode="json", exclude_none=True) for b in v.dashboard] if v.dashboard else default_dashboard(self)
         out["dashboard"] = [{**b, "doctype": self.name} if b["type"] in ("number_card", "chart") else b for b in blocks]
         return out

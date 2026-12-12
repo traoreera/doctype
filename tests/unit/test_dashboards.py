@@ -236,6 +236,34 @@ class TestViewsDefinition:
         with pytest.raises(InvalidDefinition, match=fragment):
             parse_definition(with_views(**views))
 
+    def test_a_matrix_view_is_a_declared_view_with_its_own_order(self):
+        d = parse_definition(with_views(matrix={"rows": "state", "columns": "start", "bucket": "month", "periods": 12, "function": "sum", "field": "hours"}))
+        assert d.available_views() == ["list", "report", "matrix", "dashboard"]
+        v = d.effective_views()["matrix"]
+        assert v == {"rows": "state", "columns": "start", "bucket": "month", "periods": 12, "function": "sum", "field": "hours", "limit": 5000}
+        d2 = parse_definition(with_views(matrix={"rows": "prio", "columns": "state"}, default="matrix"))
+        assert d2.effective_views()["default"] == "matrix"
+
+    @pytest.mark.parametrize(
+        "matrix, fragment",
+        [
+            ({"rows": "state", "columns": "state"}, "deux champs différents"),
+            ({"rows": "state", "columns": "ghost"}, "champ inconnu"),
+            ({"rows": "note", "columns": "state"}, "regroupement impossible"),
+            ({"rows": "hours", "columns": "state"}, "regroupement impossible"),
+            ({"rows": "start", "columns": "stop"}, "un seul axe temporel"),  # deux dates sans bucket : une seule peut être temporelle…
+            ({"rows": "start", "columns": "stop", "bucket": "month"}, "un seul axe temporel"),
+            ({"rows": "state", "columns": "prio", "bucket": "month"}, "n'a de sens que pour une date"),
+            ({"rows": "state", "columns": "prio", "function": "sum"}, "exige `field`"),
+            ({"rows": "state", "columns": "prio", "function": "count", "field": "hours"}, "n'a pas de sens"),
+            ({"rows": "state", "columns": "prio", "limit": 5001}, "limit"),
+            ({"rows": "state"}, "columns"),
+        ],
+    )
+    def test_a_bad_matrix_view_is_refused_at_load(self, matrix, fragment):
+        with pytest.raises(InvalidDefinition, match=fragment):
+            parse_definition(with_views(matrix=matrix))
+
     def test_a_tree_view_needs_a_link_to_its_own_doctype(self):
         fields = [
             {"fieldname": "title", "fieldtype": "Text"},

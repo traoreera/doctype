@@ -138,7 +138,7 @@ class TenantDocTypeDefinitions:
     @staticmethod
     def _schema_signature(definition: DocTypeDef) -> str:
         value = definition.model_dump(mode="json", exclude_none=True)
-        for key in ("label", "icon", "title_field", "layout", "views"):
+        for key in ("label", "icon", "title_field", "layout", "views", "permissions"):
             value.pop(key, None)
         for field in value["fields"]:
             for key in ("label", "description", "in_list_view"):

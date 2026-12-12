@@ -12,6 +12,7 @@ from typing import Any, Awaitable, Callable, Mapping, Sequence
 import yaml
 
 from xcore_doctype.core.builder import SYSTEM_FILTERS, CompiledDocType
+from xcore_doctype.features import aggregation
 from xcore_doctype.features.dashboards import MAX_BLOCKS, MAX_COMPOSED_BLOCKS, check_measured
 from xcore_doctype.features.desk_extensions import DeskExtensions
 from xcore_doctype.core.errors import InvalidDefinition, NotFound, ValidationFailed
@@ -150,6 +151,12 @@ class DocTypeRegistry(_Validate, _Workspaces, _PrintKit, _Extensions):
                     problems += [f"views.dashboard.{i} ({block.label}): {p}" for p in check_measured(block, lambda n: compiled if n == defn.name else None, defn.name)]
             if problems:
                 raise InvalidDefinition(f"{source}: {defn.name}:\n" + "\n".join(f"  - {p}" for p in problems))
+        if defn.views is not None and defn.views.matrix is not None and defn.views.matrix.filters is not None:
+            # Les filtres d'une matrice sont ceux de la liste : ils se valident contre le DocType COMPIlÉ (types, champs de lignes).
+            try:
+                aggregation.validate_filters(compiled, defn.views.matrix.filters)
+            except ValidationFailed as e:
+                raise InvalidDefinition(f"{source}: {defn.name}: views.matrix.filters: {e.message}") from None
         return compiled
     def load_dir(self, directory: Path, *, owner: str | None = None, peers: bool = False) -> list[str]:
         """Charge `*.yaml|*.yml|*.json`, SOUS-DOSSIERS COMPRIS. Une définition invalide fait échouer tout le chargement, ET n'en laisse aucune.

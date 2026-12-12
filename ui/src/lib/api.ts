@@ -118,6 +118,11 @@ export class ApiClient {
     return this.call('GET', '/workspaces')
   }
 
+  /** Les extensions JavaScript du Desk (D28) que l'appelant peut voir : le serveur ne garde que celles de son plugin en écriture. */
+  deskExtensions(): Promise<{ items: string[] }> {
+    return this.call('GET', '/extensions')
+  }
+
   meta(doctype: string): Promise<DocTypeMeta> {
     return this.call('GET', `/meta/${encodeURIComponent(doctype)}`)
   }
@@ -156,6 +161,7 @@ export class ApiClient {
   aggregate(doctype: string, q: AggregateQuery = {}): Promise<AggregateResult> {
     const params = new URLSearchParams()
     if (q.group_by) params.set('group_by', q.group_by)
+    if (q.group_by2) params.set('group_by2', q.group_by2)
     if (q.bucket) params.set('bucket', q.bucket)
     if (q.metrics?.length) params.set('metrics', q.metrics.join(','))
     if (q.filters && Object.keys(q.filters).length) params.set('filters', JSON.stringify(q.filters))

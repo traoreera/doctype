@@ -218,24 +218,38 @@ def aggregate(
     metrics: Sequence[Metric],
     keys: Sequence[str] | None,
     limit: int,
+    group2: Group | None = None,
 ) -> tuple[list[tuple[Any, ...]], bool]:
-    """Même contrat que `Query.aggregate` : `(lignes, tronqué)`, une ligne étant `(clé, *mesures)` avec un regroupement, `(*mesures)` sans."""
-    if group is None:
+    """Même contrat que `Query.aggregate` : `(lignes, tronqué)`, une ligne `(clé, *mesures)` — `(clé1, clé2, *mesures)` à deux axes —
+    avec un regroupement, `(*mesures)` sans."""
+    groups = [g for g in (group, group2) if g is not None]
+    if not groups:
         return [tuple(_measure(defn, docs, m) for m in metrics)], False
-    buckets: dict[Any, list[StoredDoc]] = {}
+    time_i = next((i for i, g in enumerate(groups) if g.is_time), None)
+    buckets: dict[tuple[Any, ...], list[StoredDoc]] = {}
     for doc in docs:
-        key = _group_key(defn, doc, group)
-        if group.is_time:
-            if key is None or (keys and not keys[0] <= key <= keys[-1]):
+        ks = tuple(_group_key(defn, doc, g) for g in groups)
+        if time_i is not None:
+            time_key = ks[time_i]
+            if time_key is None or (keys and not keys[0] <= time_key <= keys[-1]):
                 continue  # un document sans date n'a pas de place sur une ligne de temps ; une période hors fenêtre non plus
-        buckets.setdefault(key, []).append(doc)
-    rows = [(key, *(_measure(defn, members, m) for m in metrics)) for key, members in buckets.items()]
-    if group.is_time:
+        buckets.setdefault(ks, []).append(doc)
+    nkeys = len(groups)
+    rows = [(*ks, *(_measure(defn, members, m) for m in metrics)) for ks, members in buckets.items()]
+
+    def key_order(r: tuple[Any, ...]) -> tuple[tuple[bool, Any], ...]:
+        return tuple((v is None, v) for v in r[:nkeys])  # clés croissantes, vides en dernier
+
+    if time_i is not None and nkeys == 1:
         rows.sort(key=lambda r: r[0], reverse=True)  # tronquer garde les périodes les plus récentes
+    elif time_i is not None:
+        # Comme le SQL : la période d'abord (récentes d'abord), puis les clés des deux axes — l'ordre d'arrivée du tri stable.
+        rows.sort(key=key_order)
+        rows.sort(key=lambda r: r[time_i], reverse=True)
     else:
-        rows.sort(key=lambda r: (r[0] is None, r[0]))  # clé croissante, vide en dernier (le tri est stable)
-        present = [r for r in rows if r[1] is not None]
-        empty = [r for r in rows if r[1] is None]
-        present.sort(key=lambda r: r[1], reverse=True)  # les plus gros groupes d'abord
+        rows.sort(key=key_order)
+        present = [r for r in rows if r[nkeys] is not None]
+        empty = [r for r in rows if r[nkeys] is None]
+        present.sort(key=lambda r: r[nkeys], reverse=True)  # les plus gros groupes d'abord
         rows = present + empty
     return rows[:limit], len(rows) > limit

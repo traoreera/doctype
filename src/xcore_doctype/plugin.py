@@ -270,9 +270,10 @@ class Plugin(_MetaActions, _DocActions, _TagActions, _ShareActions, _ViewActions
         self.documents.files = file_service  # pour libérer les fichiers qu'un document ne cite plus
         desk = DeskSettings.from_plugin_config(config)
         self._developer = desk.developer_mode
+        desk_extensions = DeskExtensions(desk.extensions, self.logger)  # D28 : ce que les plugins livrent au Desk, filtré par l'opérateur
         # Deux routeurs frères : l'API exige une identité sur chaque route, le Desk est public (fichiers statiques seulement).
         root = APIRouter()
-        root.include_router(build_router(self.documents, self._settings, developer=desk.developer_mode))
+        root.include_router(build_router(self.documents, self._settings, developer=desk.developer_mode, desk_extensions=desk_extensions))
         root.include_router(build_files_router(tenant_files, self._settings))  # téléverser, liens signés : une identité est exigée
         self.documents.realtime = self._realtime(block.get("realtime"))
         self.documents.flows = self._flows(block.get("flows"))  # ce qui suit une transition (`flow:` dans le workflow), chez xflow
@@ -315,7 +316,6 @@ class Plugin(_MetaActions, _DocActions, _TagActions, _ShareActions, _ViewActions
         self.request_printer = TenantServiceProxy(self.printer, self.documents)
         root.include_router(build_print_router(self.request_printer, self._settings))  # imprimer : aperçu HTML et PDF (process/impression.md)
         root.include_router(build_public_files_router(file_service))  # servir : la signature de l'URL fait foi (pas de jeton dans une balise <img>)
-        desk_extensions = DeskExtensions(desk.extensions, self.logger)  # D28 : ce que les plugins livrent au Desk, filtré par l'opérateur
         if desk.enabled:
             # Par référence FAIBLE : le routeur public survit à l'instance (FastAPI et xcore le gardent un temps), et une méthode liée
             # y retenait l'ancien plugin après un rechargement (`test_c7_reload…` : l'instance n'était plus jamais libérée).

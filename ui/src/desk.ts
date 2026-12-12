@@ -8,7 +8,7 @@ import App from '@/App.vue'
 import { useNotify } from '@/composables/useNotify'
 import { EXTENSIONS, ExtensionHost } from '@/extensions/host'
 import { loadExtensions, transportProbe, type Importer } from '@/extensions/loader'
-import { ApiClient, PluginClient, pluginBase } from '@/lib/api'
+import { ApiClient, ApiError, PluginClient, pluginBase } from '@/lib/api'
 import type { DeskConfig } from '@/lib/config'
 import { browserHost, HOST_CAPABILITIES, type DeskHost, type HostCapability } from '@/lib/host'
 import { SERVICES, type Services } from '@/lib/services'
@@ -175,6 +175,22 @@ export function createDesk(transport: Transport, config: DeskConfig, host: DeskH
       if (!here.meta.public) void router.replace({ name: 'login', query: here.fullPath !== '/' ? { next: here.fullPath } : {} })
     },
   )
+
+  // D28 : le serveur dit quelles extensions ce compte peut voir (écriture sur un DocType du plugin, `/extensions`) ; avant sa
+  // réponse aucune ne s'affiche. Une route absente (serveur plus vieux que le Desk) rend le comportement d'avant : rien n'est filtré.
+  extensions.setVisibility(new Set())
+  const syncExtensionVisibility = async (): Promise<void> => {
+    if (!session.authenticated) {
+      extensions.setVisibility(new Set())
+      return
+    }
+    try {
+      extensions.setVisibility((await api.deskExtensions()).items)
+    } catch (e) {
+      extensions.setVisibility(e instanceof ApiError && e.status === 404 ? null : new Set())
+    }
+  }
+  watch(() => session.authenticated, () => void syncExtensionVisibility(), { immediate: true })
   return {
     app,
     router,
