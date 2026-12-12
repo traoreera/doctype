@@ -276,7 +276,7 @@ def _write_hook_plugins(app_dir: Path) -> None:
     (sales / "src" / "main.py").write_text(SALES_PLUGIN)
     (sales / "plugin.yaml").write_text(
         yaml.safe_dump(
-            {"name": "sales", "version": "0.1.0", "framework_version": ">=2.9", "execution_mode": "trusted",
+            {"name": "sales", "version": "0.1.0", "framework_version": ">=2.11.0,<3.0.0", "execution_mode": "trusted",
              "entry_point": "src/main.py", "requires": ["xcore-doctype"]}
         )
     )
@@ -286,7 +286,7 @@ def _write_hook_plugins(app_dir: Path) -> None:
     (rules / "plugin.yaml").write_text(
         yaml.safe_dump(
             {
-                "name": "sales-rules", "version": "0.1.0", "framework_version": ">=2.9",
+                "name": "sales-rules", "version": "0.1.0", "framework_version": ">=2.11.0,<3.0.0",
                 "execution_mode": "sandboxed", "entry_point": "src/main.py",
                 "allowed_imports": ["json", "asyncio"],
                 "allowed_callers": ["xcore-doctype"],
@@ -370,7 +370,7 @@ async def boot_host(
             (base / rel).write_text(content)
         if "plugin.yaml" not in files:  # un plugin qui apporte son manifeste (permissions, appelants…) le garde
             (base / "plugin.yaml").write_text(
-                yaml.safe_dump({"name": name, "version": "0.1.0", "framework_version": ">=2.9", "execution_mode": "trusted",
+                yaml.safe_dump({"name": name, "version": "0.1.0", "framework_version": ">=2.11.0,<3.0.0", "execution_mode": "trusted",
                                 "entry_point": "src/main.py", "requires": ["xcore-doctype"]})
             )
     if hook_plugins:

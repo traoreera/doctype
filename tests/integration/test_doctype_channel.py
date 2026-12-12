@@ -144,7 +144,7 @@ async def test_a_plugin_extends_another_plugins_doctype_with_a_field_and_a_hook(
     """D26 : `crm` ajoute un champ et un hook `before_save` à l'article de `stock`, sans toucher au YAML de `stock`."""
     extension = {"schema_version": 1, "doctype": "Item", "label": "Relation client",
                  "fields": [{"fieldname": "crm_tag", "fieldtype": "Text", "label": "Suivi"}], "hooks": {"before_save": ["crm.tag_item"]}}
-    manifest = {"name": "crm", "version": "0.1.0", "framework_version": ">=2.9", "execution_mode": "trusted",
+    manifest = {"name": "crm", "version": "0.1.0", "framework_version": ">=2.11.0,<3.0.0", "execution_mode": "trusted",
                 "entry_point": "src/main.py", "requires": ["xcore-doctype", "stock"]}
     crm = (CRM_MAIN, {"plugin.yaml": yaml.safe_dump(manifest), "extends/item.yaml": yaml.safe_dump(extension, allow_unicode=True)})
     async with boot_host(tmp_path, operator_doctypes=False, link_plugins={"geo": GEO, "stock": STOCK}, inline_plugins={"crm": crm}) as h:

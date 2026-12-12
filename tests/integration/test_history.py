@@ -23,7 +23,7 @@ class Plugin(AutoDispatchMixin, TrustedBase):
         return await self.call_plugin("xcore-doctype", "ops.history.purge", payload)
 """
 RELAY_MANIFEST = yaml.safe_dump({
-    "name": "relay", "version": "0.1.0", "framework_version": ">=2.9", "execution_mode": "trusted", "entry_point": "src/main.py",
+    "name": "relay", "version": "0.1.0", "framework_version": ">=2.11.0,<3.0.0", "execution_mode": "trusted", "entry_point": "src/main.py",
     "requires": ["xcore-doctype"], "permissions": [{"resource": "relay.*", "actions": ["execute"], "effect": "allow"}],
 })
 

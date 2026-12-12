@@ -8,6 +8,7 @@ fichiers propres à l'embarquement) sont appliquées ici, jamais poussées.
 
 from __future__ import annotations
 
+import re
 import shutil
 import sys
 from dataclasses import dataclass, field
@@ -15,6 +16,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 VENDOR = ROOT / "vendor"
+
+# La borne d'xcore de la pile (process/doctype.md D32), posée sur CHAQUE plugin de plateforme livré, quelle que soit celle de
+# l'amont (`>=2.0`, `>=2.9`, ou aucune : xcore prend alors `==` sa propre version, toujours vraie). `2.11.0` et non `2.11.2` :
+# xcore compare la borne à son `__version__`, resté à 2.11.0 dans le paquet 2.11.2 ; l'exigence 2.11.2 passe par pyproject.
+FRAMEWORK_VERSION = ">=2.11.0,<3.0.0"
+_FRAMEWORK_LINE = re.compile(r"^framework_version:.*$", re.MULTILINE)
+_VERSION_LINE = re.compile(r"^version:.*$", re.MULTILINE)
 
 
 @dataclass(frozen=True)
@@ -302,6 +310,20 @@ def apply_rewrites(target: Path, rewrites: dict[str, tuple[tuple[str, str], ...]
         path.write_text(text, encoding="utf-8")
 
 
+def pin_framework_version(manifest: Path) -> None:
+    """Pose `framework_version: FRAMEWORK_VERSION` dans le manifeste d'un plugin : remplacée si l'amont en déclare une, ajoutée
+    après `version:` sinon."""
+    text = manifest.read_text(encoding="utf-8")
+    line = f'framework_version: "{FRAMEWORK_VERSION}"'
+    if _FRAMEWORK_LINE.search(text):
+        text = _FRAMEWORK_LINE.sub(line, text, count=1)
+    elif _VERSION_LINE.search(text):
+        text = _VERSION_LINE.sub(lambda m: f"{m.group(0)}\n{line}", text, count=1)
+    else:
+        raise SystemExit(f"{manifest} : ni `framework_version` ni `version` à la racine")
+    manifest.write_text(text, encoding="utf-8")
+
+
 def sync(module: Module) -> None:
     source = VENDOR / module.source
     target = ROOT / module.target
@@ -319,6 +341,8 @@ def sync(module: Module) -> None:
         count += copy_tree(VENDOR / module.overlay, target, ())
 
     apply_rewrites(target, module.rewrites)
+    if (target / "plugin.yaml").is_file():  # un plugin (pas une extension) : la borne de la pile
+        pin_framework_version(target / "plugin.yaml")
 
     if module.init and not (target / "__init__.py").exists():
         (target / "__init__.py").write_text(

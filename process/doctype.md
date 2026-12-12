@@ -197,7 +197,8 @@ D1 à D12 sont retenues (certaines précisées en v3). D13 à D16 sont des propo
     xcore compare cette borne à SON `__version__`, qui vaut encore `2.11.0` dans le paquet 2.11.2 (`xcore/__version__.py` non mis à
     jour : `process/xcore-issues.md` §9) ; une borne `>=2.11.2` y serait insatisfiable. xcore n'évalue que `>= <= > < ==`, séparés par
     des virgules, et chaque version doit être complète : `<3` seul fait rejeter le plugin, il faut `<3.0.0`. Le doctor lit la version
-    du PAQUET (`importlib.metadata`) et refuse en dessous de 2.11.2.
+    du PAQUET (`importlib.metadata`) et refuse en dessous de 2.11.2. Les plugins de plateforme livrés (xflow, xlicense, xprint, xpulse) reçoivent la même borne de
+    `scripts/sync_vendor.py`, quelle que soit celle de leur amont ; `tests/unit/test_framework_version.py` vérifie chaque manifeste.
   - **xcore lie le tenant lui-même.** `tenancy.tenant_claim: tenant_id` (le claim d'xauth et du moteur). Le middleware d'xcore refuse
     avant le moteur, au format `{"error": …}` : sans jeton valable 401 `authentication_required`, sans claim 403
     `tenant_claim_required`, en-tête différent du claim 403 `tenant_mismatch`. Sans en-tête, le tenant est celui du claim (et non
