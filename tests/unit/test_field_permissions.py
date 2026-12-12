@@ -78,10 +78,12 @@ EMPLOYEE_V = {"schema_version": 1, "name": "EmployeeV", "module": "hr", "title_f
 TEAM = {"schema_version": 1, "name": "Team", "module": "hr", "fields": [{"fieldname": "label", "fieldtype": "Text"}, {"fieldname": "budget", "fieldtype": "Number"}]}
 
 BASE = [f"hr:{t}:{a}" for t in ("employee", "employeev", "team") for a in ("read", "write", "delete")]
-HR = make_ctx("acme", "hana", permissions=[*BASE, SAL_R, SAL_W, GRADE_W, NOTES])
-CLERK = make_ctx("acme", "carl", permissions=BASE)  # lit et écrit les fiches, aucun champ réservé
-PAYROLL = make_ctx("acme", "paul", permissions=[*BASE, SAL_R])  # LIT le salaire, ne l'écrit pas
-OTHER_HR = make_ctx("globex", "gina", permissions=[*BASE, SAL_R, SAL_W, GRADE_W, NOTES])
+PRINT = "hr:employee:print"
+IMPORT = "hr:employee:import"
+HR = make_ctx("acme", "hana", permissions=[*BASE, PRINT, IMPORT, SAL_R, SAL_W, GRADE_W, NOTES])
+CLERK = make_ctx("acme", "carl", permissions=[*BASE, PRINT, IMPORT])  # lit et écrit les fiches, aucun champ réservé
+PAYROLL = make_ctx("acme", "paul", permissions=[*BASE, PRINT, SAL_R])  # LIT le salaire, ne l'écrit pas
+OTHER_HR = make_ctx("globex", "gina", permissions=[*BASE, PRINT, SAL_R, SAL_W, GRADE_W, NOTES])
 SYSTEM = RequestContext.system("acme", "test des droits par champ")
 HIDDEN_FROM_CLERK = {"salary", "hr_notes", "manager", "bonuses", "badge", "contract", "audit_ref"}
 

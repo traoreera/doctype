@@ -19,11 +19,12 @@ from starlette.requests import Request
 from tests.conftest import make_ctx
 from xcore_doctype.security.context import ContextSettings, RequestContext
 from xcore_doctype.document import DocumentService
-from xcore_doctype.core.errors import InvalidDefinition, ValidationFailed
+from xcore_doctype.core.errors import DoctypeError, InvalidDefinition, PermissionDenied, ValidationFailed
 from xcore_doctype.features.preferences import Preferences
 from xcore_doctype.core.registry import DocTypeRegistry
 from xcore_doctype.core.schema import parse_definition
 from xcore_doctype.features.translations import Translations, parse_language
+from xcore_doctype.features.tenant_translations import TenantTranslations
 
 LINE = {"schema_version": 1, "name": "Entry Line", "istable": True, "fields": [{"fieldname": "qty", "fieldtype": "Decimal", "decimals": 3, "label": "Quantity"}]}
 ENTRY = {
@@ -58,6 +59,7 @@ context:
 """
 GRANTS = [f"stock:stock_entry:{a}" for a in ("read", "write", "workflow_approve")]
 ALICE = make_ctx("acme", "alice", permissions=GRANTS)
+TENANT_ADMIN = make_ctx("acme", "admin", permissions=["system:system_settings:write"])
 FRENCH = replace(ALICE, language="fr")
 
 
@@ -120,6 +122,46 @@ async def test_the_type_list_and_the_workspaces_follow(svc):
     spaces = svc.list_workspaces(FRENCH)
     shortcuts = [b for ws in spaces for b in ws["blocks"] if b.get("doctype") == "Stock Entry" and b.get("label")]
     assert shortcuts and all(b["label"] == "Mouvement de stock" for b in shortcuts)
+
+
+async def test_an_organisation_catalogue_overrides_the_plugin_on_meta_lists_and_workspaces(svc):
+    manager = TenantTranslations(svc)
+    await manager.save(TENANT_ADMIN, "fr", {
+        "messages": {"Stock Entry": "Bon de stock", "Details": "Informations"},
+        "context": {"Stock Entry|Purpose": "Motif"},
+    })
+
+    meta = await svc.fetch_meta(FRENCH, "Stock Entry")
+    assert meta["label"] == "Bon de stock"
+    assert next(f for f in meta["fields"] if f["fieldname"] == "purpose")["label"] == "Motif"
+    assert meta["layout"][0]["section"] == "Informations"
+    assert [item["label"] for item in await svc.fetch_meta_list(FRENCH)] == ["Bon de stock"]
+    spaces = await svc.fetch_workspaces(FRENCH)
+    shortcuts = [block for ws in spaces for block in ws["blocks"] if block.get("doctype") == "Stock Entry"]
+    assert shortcuts and all(block["label"] == "Bon de stock" for block in shortcuts)
+
+    await svc.save_form_override(ALICE, "Stock Entry", {"fields": {"purpose": {"label": "Libellé de l'organisation"}}})
+    meta = await svc.fetch_meta(FRENCH, "Stock Entry")
+    assert next(f for f in meta["fields"] if f["fieldname"] == "purpose")["label"] == "Libellé de l'organisation"
+
+
+async def test_tenant_translation_catalogues_are_admin_only_validated_and_resettable(svc):
+    manager = TenantTranslations(svc)
+    with pytest.raises(PermissionDenied):
+        await manager.get(make_ctx("acme", "reader", permissions=[]), "fr")
+    with pytest.raises(ValidationFailed) as err:
+        await manager.save(TENANT_ADMIN, "fr", {"messages": {"Source": ""}})
+    assert err.value.code == "invalid_translation"
+    with pytest.raises(DoctypeError) as err:
+        await manager.get(TENANT_ADMIN, "fra")
+    assert err.value.code == "invalid_language"
+
+    await manager.save(TENANT_ADMIN, "fr", {"messages": {"Stock Entry": "Bon"}, "context": {}})
+    result = await manager.get(TENANT_ADMIN, "fr")
+    assert result["catalog"]["messages"]["Stock Entry"] == "Bon"
+    assert result["inherited"]["messages"]["Stock Entry"] == "Mouvement de stock"
+    await manager.delete(TENANT_ADMIN, "fr")
+    assert (await manager.get(TENANT_ADMIN, "fr"))["organization"] == {"messages": {}, "context": {}}
 
 
 def test_a_plugin_that_leaves_takes_its_catalog(tmp_path):

@@ -1,0 +1,23 @@
+# L'identifiant de cette occurrence est déterministe (règle + échéance); before_insert crée la pièce dans la même transaction.
+schema_version: 1
+name: Recurring Run
+label: Occurrence récurrente
+module: system
+naming: prompt
+submittable: true
+title_field: rule
+permissions:
+  create: []
+  write: []
+  delete: []
+  submit: []
+  cancel: []
+fields:
+  - { fieldname: rule, label: Règle, fieldtype: Link, options: Recurring Document, required: true, in_list_view: true }
+  - { fieldname: run_date, label: Échéance, fieldtype: Date, required: true, in_list_view: true }
+  - { fieldname: target_name, label: Document créé, fieldtype: Text, allow_on_submit: true, in_list_view: true }
+hooks:
+  on_submit: [doctype.recurring_run]
+layout:
+  - section: Occurrence
+    columns: [[rule, run_date], [target_name]]

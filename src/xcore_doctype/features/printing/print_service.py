@@ -6,8 +6,7 @@ document, l'habillage de l'organisation, les fichiers.
 
 Trois règles gouvernent ce fichier :
 
-- **Imprimer, c'est LIRE** (§6). La route exige le droit de lire le document, avec le périmètre de l'appelant,
-  et rien de plus : aucun grant d'impression. Un document hors du périmètre est « introuvable », comme partout.
+- **L'impression est une action distincte.** La route exige la lecture du document (avec son périmètre) ET le grant `print` du DocType.
 - **Aucun document n'est inimprimable** (§2). Trois niveaux, du plus fort au plus faible : l'habillage de
   l'ORGANISATION, le gabarit LIVRÉ par le plugin, et à défaut le gabarit FABRIQUÉ depuis le `layout`.
 - **Rien n'est écrit.** Imprimer est une lecture : `GET` ne stocke rien, et l'archivage légal d'un PDF est un
@@ -247,6 +246,7 @@ class PrintService:
             raise ValidationFailed("template doit être un texte (le nom d'un gabarit)")
         compiled = self._printable(doctype)
         record = await self._docs.get(ctx, doctype, name)  # LE contrôle de droit : lire le document (§6)
+        self._docs._scope(ctx, compiled, "print")
         chosen = await self._all(ctx, compiled)
         wanted = template or self._default_name(chosen)
         if wanted not in chosen:

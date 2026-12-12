@@ -1,0 +1,24 @@
+# Une règle d'assignation automatique, évaluée après le commit et limitée à une assignation autour du document.
+schema_version: 1
+name: Assignment Rule
+label: Règle d'assignation
+module: system
+icon: users
+title_field: rule_name
+fields:
+  - { fieldname: rule_name, label: Nom de la règle, fieldtype: Text, required: true, in_list_view: true }
+  - { fieldname: enabled, label: Active, fieldtype: Boolean, default: true, in_list_view: true }
+  - { fieldname: document_type, label: Type de document, fieldtype: Text, required: true, in_list_view: true }
+  - { fieldname: event, label: Événement, fieldtype: Select, options: [Création, Modification, Soumission, Annulation], default: Création, in_list_view: true }
+  - { fieldname: condition, label: Condition, fieldtype: Text, description: "Facultative, par exemple : status == 'À traiter'" }
+  - { fieldname: assignee, label: Membre à assigner, fieldtype: Text, description: "Identifiant ou e-mail d'un membre de l'organisation" }
+  - { fieldname: assignee_field, label: Champ contenant le membre, fieldtype: Text, description: "Un champ Texte ou Lien qui contient l'identifiant ou l'e-mail du membre" }
+  - { fieldname: description, label: Description de la tâche, fieldtype: Text }
+  - { fieldname: notify, label: Prévenir le membre, fieldtype: Boolean, default: true }
+hooks:
+  validate: [doctype.assignment_rule]
+layout:
+  - section: Déclencheur
+    columns: [[rule_name, document_type, event], [enabled, condition]]
+  - section: Assignation
+    columns: [[assignee, assignee_field], [description, notify]]

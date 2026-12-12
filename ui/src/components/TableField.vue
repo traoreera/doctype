@@ -23,6 +23,8 @@ const props = defineProps<{
   formId: string
   /** Les valeurs du document qui porte la table : les conditions d'une cellule les lisent (`parent_purpose`). */
   parentValues: Values
+  /** Les valeurs ENREGISTRÉES du document : `read_only_depends_on` d'une cellule s'y juge (miroir du serveur). Absent : tout est neuf. */
+  original?: Values | null
   /** Les champs de ce document : une ligne qui lit sa devise sur le parent (`parent_company.default_currency`) suit SES liens. */
   parentFields?: readonly FieldMeta[]
 }>()
@@ -37,8 +39,15 @@ const label = computed(() => props.field.label ?? props.field.fieldname)
 const rows = computed(() => (Array.isArray(props.modelValue) ? props.modelValue : []))
 const links = useLinks()
 
+/** Les lignes ENREGISTRÉES, par position — la seule identité qu'une ligne ait (le serveur fait pareil). */
+const savedRows = computed<Row[]>(() => {
+  const v = props.original?.[props.field.fieldname]
+  return Array.isArray(v) ? (v as Row[]) : []
+})
 /** L'état de chaque cellule, ligne par ligne : une condition peut dépendre de la ligne ET du document (`parent_purpose`). */
-const states = computed(() => rows.value.map((r) => cellStates(props.child, r, props.parentValues)))
+const states = computed(() =>
+  rows.value.map((r, i) => cellStates(props.child, r, props.parentValues, savedRows.value[i] ?? null, props.original ?? props.parentValues)),
+)
 const cellState = (i: number, c: FieldMeta) => states.value[i]?.[c.fieldname]
 /** DynamicLink : le DocType que le champ de type de CETTE ligne désigne. */
 const dynamicOf = (c: FieldMeta, row: Row): string | null => (c.fieldtype === 'DynamicLink' && typeof c.options === 'string' && typeof row[c.options] === 'string' && row[c.options] ? (row[c.options] as string) : null)
@@ -218,7 +227,7 @@ function remove(i: number): void {
                 :row="row"
                 :index="i"
                 :visible="!!cellState(i, c)?.visible"
-                :read-only="readOnly"
+                :read-only="readOnly || !!cellState(i, c)?.readOnly"
                 :input-id="`${formId}-${field.fieldname}-${i}-${c.fieldname}`"
                 :error="cellError(i, c)"
                 :error-testid="`error-${cellKey(field.fieldname, i, c.fieldname)}`"

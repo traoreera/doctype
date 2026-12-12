@@ -668,6 +668,26 @@ Le nom du module d'un type d'organisation (et donc le premier segment de ses gra
 qu'il advient d'un type quand l'organisation qui l'a créé est supprimée, et comment on exporte/réimporte pour passer d'une
 organisation à l'autre.
 
+#### Réalisé — l'option B, autrement (types d'organisation, fin décembre 2026)
+
+L'option B a été faite, avec des réponses différentes de celles esquissées ci-dessus :
+
+- **La contrainte 1 est levée par clonage, pas par un second registre** : `DocumentService.for_context(ctx)` repart du registre des
+  plugins et y enregistre les définitions de l'organisation, lues dans les overrides `doctype_definition`
+  (`features/tenant_doctypes.py`). Chaque requête a SON service (`TenantDocumentProxy`) ; le registre des plugins reste global et
+  intangible, un plugin ne peut jamais citer un type d'organisation (il n'existe que dans le clone du tenant).
+- **Module et grants** : `module` est forcé à `custom`. Les grants dynamiques n'existent pas — un type d'organisation cite des
+  grants EXISTANTS : `system:system_settings:write` par défaut sur chaque action, ou ceux choisis à l'écran (« Droits » du
+  constructeur : `@authenticated`, ou une permission délégable du tenant, avec `if_owner`). Les hooks, `source` virtuel et tables
+  imbriquées restent refusés ; la structure se fige à la première fiche (`doctype_in_use`), les droits et libellés/disposition
+  restent modifiables.
+- **Cycle de vie** : `PUT/GET/DELETE /doctype-definitions` (grant `system:system_settings:write`), suppression refusée si des
+  documents existent ou si un autre type de l'organisation le référence. La suppression de l'organisation emporte ses overrides
+  avec elle ; l'export reste le YAML de `devtools.check` ou de l'aperçu, à rejouer dans un plugin.
+- **Le Desk** : `/custom-doctypes` (liste, création, édition, suppression) partage le même constructeur que le mode développeur
+  (`DoctypeBuilderView`, prop `organization`) — champs, sections, conditions, nommage, flags, et désormais les droits. Preuves :
+  `tests/unit/test_tenant_doctypes.py`, `tests/integration/test_tenant_doctypes_api.py`, `ui/tests/customdoctypeview.spec.ts`.
+
 ### 3.6 La couche par organisation d'un workflow (27 octobre 2026)
 
 Le point 4 du §3.2 était resté en attente : « l'automate vit dans le YAML, une couche par organisation seulement quand on saura
@@ -800,6 +820,11 @@ rapport dans du code de confiance chargé chez chaque utilisateur. On ajoute don
 de vue « rapport mesuré » déclaré en YAML, avec une borne sur le PRODUIT des cardinalités (`MAX_GROUPS` vaut 400 pour un
 seul axe). Resteront en JavaScript trois écrans, et non trois plugins : le lettrage des paiements, l'explosion de
 nomenclature, la téléphonie.
+
+**État au 12 déc. 2026 — décision 3 faite** : `/aggregate` accepte `group_by2` (un seul axe temporel, `periods` comblé pour
+chaque valeur de l'autre axe, `limit` borné à 5000 sur le produit des cardinalités, parité SQL/mémoire), `views.matrix`
+déclare le rapport mesuré en YAML et le Desk le dessine (tableau croisé, totaux, export CSV). Les balances du plan ERP
+sont du YAML ; restent en JavaScript le lettrage des paiements, l'explosion de nomenclature et la téléphonie.
 
 **Ordre imposé par ces décisions.** La migration des quantités (1) précède `compute:` (2), qui précède les hooks de
 comptabilisation — sinon les 136 pièces s'écrivent deux fois. Le rapport mesuré (3) est indépendant.

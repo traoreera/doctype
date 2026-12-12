@@ -264,6 +264,100 @@ class TestTime:
         assert (await svc.aggregate(ALICE, "Sale", group_by="creation"))["group"]["bucket"] == "month"
 
 
+class TestMatrix:
+    """`group_by` + `group_by2` : la matrice d'un rapport mesuré (palier 90 % N3)."""
+
+    async def test_two_category_axes(self, svc):
+        await seed(svc)
+        res = await agg(svc, group_by="status", group_by2="paid", metrics=["count", "sum:qty"])
+        assert res["group"]["field"] == "status" and res["group2"]["field"] == "paid"
+        got = {(tuple(r["key"]) if isinstance(r["key"], list) else r["key"]): r["values"] for r in res["rows"]}
+        # Tri : la mesure la plus forte d'abord, puis les clés — comme à un axe.
+        assert got[("Ouverte", False)] == [1, 1] and got[("Ouverte", None)] == [1, 10]
+        assert got[("Payée", True)] == [2, 5] and got[("Perdue", False)] == [1, 4]
+
+    async def test_time_on_the_second_axis_fills_every_row_with_every_period(self, svc):
+        await seed(svc)
+        res = await agg(svc, group_by="status", group_by2="due", bucket="month", periods=4, metrics=["count", "sum:amount"])
+        # Chaque statut reçoit les QUATRE mois de la fenêtre, à zéro quand rien ne s'est passé : la matrice est rectangulaire.
+        assert [r["key"] for r in res["rows"]][:8] == [
+            ["Ouverte", "2026-07"], ["Ouverte", "2026-08"], ["Ouverte", "2026-09"], ["Ouverte", "2026-10"],
+            ["Payée", "2026-07"], ["Payée", "2026-08"], ["Payée", "2026-09"], ["Payée", "2026-10"],
+        ]
+        by_key = {tuple(r["key"]): r["values"] for r in res["rows"]}
+        assert by_key[("Ouverte", "2026-10")] == [1, "10.10"] and by_key[("Ouverte", "2026-07")] == [0, "0.00"]
+        assert by_key[("Payée", "2026-10")] == [1, "0.20"] and by_key[("Payée", "2026-08")] == [1, "5.00"]
+        # « Perdue » n'a que des documents hors fenêtre (2025-12) : il n'a pas de ligne, comme à un axe.
+        assert len(res["rows"]) == 8  # deux statuts dans la fenêtre × quatre mois
+
+    async def test_time_on_the_first_axis(self, svc):
+        await seed(svc)
+        res = await agg(svc, group_by="due", group_by2="status", bucket="month", periods=3)
+        assert res["group"]["bucket"] == "month" and res["group2"]["bucket"] is None
+        by_key = {tuple(r["key"]): r["values"] for r in res["rows"]}
+        assert by_key[("2026-10", "Ouverte")] == [1] and by_key[("2026-10", "Payée")] == [1]
+        assert by_key[("2026-09", "Ouverte")] == [0]  # la case vide est comblée
+
+    async def test_two_time_axes_are_refused(self, svc):
+        with pytest.raises(ValidationFailed, match="un seul axe temporel"):
+            await agg(svc, group_by="due", group_by2="creation", bucket="month")
+
+    async def test_the_same_field_cannot_be_both_axes(self, svc):
+        with pytest.raises(ValidationFailed, match="deux champs différents"):
+            await agg(svc, group_by="status", group_by2="status")
+
+    async def test_a_second_axis_requires_the_first(self, svc):
+        with pytest.raises(ValidationFailed, match="exige `group_by`"):
+            await agg(svc, group_by2="status")
+
+    async def test_a_bucket_needs_a_time_axis(self, svc):
+        with pytest.raises(ValidationFailed, match="n'a de sens que pour une date"):
+            await agg(svc, group_by="status", group_by2="paid", bucket="month")
+
+    async def test_an_unknown_or_ungroupable_second_axis_is_refused(self, svc):
+        with pytest.raises(ValidationFailed, match="champ inconnu"):
+            await agg(svc, group_by="status", group_by2="ghost")
+        with pytest.raises(ValidationFailed, match="regroupement impossible"):
+            await agg(svc, group_by="status", group_by2="amount")
+
+    async def test_the_limit_bounds_the_product_of_cardinalities(self, svc):
+        await seed(svc)  # quatre combinaisons statut × payé
+        res = await agg(svc, group_by="status", group_by2="paid", limit=3)
+        assert len(res["rows"]) == 3 and res["truncated"] is True
+        # La borne d'une matrice (5000) dépasse celle d'un axe (400), qui refuse au-delà.
+        with pytest.raises(ValidationFailed, match="limit"):
+            await agg(svc, group_by="status", group_by2="paid", limit=5001)
+        assert (await agg(svc, group_by="status", group_by2="paid", limit=400))["truncated"] is False
+
+    async def test_a_hidden_field_cannot_be_an_axis_either(self, db, tables):
+        from xcore_doctype.core.errors import FieldNotReadable
+
+        # `secret_kind` est un Select lisible seulement avec `shop:doc:secret` : invisible pour cet appelant.
+        reg = DocTypeRegistry()
+        reg.register(parse_definition({
+            "schema_version": 1, "name": "Doc", "module": "shop",
+            "fields": [
+                {"fieldname": "kind", "fieldtype": "Select", "options": ["A", "B"]},
+                {"fieldname": "secret_kind", "fieldtype": "Select", "options": ["X", "Y"], "permissions": {"read": ["shop:doc:secret"]}},
+            ],
+        }))
+        svc = DocumentService(reg, db, tables, _Log())
+        ctx = make_ctx("acme", "u", permissions=["shop:doc:read"])
+        with pytest.raises(FieldNotReadable):
+            await svc.aggregate(ctx, "Doc", group_by="kind", group_by2="secret_kind")
+        # … mais pas pour qui lit le champ.
+        res = await svc.aggregate(make_ctx("acme", "u", permissions=["shop:doc:read", "shop:doc:secret"]), "Doc",
+                                  group_by="kind", group_by2="secret_kind")
+        assert res["group2"]["field"] == "secret_kind"
+
+    async def test_filters_apply_to_the_matrix(self, svc):
+        await seed(svc)
+        res = await agg(svc, group_by="status", group_by2="paid", filters={"amount": [">", "1.00"]}, metrics=["count"])
+        got = {tuple(r["key"]): r["values"][0] for r in res["rows"]}
+        # Restent les trois ventes de plus de 1.00 (10.10, 5.00, 7.75) : la vente sans montant est filtrée.
+        assert got == {("Ouverte", False): 1, ("Payée", True): 1, ("Perdue", False): 1}
+
+
 class TestPermissions:
     async def test_no_read_grant_is_refused(self, svc):
         with pytest.raises(PermissionDenied):

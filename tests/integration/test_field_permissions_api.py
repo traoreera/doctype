@@ -33,7 +33,8 @@ def rh(h, tenant="acme"):
 
 
 def commis(h):
-    return h.token(sub="carl", permissions=BASE)
+    # Accorde explicitement les opérations du scénario, mais pas les droits réservés sur les champs.
+    return h.token(sub="carl", permissions=[*BASE, "paie:salarie:print", "paie:salarie:import"])
 
 
 async def hire(h, token, name="ada", tenant="acme", **data):

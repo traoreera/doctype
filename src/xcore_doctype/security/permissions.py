@@ -43,8 +43,9 @@ from .context import RequestContext
 from xcore_doctype.core.errors import PermissionDenied
 from xcore_doctype.core.schema import AUTHENTICATED, DocTypeDef
 
-Action = Literal["read", "write", "create", "delete", "submit", "cancel"]
-ACTIONS: tuple[Action, ...] = ("read", "write", "create", "delete", "submit", "cancel")
+Action = Literal["read", "write", "create", "delete", "submit", "cancel", "import", "export", "print", "email"]
+ACTIONS: tuple[Action, ...] = ("read", "write", "create", "delete", "submit", "cancel", "import", "export", "print", "email")
+DISCOVERY_ACTIONS: tuple[Action, ...] = ("read", "write", "create", "delete", "submit", "cancel")
 # Le DocType des restrictions (plugin `system`) et les actions qu'un partage ouvre.
 USER_PERMISSION = "User Permission"
 SHARED_ACTIONS: frozenset[str] = frozenset({"read", "write"})

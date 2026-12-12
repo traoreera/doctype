@@ -1,6 +1,6 @@
 [project]
 name = "xcore-doctype"
-version = "0.6.2"
+version = "0.7.0"
 description = "Moteur de DocTypes et interface Desk pour xcore : définissez un document une fois (YAML/JSON), obtenez stockage, API, permissions, hooks et UI Vue."
 authors = [
     {name = "traoreera"},
@@ -24,14 +24,10 @@ classifiers = [
 ]
 dependencies = [
     # [sqlite] apporte SQLAlchemy asyncio + aiosqlite (développement)
-    # PLAFOND à 2.11, mesuré le 10 déc. 2026 : son `TenantMiddleware` exige un principal authentifié porteur d'un claim
-    # `tenant` ou `user.tenant` sur CHAQUE route HTTP, sans aucune exclusion de chemin. Or cet hôte a des routes publiques
-    # par conception — `/app/auth/login` (où l'on n'a pas encore de jeton), les fichiers du Desk, les URL signées des
-    # fichiers : toutes répondaient 401 `authentication_required`. Et xauth émet `tenant_id`, que `principal_tenant` ne lit
-    # pas : même avec un jeton valide, c'était 403 `tenant_claim_required` (ce que la suite d'intégration montrait aussi).
-    # Rien n'utilise 2.11 : le service `keys` qu'il apporte est explicitement contourné (`features/backups/secrets.py`).
-    # À relever quand le middleware acceptera des chemins publics, ou quand le claim lu sera configurable.
-    "xcoreruntime[sqlite] (==2.11.1)",
+    # 2.11.2 (2.11.1 n'est pas publié) : son `TenantMiddleware` exige un principal porteur d'un claim de tenant sur chaque
+    # route HTTP, mais accepte des `public_paths` (connexion, fichiers du Desk, URL signées, IPC des plugins) et lit le
+    # claim configurable (`tenancy.tenant_claim: "tenant_id"`, celui d'xauth). Voir `integration.yaml`.
+    "xcoreruntime[sqlite] (==2.11.2)",
     "xcdk (>=0.2.0,<0.3.0)",
     "xcorecli (>=2.3.0,<3.0.0)",
     "pydantic (>=2.13.5,<3.0.0)",

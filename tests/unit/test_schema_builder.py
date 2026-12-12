@@ -91,7 +91,9 @@ class TestConventionalPermissions:
 
     def test_the_conventional_grants_are_valid_grant_names(self):
         d = parse_definition(definition(name="Z", module="m"))
-        assert set(d.grant_specs()) == {"m:z:read", "m:z:write", "m:z:delete"}
+        assert set(d.grant_specs()) == {
+            "m:z:read", "m:z:write", "m:z:delete", "m:z:import", "m:z:export", "m:z:print", "m:z:email",
+        }
 
 
 class TestExplicitPermissions:
@@ -108,6 +110,15 @@ class TestExplicitPermissions:
     def test_an_empty_list_closes_the_action_for_everybody(self):
         d = parse_definition(with_perm({"delete": []}, module="xsales", name="Customer"))
         assert d.rules_for("delete") == () and grants_of(d, "read") == ["xsales:customer:read"]
+
+
+class TestOperationalPermissions:
+    @pytest.mark.parametrize("action", ["import", "export", "print", "email"])
+    def test_a_doctype_can_declare_a_separate_operational_grant(self, action):
+        grant = f"tickets:ticket:{action}"
+        d = parse_definition(definition(name="Ticket", module="tickets", permissions={action: [grant]}))
+        assert grants_of(d, action) == [grant]
+        assert grant in d.grant_specs()
 
     def test_without_module_an_unlisted_action_is_closed(self):
         d = parse_definition(with_perm({"read": ["x:y:read"]}))

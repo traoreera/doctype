@@ -149,12 +149,13 @@ export function removeField(def: DevDefinition, board: Board, name: string): { d
   return { def: next, board: unplace(board, name) }
 }
 
-/** La définition à juger et à télécharger : la disposition du tableau (un champ masqué n'y est jamais : le schéma le refuserait). */
+/** La définition à juger et à télécharger : la disposition du tableau (un champ masqué n'y est jamais : le schéma le refuserait).
+ *  Un type enfant (`istable`) n'a pas de mise en page : ses champs sont les lignes du parent, `layout` est refusé. */
 export function assemble(def: DevDefinition, board: Board): DevDefinition {
   const hidden = new Set(def.fields.filter((f) => f.hidden).map((f) => f.fieldname))
   let b = board
   for (const name of placed(board)) if (hidden.has(name) || !def.fields.some((f) => f.fieldname === name)) b = unplace(b, name)
-  const layout = toLayout(b)
+  const layout = def.istable === true ? [] : toLayout(b)
   const out: DevDefinition = { ...def }
   if (layout.length) out.layout = layout
   else delete out.layout
@@ -163,6 +164,53 @@ export function assemble(def: DevDefinition, board: Board): DevDefinition {
 
 /** Le nom du fichier à poser dans `doctypes/` : « Stock Entry » -> `stock_entry.yaml` (la convention des plugins du dépôt). */
 export const yamlFileName = (def: DevDefinition): string => `${fieldnameOf(def.name || 'nouveau_type') || 'nouveau_type'}.yaml`
+
+// ── Permissions (mode organisation) ──────────────────────
+// `permissions: {read: [...], …}` du schéma : une action absente retombe sur la convention (pour un type d'organisation,
+// l'administrateur — `_normalize` injecte `system:system_settings:write`), `[]` ne l'ouvre à personne, une liste de grants l'ouvre.
+export const PERM_ACTIONS = ['read', 'write', 'create', 'delete', 'submit', 'cancel', 'import', 'export', 'print', 'email'] as const
+export type PermAction = (typeof PERM_ACTIONS)[number]
+export type PermEntry = string | { grant: string; if_owner?: boolean; [key: string]: unknown }
+
+/** Les entrées brutes d'une action (`undefined` : la clé est absente). */
+export function permEntries(def: DevDefinition, action: PermAction): PermEntry[] | undefined {
+  const perms = def.permissions as Record<string, unknown> | undefined
+  const v = perms?.[action]
+  return Array.isArray(v) ? (v as PermEntry[]) : undefined
+}
+
+/** 'default' : absent (l'organisation met les administrateurs) ; 'closed' : `[]`, personne ; 'custom' : une liste de grants. */
+export function permMode(def: DevDefinition, action: PermAction): 'default' | 'closed' | 'custom' {
+  const v = permEntries(def, action)
+  return v === undefined ? 'default' : v.length ? 'custom' : 'closed'
+}
+
+/** `null` retire la clé de l'action (et `permissions` s'il devient vide) ; `[]` la ferme à tous. */
+export function withPermEntries(def: DevDefinition, action: PermAction, entries: PermEntry[] | null): DevDefinition {
+  const perms = { ...((def.permissions as Record<string, unknown>) ?? {}) }
+  if (entries === null) delete perms[action]
+  else perms[action] = entries
+  const out: DevDefinition = { ...def }
+  if (Object.keys(perms).length) out.permissions = perms
+  else delete out.permissions
+  return out
+}
+
+/** Les entrées d'une action, réduites à ce que l'écran édite : `{grant, if_owner}` (les métadonnées de déclaration ne servent pas ici). */
+export function permRows(entries: PermEntry[] | undefined): { grant: string; if_owner: boolean }[] {
+  return (entries ?? [])
+    .map((e) => (typeof e === 'string' ? { grant: e, if_owner: false } : { grant: String(e.grant ?? ''), if_owner: e.if_owner === true }))
+    .filter((r) => r.grant)
+}
+
+/** Réécrit les entrées d'une action depuis les lignes de l'écran : un grant seul reste une chaîne, `if_owner` fait un objet. */
+export function withPermRows(def: DevDefinition, action: PermAction, rows: { grant: string; if_owner: boolean }[]): DevDefinition {
+  return withPermEntries(
+    def,
+    action,
+    rows.filter((r) => r.grant).map((r) => (r.if_owner ? { grant: r.grant, if_owner: true } : r.grant)),
+  )
+}
 
 /** La valeur par défaut tapée, dans le type du champ : un entier pour Int/Rating/Duration, un nombre pour Number/Percent, sinon le texte
  *  (un décimal reste une chaîne canonique). Vide : pas de défaut. Le serveur juge ensuite, comme pour toute définition. */

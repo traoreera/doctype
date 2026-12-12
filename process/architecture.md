@@ -66,7 +66,7 @@ src/xcore_doctype/
 │   ├── jobs/                    # jobs.py (704) → scheduler.py + store.py, ≤ 500 chacun
 │   ├── overrides/               # overrides.py (978) → form.py + list.py + workflow.py + store.py
 │   ├── automations/             # LE `automations:` d'Odoo (N2, à venir — place réservée)
-│   ├── editor/                  # L'éditeur de DocType (N2, à venir — place réservée)
+│   ├── editor/                  # L'éditeur de DocType : tenant_doctypes.py (N2, voir §7)
 │   ├── csv_import.py (312) · tags.py · dashboards.py · aggregation.py
 │   ├── preferences.py · translations.py · workspaces.py · devtools.py
 │
@@ -166,7 +166,7 @@ pré-existants). Aucun `.vue` ne dépasse ; la découpe des `.vue` > 1200 n'a pa
 ## 7. Place réservée pour la suite (N2/N3)
 
 - `features/automations/` : le `automations:` à vocabulaire fermé (Odoo `base.automation`).
-- `features/editor/` : l'éditeur de DocType dans le Desk (persistance = décision `palier90.md` §4.2).
+- `features/tenant_doctypes.py` : les DocTypes d'organisation (persistés en overrides, servis par `for_context`) — l'éditeur vit dans le Desk (`TenantDocTypesView`, `DoctypeBuilderView` en `organization`), pas dans un paquet `editor/` à part.
 - `security/apikeys.py` : déjà en place ; un écran Desk « Mes clés » viendra dans `features/` ou `api/`.
 - `features/overrides/` : le moteur d'habillage par organisation, déjà extrait de la racine.
 

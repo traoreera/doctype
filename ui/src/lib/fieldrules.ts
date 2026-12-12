@@ -7,11 +7,25 @@ const PHONE = /^\+?[0-9 ().-]{4,25}$/
 const URL_RE = /^https?:\/\/[^\s<>"']{1,2040}$/i
 export const MAX_LONG_TEXT = 100_000
 
-export type TextFormat = 'email' | 'phone' | 'url'
+export type TextFormat = 'email' | 'phone' | 'url' | 'ean13' | 'upc' | 'code39' | 'code128'
+
+const CODE39 = /^[0-9A-Z\-\. $/+%]{1,48}$/
+const CODE128 = /^[\x20-\x7e]{1,48}$/
+
+/** Le chiffre de contrôle mod 10 (EAN-13 : poids 1,3… ; UPC-A : poids 3,1…) sur tous les chiffres sauf le dernier. */
+function checkDigit(value: string, first: number): boolean {
+  const data = value.slice(0, -1)
+  const sum = data.split('').reduce((acc, d, i) => acc + Number(d) * (i % 2 === 0 ? first : 4 - first), 0)
+  return (10 - (sum % 10)) % 10 === Number(value[value.length - 1])
+}
 
 export function isValidFormat(format: TextFormat, v: string): boolean {
   if (format === 'email') return v.length <= 254 && EMAIL.test(v)
   if (format === 'phone') return PHONE.test(v) && (v.match(/\d/g)?.length ?? 0) >= 4
+  if (format === 'ean13') return /^\d{13}$/.test(v) && checkDigit(v, 1)
+  if (format === 'upc') return /^\d{12}$/.test(v) && checkDigit(v, 3)
+  if (format === 'code39') return CODE39.test(v)
+  if (format === 'code128') return CODE128.test(v)
   return URL_RE.test(v)
 }
 
@@ -28,7 +42,8 @@ export function hrefFor(format: TextFormat | undefined, v: string): string | nul
   if (!format || !isValidFormat(format, v)) return null
   if (format === 'email') return `mailto:${v}`
   if (format === 'phone') return `tel:${v.replace(/[^\d+]/g, '')}`
-  return v
+  if (format === 'url') return v
+  return null // un code-barres est une valeur, pas un lien
 }
 
 export const MAX_INT = Number.MAX_SAFE_INTEGER

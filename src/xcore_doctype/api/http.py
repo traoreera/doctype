@@ -12,11 +12,15 @@ from typing import Any, Awaitable, Callable, NoReturn, TypeVar
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, ConfigDict
 
+from xcore_doctype.features.desk_extensions import DeskExtensions
 from xcore_doctype.features.workflows.flow_nodes_service import FlowNodes
 from xcore_doctype.security.context import ContextSettings, RequestContext, http_context
 from xcore_doctype.features.csv_import import import_csv
 from xcore_doctype.features import devtools
-from ..document import DEFAULT_PAGE, DocumentService
+from xcore_doctype.features.tenant_doctypes import TenantDocTypeDefinitions
+from xcore_doctype.features.tenant_translations import TenantTranslations
+from xcore_doctype.features.reports import ReportService
+from ..document import DEFAULT_PAGE, DocumentService, TenantDocumentProxy
 from xcore_doctype.core.errors import DoctypeError
 
 T = TypeVar("T")
@@ -106,17 +110,78 @@ def _guard_sync(fn: Callable[[], T]) -> T:
         _raise(e)
 
 
-def build_router(documents: DocumentService, settings: ContextSettings, *, developer: bool = False) -> APIRouter:
+def build_router(documents: DocumentService, settings: ContextSettings, *, developer: bool = False, desk_extensions: DeskExtensions | None = None) -> APIRouter:
+    base_documents = documents._service if isinstance(documents, TenantDocumentProxy) else documents
+    if not isinstance(documents, TenantDocumentProxy):
+        documents = TenantDocumentProxy(documents)  # type: ignore[assignment]
     ctx_dep = http_context(settings)
     router = APIRouter(dependencies=[Depends(ctx_dep)])
+    tenant_doctypes = TenantDocTypeDefinitions(base_documents)
+    tenant_translations = TenantTranslations(base_documents)
+    report_service = ReportService(base_documents, base_documents._registry.reports())
 
     @router.get("/meta")
     async def meta_list(ctx: RequestContext = Depends(ctx_dep)):
-        return _guard_sync(lambda: documents.list_meta(ctx))
+        return await _guard(documents.list_meta(ctx))
+
+    @router.get("/doctype-definitions")
+    async def doctype_definitions(ctx: RequestContext = Depends(ctx_dep)):
+        return await _guard(tenant_doctypes.list(ctx))
+
+    @router.put("/doctype-definitions")
+    async def save_doctype_definition(body: dict, ctx: RequestContext = Depends(ctx_dep)):
+        return await _guard(tenant_doctypes.save(ctx, body.get("definition") if isinstance(body, dict) else None))
+
+    @router.post("/doctype-definitions/check")
+    async def check_doctype_definition(body: dict, ctx: RequestContext = Depends(ctx_dep)):
+        return await _guard(tenant_doctypes.check(ctx, body.get("definition") if isinstance(body, dict) else None))
+
+    @router.delete("/doctype-definitions/{doctype}")
+    async def delete_doctype_definition(doctype: str, ctx: RequestContext = Depends(ctx_dep)):
+        return await _guard(tenant_doctypes.delete(ctx, doctype))
+
+    @router.get("/translations/{language}")
+    async def get_translations(language: str, ctx: RequestContext = Depends(ctx_dep)):
+        return await _guard(tenant_translations.get(ctx, language))
+
+    @router.put("/translations/{language}")
+    async def save_translations(language: str, body: dict, ctx: RequestContext = Depends(ctx_dep)):
+        return await _guard(tenant_translations.save(ctx, language, body.get("catalog")))
+
+    @router.delete("/translations/{language}")
+    async def delete_translations(language: str, ctx: RequestContext = Depends(ctx_dep)):
+        return await _guard(tenant_translations.delete(ctx, language))
+
+    @router.get("/reports")
+    async def reports(ctx: RequestContext = Depends(ctx_dep)):
+        return await _guard(report_service.available(ctx))
+
+    @router.get("/reports/{report_name}")
+    async def run_report(
+        report_name: str,
+        filters: str | None = None,
+        limit: int | None = Query(None, ge=1, le=200),
+        offset: int = Query(0, ge=0, le=100_000),
+        ctx: RequestContext = Depends(ctx_dep),
+    ):
+        try:
+            parsed = json.loads(filters) if filters else {}
+        except ValueError:
+            raise HTTPException(status_code=422, detail={"code": "report_filter", "message": "filters doit être un objet JSON"}) from None
+        if not isinstance(parsed, dict):
+            raise HTTPException(status_code=422, detail={"code": "report_filter", "message": "filters doit être un objet JSON"})
+        return await _guard(report_service.run(ctx, report_name, parsed, limit=limit, offset=offset))
 
     @router.get("/workspaces")
     async def workspaces(ctx: RequestContext = Depends(ctx_dep)):
         return await _guard(documents.fetch_workspaces(ctx))
+
+    @router.get("/extensions")
+    async def desk_extensions_visible(ctx: RequestContext = Depends(ctx_dep)):
+        """D28 : les extensions du Desk que l'appelant peut voir (écriture sur un DocType du plugin)."""
+        served = [e.name for e in desk_extensions.served()] if desk_extensions is not None else []
+        service = await documents.for_context(ctx)  # le registre de l'organisation : ses DocTypes propres comptent aussi
+        return {"items": _guard_sync(lambda: service.desk_extensions_visible(ctx, served))}
 
     flow_nodes = FlowNodes(documents)
 
@@ -173,7 +238,8 @@ def build_router(documents: DocumentService, settings: ContextSettings, *, devel
     async def doc_aggregate(
         doctype: str,
         group_by: str | None = Query(None, description="champ Select, Link, Boolean, Date, ou docstatus / owner / creation / modified"),
-        bucket: str | None = Query(None, description="day | month | year, pour un regroupement par date"),
+        group_by2: str | None = Query(None, description="second axe de regroupement (matrice : lignes × colonnes)"),
+        bucket: str | None = Query(None, description="day | month | year, pour l'axe temporel"),
         metrics: str = Query("count", description="mesures séparées par des virgules : count, sum:champ, avg:champ, min:champ, max:champ"),
         filters: str | None = Query(None, description="les filtres de /list"),
         periods: int | None = Query(None, description="les N dernières périodes, l'actuelle comprise (regroupement par date)"),
@@ -188,7 +254,7 @@ def build_router(documents: DocumentService, settings: ContextSettings, *, devel
             ) from None
         return await _guard(
             documents.aggregate(
-                ctx, doctype, group_by=group_by, bucket=bucket, metrics=[m for m in metrics.split(",") if m],
+                ctx, doctype, group_by=group_by, group_by2=group_by2, bucket=bucket, metrics=[m for m in metrics.split(",") if m],
                 filters=parsed, periods=periods, limit=limit,
             )
         )

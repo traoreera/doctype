@@ -88,7 +88,7 @@ export function endpoints(meta: DocTypeMeta, base: string): Endpoint[] {
   const auth = `-H 'Authorization: Bearer $TOKEN' -H 'X-Tenant-ID: $TENANT'`
   const json = `-H 'Content-Type: application/json'`
   const one = (id: string, method: Endpoint['method'], path: string, title: string, needs: Action | null, body?: unknown, query = ''): Endpoint => ({
-    id, method, path, title, needs, right: needs ? rights[needs] : null, ...(body !== undefined ? { body } : {}),
+    id, method, path, title, needs, right: needs ? rights[needs] ?? 'none' : null, ...(body !== undefined ? { body } : {}),
     curl: `curl -X ${method} ${q(`${base}${path}${query}`)} ${auth}${body !== undefined ? ` ${json} -d ${q(JSON.stringify(body))}` : ''}`,
   })
   const sample = sampleData(meta)
@@ -102,6 +102,8 @@ export function endpoints(meta: DocTypeMeta, base: string): Endpoint[] {
   }
   out.push(one('update', 'PUT', `/doc/${dt}/{name}`, t.apiDocs.update, 'write', { version: 1, data: sample }))
   if (!meta.single) out.push(one('delete', 'DELETE', `/doc/${dt}/{name}`, t.apiDocs.remove, 'delete'))
+  if (!meta.single && !meta.virtual) out.push(one('import', 'POST', `/import/${dt}`, t.importCsv.menu, 'import', { content: 'name;champ\n;valeur\n', mode: 'insert' }))
+  if (!meta.single && !meta.virtual) out.push(one('print', 'GET', `/print/${dt}/{name}`, t.print.menu, 'print'))
   if (meta.submittable) {
     out.push(one('submit', 'POST', `/doc/${dt}/{name}/submit`, t.apiDocs.submit, 'submit', { version: 1 }))
     out.push(one('cancel', 'POST', `/doc/${dt}/{name}/cancel`, t.apiDocs.cancel, 'cancel', { version: 2 }))

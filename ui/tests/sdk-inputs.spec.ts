@@ -134,7 +134,7 @@ describe('une page d’extension et sa query', () => {
     const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/x/accounts/etats', component: Page }] })
     await router.push('/x/accounts/etats?etat=bilan')
     const context = { name: 'accounts', api: {}, plugin: {}, notify: {}, router, realtime: {} }
-    const w = mount({ render: () => h(Page) }, { global: { plugins: [router], provide: { [EXTENSIONS as symbol]: { context: () => context } } } })
+    const w = mount({ render: () => h(Page) }, { global: { plugins: [router], provide: { [EXTENSIONS as symbol]: { context: () => context, isVisible: () => true } } } })
     await flushPromises()
     expect(desk.name).toBe('accounts')
     expect(w.get('[data-testid="screen"]').text()).toBe('bilan')

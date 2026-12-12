@@ -19,7 +19,9 @@ VISIT = {
 }
 TAG = {"schema_version": 1, "name": "Tag", "module": "shop", "naming": "prompt", "fields": [{"fieldname": "color", "fieldtype": "Text"}]}
 ORDER = {"schema_version": 1, "name": "Order", "module": "shop", "submittable": True, "fields": [{"fieldname": "title", "fieldtype": "Text"}]}
-GRANTS = [f"shop:{n}:{a}" for n in ("place", "visit", "tag", "order") for a in ("read", "write", "delete")] + ["shop:order:submit", "shop:order:cancel"]
+GRANTS = [f"shop:{n}:{a}" for n in ("place", "visit", "tag", "order") for a in ("read", "write", "delete")] + [
+    "shop:place:import", "shop:tag:import", "shop:order:submit", "shop:order:cancel",
+]
 READER = ["shop:place:read", "shop:visit:read", "shop:order:read"]
 
 MEMBERS = {"acme": [{"id": "11111111-aaaa", "email": "ada@acme.test"}, {"id": "22222222-bbbb", "email": "rita@acme.test"}, {"id": "33333333-cccc", "email": "carl@acme.test"}]}

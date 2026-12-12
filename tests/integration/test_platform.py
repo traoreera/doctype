@@ -103,25 +103,25 @@ async def test_the_desk_s_modules_page_reads_its_catalogue_and_takes_a_free_modu
         assert not {m["code"]: m for m in (await h.client.get(f"{base}/me/modules", headers=hd)).json()["modules"]}["crm"]["taken"]
 
 
-async def test_a_free_module_answers_without_any_licence(tmp_path, monkeypatch):
-    """Bout en bout, sur le CATALOGUE RÉEL : sans aucune ligne de licence, `free_modules` est joint par le service
-    (pas un doublon dans le test) et le middleware laisse passer `/app/stock/…` alors qu'un module vendu reste en 402.
+async def test_a_free_module_is_usable_in_entitlements_without_a_license(tmp_path, monkeypatch):
+    """Le service joint `free_modules` à l'entitlement : un module gratuit reste marqué utilisable sans licence active.
 
-    Un 405 (mauvaise méthode sur une route existante) prouve que la requête a TRAVERSÉ le gate : sans l'exemption du
-    module gratuit, elle aurait reçu 402 avant d'atteindre le routeur.
+    Le contrôle HTTP du module-gate vit dans `tests/unit/test_license_gate.py`, où le test injecte exactement le
+    `request.state.user` de xauth. Le backend de développement n'écrit pas ce champ et ne peut pas prouver ce middleware.
     """
     keys(tmp_path, monkeypatch)
     plugins = {**PLATFORM, "geo": FIXTURES / "geo", "stock": FIXTURES / "stock"}
     async with boot_host(tmp_path, link_plugins=plugins) as h:
         t = h.token(permissions=["admin:*"])  # dev-auth n'a pas `xauth.tenant_access` : l'administrateur de la plateforme passe sans
-        hd, base = h.headers(t, "acme"), f"{h.prefix}/xlicense"
-        r = await h.client.put(f"{base}/modules/stock", headers=hd, json={"code": "stock", "label": "Stock", "free": True})
+        headers, base = h.headers(t, "acme"), f"{h.prefix}/xlicense"
+        r = await h.client.put(f"{base}/modules/stock", headers=headers, json={"code": "stock", "label": "Stock", "free": True})
         assert r.status_code == 200, r.text
-
-        free = await h.client.get(f"{h.prefix}/stock/quick-receipt", headers=hd)
-        assert free.status_code == 405, free.text  # la route POST existe : le middleware l'a laissée passer
-        sold = await h.client.get(f"{h.prefix}/caisse/session", headers=hd)
-        assert sold.status_code == 402 and sold.json()["error"] == "license_required", sold.text
+        entitlements = await h.client.get(f"{base}/me/modules", headers=headers)
+        assert entitlements.status_code == 200, entitlements.text
+        body = entitlements.json()
+        assert body["valid"] is False
+        stock = next(module for module in body["modules"] if module["code"] == "stock")
+        assert stock["free"] is True and stock["usable"] is True
 
 
 async def test_config_json_announces_real_time_only_when_xpulse_serves_it(tmp_path, monkeypatch):

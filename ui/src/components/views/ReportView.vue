@@ -177,7 +177,7 @@ const totalOf = (key: string): string => {
 const groupTitle = computed(() => groupable.value.find((g) => g.value === groupBy.value)?.label ?? groupBy.value)
 const groupRows = computed(() =>
   (grouped.value?.rows ?? []).map((r) => ({
-    key: r.key,
+    key: Array.isArray(r.key) ? null : r.key,
     label: groupLabel(grouped.value!.group, r.key, links.title),
     count: formatMetric(r.values[0], grouped.value!.metrics[0]),
     sums: sums.value.map((_, i) => formatMetric(r.values[i + 1], grouped.value!.metrics[i + 1])),
@@ -275,7 +275,7 @@ async function exportCsv(): Promise<void> {
       <Select v-if="groupBy && isTime" v-model="bucket" :options="bucketChoices" option-label="label" option-value="value" size="small" :aria-label="t.report.period" data-testid="report-bucket" />
       <Button v-if="columns.join() !== defaults().join()" :label="t.report.resetColumns" text size="small" severity="secondary" data-testid="report-reset" @click="columns = defaults()" />
       <span class="desk-spacer" />
-      <Button icon="pi pi-download" :label="t.report.export" size="small" severity="secondary" outlined :loading="exporting" :disabled="loading" data-testid="report-export" @click="exportCsv" />
+      <Button v-if="meta.rights.export !== undefined && meta.rights.export !== 'none'" icon="pi pi-download" :label="t.report.export" size="small" severity="secondary" outlined :loading="exporting" :disabled="loading" data-testid="report-export" @click="exportCsv" />
     </div>
 
     <p v-if="failure" class="desk-muted block-error" data-testid="report-error">{{ failure }}</p>

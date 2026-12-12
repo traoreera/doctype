@@ -34,6 +34,8 @@ tenancy:
   enabled: true
   # Header HTTP lu pour identifier le tenant
   header: "X-Tenant-ID"
+  # Le claim du JWT qui porte l'organisation (xauth : `tenant_id`). Sans lui, xcore 2.11 refuse en `tenant_claim_required`.
+  tenant_claim: "tenant_id"
   # Extraire le tenant depuis le sous-domaine (acme.myapp.com → "acme")
   subdomain: false
   # Tenant utilisé si aucun header / sous-domaine trouvé
@@ -45,15 +47,25 @@ tenancy:
   # Préfixe les job_id APScheduler par tenant_id ("acme:cleanup")
   isolate_scheduler: false
   # Vérifie allowed_callers sur chaque appel IPC plugin-à-plugin
-  enforce_ipc: false
+  enforce_ipc: true
   public_paths:
     - /app/auth/login
     - /app/auth/register
     - /app/auth/refresh
     - /app/auth/password/forgot
     - /app/auth/password/reset
+    # Un compte neuf n'a pas encore d'organisation : xcore 2.11 exigerait sinon un claim de tenant avant ces routes.
+    - /app/auth/invites/*
+    - /app/auth/tenants/*
+    - /app/auth/select-tenant
+    - /app/auth/oauth/*
+    - /app/auth/setup/*
+    - /app/auth/account/*
     - /app/xcore-doctype/desk/*
     - /app/xcore-doctype/files/*
+    # Les routes IPC portent leur propre authentification (X-Plugin-Key + jeton du principal) : xcore 2.11 exige sinon un
+    # principal AVANT la route, ce qui refusait aussi les appels internes (statut, plugins) et les erreurs du plugin.
+    - /app/ipc/*
 
 
 plugins:

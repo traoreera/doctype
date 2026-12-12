@@ -92,7 +92,11 @@ class TestWheel:
             assert {"xcore_doctype/plugin_dir/plugin.yaml", "xcore_doctype/plugin_dir/src/main.py", "xcore_doctype/ui/dist/index.html"} <= names
             # Le plugin `system` (réglages globaux) voyage dans le wheel, DocType compris.
             assert {"xcore_doctype/system_plugin_dir/plugin.yaml", "xcore_doctype/system_plugin_dir/src/main.py", "xcore_doctype/system_plugin_dir/doctypes/system_settings.yaml",
-                    "xcore_doctype/system_plugin_dir/doctypes/notification_rule.yaml", "xcore_doctype/system_plugin_dir/workspaces/system.yaml"} <= names
+                    "xcore_doctype/system_plugin_dir/doctypes/notification_rule.yaml", "xcore_doctype/system_plugin_dir/doctypes/notification_rule_recipient.yaml",
+                    "xcore_doctype/system_plugin_dir/doctypes/user_permission.yaml", "xcore_doctype/system_plugin_dir/doctypes/assignment_rule.yaml",
+                    "xcore_doctype/system_plugin_dir/doctypes/recurring_document.yaml", "xcore_doctype/system_plugin_dir/doctypes/recurring_run.yaml",
+                    "xcore_doctype/system_plugin_dir/doctypes/email_report.yaml", "xcore_doctype/system_plugin_dir/doctypes/email_report_run.yaml",
+                    "xcore_doctype/system_plugin_dir/workspaces/system.yaml"} <= names
             assert any(n.startswith("xcore_doctype/ui/dist/assets/") and n.endswith(".js") for n in names)
             # D28 : les deux modules que l'import map donne aux extensions, sous leurs noms FIXES.
             assert {"xcore_doctype/ui/dist/shared/vue.js", "xcore_doctype/ui/dist/shared/sdk.js"} <= names

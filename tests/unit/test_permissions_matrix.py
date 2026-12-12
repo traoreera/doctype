@@ -414,7 +414,10 @@ async def test_a_scoped_user_cannot_move_a_document_out_of_their_perimeter(seede
 
 async def test_meta_exposes_effective_rights_but_never_the_rules(seeded):
     meta = seeded.get_meta(ctx_of("alice", ["Reader", "RegionalCreator"], "FR"), "Ticket")
-    assert meta["rights"] == {"read": "all", "write": "none", "create": "restricted", "delete": "none", "submit": "none", "cancel": "none"}
+    assert meta["rights"] == {
+        "read": "all", "write": "none", "create": "restricted", "delete": "none", "submit": "none", "cancel": "none",
+        "import": "none", "export": "none", "print": "none", "email": "none",
+    }
     assert "permissions" not in meta and g("RegionalCreator") not in repr(meta)
     tickets = lambda ctx: [m["name"] for m in seeded.list_meta(ctx) if m["name"] != "Region"]  # noqa: E731 - Region : lisible par tout identifié
     assert tickets(ctx_of("alice", ["Creator"], None)) == ["Ticket"]  # un droit suffit

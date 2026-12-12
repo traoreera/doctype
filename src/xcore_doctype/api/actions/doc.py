@@ -42,6 +42,7 @@ class _DocActions:
                 ctx,
                 _need(payload, "doctype"),
                 group_by=payload.get("group_by"),
+                group_by2=payload.get("group_by2"),
                 bucket=payload.get("bucket"),
                 metrics=payload.get("metrics"),
                 filters=payload.get("filters"),

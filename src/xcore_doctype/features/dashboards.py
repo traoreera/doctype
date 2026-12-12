@@ -105,13 +105,17 @@ class NumberCardBlock(_Measured):
     cols: Cols = 3
 
 
+# Un regroupement d'agrégat : un champ à valeurs en nombre limité, ou une colonne système.
+GroupField = _Fieldname | Literal["docstatus", "owner", "creation", "modified"]
+
+
 class ChartBlock(_Measured):
     """Un graphique : la mesure PAR valeur d'un champ (`group_by`), ou par période si ce champ est une date."""
 
     type: Literal["chart"]
     label: _Label
     kind: ChartKind = "bar"
-    group_by: _Fieldname | Literal["docstatus", "owner", "creation", "modified"]
+    group_by: GroupField
     bucket: Literal["day", "month", "year"] | None = None
     periods: Annotated[int, Field(strict=True, ge=1, le=366)] | None = None
     limit: Annotated[int, Field(strict=True, ge=1, le=50)] = 10  # les plus gros groupes ; un graphique de 50 barres ne se lit plus
@@ -180,7 +184,25 @@ DashboardBlock = Annotated[HeaderBlock | NumberCardBlock | ChartBlock, Field(dis
 
 # ── Vues d'un DocType ─────────────────────────────────────────────────────────────────────────
 
-VIEW_NAMES = ("list", "gallery", "report", "dashboard", "kanban", "calendar", "gantt", "tree")
+VIEW_NAMES = ("list", "gallery", "report", "matrix", "dashboard", "kanban", "calendar", "gantt", "tree")
+
+
+class MatrixView(_Model):
+    """Une matrice « rapport mesuré » (palier 90 % N3) : la mesure de chaque case formée par une valeur de `rows` et une de
+    `columns` — la balance d'un compte par période, le stock par article et entrepôt.
+
+    Un seul axe peut être temporel (`bucket`/`periods` s'adressent à lui) ; le produit des cardinalités reste borné
+    (`aggregation.MAX_MATRIX_GROUPS`, `limit` le règle). Une case vide sur un axe temporel vaut zéro : la matrice est rectangulaire.
+    """
+
+    rows: GroupField
+    columns: GroupField
+    bucket: Literal["day", "month", "year"] | None = None
+    periods: Annotated[int, Field(strict=True, ge=1, le=366)] | None = None
+    function: Function = "count"
+    field: _Fieldname | None = None  # le champ Number ou Decimal que `sum`, `avg`, `min`, `max` portent
+    filters: dict[str, Any] | None = None
+    limit: Annotated[int, Field(strict=True, ge=1, le=aggregation.MAX_MATRIX_GROUPS)] = aggregation.MAX_MATRIX_GROUPS
 
 
 class KanbanView(_Model):
@@ -217,11 +239,12 @@ class GanttView(_Model):
 class ViewsDef(_Model):
     """`views:` d'un DocType. La liste et le rapport existent toujours ; le tableau de bord est généré si on n'en écrit pas."""
 
-    default: Literal["list", "gallery", "report", "dashboard", "kanban", "calendar", "gantt", "tree"] = "list"
+    default: Literal["list", "gallery", "report", "matrix", "dashboard", "kanban", "calendar", "gantt", "tree"] = "list"
     kanban: KanbanView | None = None
     calendar: CalendarView | None = None
     gantt: GanttView | None = None
     tree: TreeView | None = None
+    matrix: MatrixView | None = None
     dashboard: Annotated[list[DashboardBlock], Field(min_length=1, max_length=MAX_BLOCKS)] | None = None
 
 

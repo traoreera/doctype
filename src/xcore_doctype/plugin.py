@@ -21,20 +21,30 @@ from xcore.kernel.tenancy.services import TenantAwareDB
 from xcore.sdk import AutoDispatchMixin, TrustedBase, action, error, ok
 
 from xcore_doctype import __version__
-
+from .api.apikeys import build_apikeys_router
 from .api.desk import DeskSettings, build_desk_router
 from xcore_doctype.features.desk_extensions import DeskExtensions
 from .api.collab import build_collab_router
 from .api.files import build_file_library_router, build_files_router, build_preferences_router, build_public_files_router
+from xcore_doctype.features.apikeys import ApiKeyService
 from .api.http import build_router
 from .api.jobs import build_jobs_router
 from .api.backups import build_backups_router
 from .api.print import build_print_router
-from xcore_doctype.security.context import ContextSettings, RequestContext, ipc_operator
+from xcore_doctype.security.context import (
+    ContextSettings,
+    RequestContext,
+    install_api_key_auth_backend,
+    ipc_operator,
+    register_api_key_resolver,
+    remove_api_key_auth_backend,
+    unregister_api_key_resolver,
+)
 from xcore_doctype.store.access import create_system_tables, ensure_async_database
 from xcore_doctype.store.rls import ensure_rls
 from xcore_doctype.store.tables import SystemTables, build_system_tables
-from .document import DocumentService, SystemReaders
+from .document import TenantDocumentProxy, TenantServiceProxy
+from xcore_doctype.document import DocumentService, SystemReaders
 from xcore_doctype.document.writer import DocumentWriters
 from xcore_doctype.features.files.file_library import FileLibrary
 from xcore_doctype.features.files.file_service import FileService
@@ -55,6 +65,10 @@ from xcore_doctype.features.notifications.notifier import DEFAULT_ACTION as NOTI
 from xcore_doctype.security.user_permissions import make_user_permission_hooks
 from xcore_doctype.features.notifications.notification_rules import RULE_HOOK, ExtensionMailer, Mailer, NoMailer, NotificationRules, make_rule_hook
 from xcore_doctype.features.workflows.flow_nodes_service import FlowNodes
+from xcore_doctype.features.auto_assignments import AutoAssignments, RULE_HOOK as ASSIGNMENT_RULE_HOOK, make_assignment_rule_hook
+from xcore_doctype.features.automations import Automations
+from xcore_doctype.features.recurring_documents import RecurringDocuments, RULE_HOOK as RECURRENCE_RULE_HOOK, RUN_HOOK as RECURRENCE_RUN_HOOK, make_recurring_rule_hook, make_recurring_run_hook
+from xcore_doctype.features.email_reports import EmailReports, RULE_HOOK as EMAIL_REPORT_RULE_HOOK, TASK_NAME as EMAIL_REPORT_TASK, make_email_report_hook
 from xcore_doctype.features.preferences import Preferences
 from xcore_doctype.document.hooks import ActionHooks, HookRegistry, HookSettings
 from xcore_doctype.core.registry import DocTypeChannel, DocTypeRegistry
@@ -86,8 +100,15 @@ class Plugin(_MetaActions, _DocActions, _TagActions, _ShareActions, _ViewActions
     printer: PrintService | None = None
     jobs: JobService | None = None
     backups: BackupService | None = None
+    api_keys: ApiKeyService | None = None
     channels: ChannelRegistry | None = None
     documents: DocumentService | None = None
+    request_documents: TenantDocumentProxy | None = None
+    request_collaboration: TenantServiceProxy | None = None
+    request_file_library: TenantServiceProxy | None = None
+    request_printer: TenantServiceProxy | None = None
+    auto_assignments: AutoAssignments | None = None
+    automations: Automations | None = None
     _tables: SystemTables | None = None
     _settings: ContextSettings | None = None
     _router: APIRouter | None = None
@@ -239,15 +260,21 @@ class Plugin(_MetaActions, _DocActions, _TagActions, _ShareActions, _ViewActions
             hooks=hook_registry, actions=actions, events=self.ctx.events, hook_settings=hook_settings,
             timezone=_timezone(block.get("timezone", "UTC")), rls=rls, sources=sources, sealer=self._sealer(block.get("secret_key")),
         )
+        # Chaque porte publique rejoue sur le registre compilé pour l'organisation de l'appel (DocTypes d'organisation) ; les attributs
+        # du service (`files`, `notifications`…) restent sur le service, le proxy les délègue.
+        self.documents = TenantDocumentProxy(self.documents)
         store = self._blob_store(block.get("files"))  # le même stockage pour les fichiers et pour les archives de sauvegarde
         file_service = FileService(self.documents, store, self._url_signer(block.get("files")))
+        self.request_documents = TenantDocumentProxy(self.documents)
+        tenant_files = TenantServiceProxy(file_service, self.documents)
         self.documents.files = file_service  # pour libérer les fichiers qu'un document ne cite plus
         desk = DeskSettings.from_plugin_config(config)
         self._developer = desk.developer_mode
+        desk_extensions = DeskExtensions(desk.extensions, self.logger)  # D28 : ce que les plugins livrent au Desk, filtré par l'opérateur
         # Deux routeurs frères : l'API exige une identité sur chaque route, le Desk est public (fichiers statiques seulement).
         root = APIRouter()
-        root.include_router(build_router(self.documents, self._settings, developer=desk.developer_mode))
-        root.include_router(build_files_router(file_service, self._settings))  # téléverser, liens signés : une identité est exigée
+        root.include_router(build_router(self.documents, self._settings, developer=desk.developer_mode, desk_extensions=desk_extensions))
+        root.include_router(build_files_router(tenant_files, self._settings))  # téléverser, liens signés : une identité est exigée
         self.documents.realtime = self._realtime(block.get("realtime"))
         self.documents.flows = self._flows(block.get("flows"))  # ce qui suit une transition (`flow:` dans le workflow), chez xflow
         directory = self._directory(block.get("directory"))
@@ -255,26 +282,40 @@ class Plugin(_MetaActions, _DocActions, _TagActions, _ShareActions, _ViewActions
         self.channels = ChannelRegistry(self.logger)
         notifier = ChannelNotifier(bell, self.channels, directory)  # assignations, mentions, partages : la cloche, puis les canaux qui écoutent tout
         collab = CollaborationService(self.documents, file_service, directory, notifier)
+        self.request_collaboration = TenantServiceProxy(collab, self.documents)
         # Les règles de notification de l'organisation (DocType `Notification Rule` du plugin `system`) : cloche et e-mail, après le commit.
         rules = NotificationRules(self.documents, directory=directory, notifier=bell, channels=self.channels, logger=self.logger,
                                   **self._rule_delivery(block.get("notifications")))
         self.documents.notifications = rules
         hook_registry.register(RULE_HOOK, make_rule_hook(self.documents, self.channels), owner=self.ctx.name)
+        self.auto_assignments = AutoAssignments(self.documents, self.request_collaboration, logger=self.logger)
+        self.documents.assignments = self.auto_assignments
+        hook_registry.register(ASSIGNMENT_RULE_HOOK, make_assignment_rule_hook(self.documents, self.request_collaboration), owner=self.ctx.name)
+        self.automations = Automations(self.documents, self.request_collaboration, notifier, directory, logger=self.logger)
+        self.documents.automations = self.automations
+        hook_registry.register(RECURRENCE_RULE_HOOK, make_recurring_rule_hook(self.documents), owner=self.ctx.name)
+        hook_registry.register(RECURRENCE_RUN_HOOK, make_recurring_run_hook(self.documents), owner=self.ctx.name)
+        try:
+            email_service = self.get_service("ext.email")
+        except Exception:
+            email_service = None
+        hook_registry.register(EMAIL_REPORT_RULE_HOOK, make_email_report_hook(self.documents, registry.reports(), directory, email_service), owner=self.ctx.name)
         # Les permissions utilisateur (DocType `User Permission` du plugin `system`) : cohérentes, et le membre traduit par l'annuaire.
         for hook_name, hook in make_user_permission_hooks(self.documents, directory).items():
             hook_registry.register(hook_name, hook, owner=self.ctx.name)
         self.collaboration = collab
-        root.include_router(build_collab_router(collab, self._settings))  # commentaires, assignations, pièces jointes
+        root.include_router(build_collab_router(self.request_collaboration, self._settings))  # commentaires, assignations, pièces jointes
         self.file_library = FileLibrary(self.documents, collab)
-        root.include_router(build_file_library_router(self.file_library, self._settings))  # l'écran « Fichiers » : lister, détacher
+        self.request_file_library = TenantServiceProxy(self.file_library, self.documents)
+        root.include_router(build_file_library_router(self.request_file_library, self._settings))  # l'écran « Fichiers » : lister, détacher
         root.include_router(build_preferences_router(Preferences(self.documents, file_service), self._settings))  # nom, logo, couleur de l'organisation
         self.printer = PrintService(self.documents, file_service)
         # Les sauvegardes (process/sauvegarde.md) : les archives vivent dans le MÊME stockage que les fichiers, sous `backups/<tenant>`.
         self.backups = BackupService(self.documents, store, version=__version__, timezone=_timezone(block.get("timezone", "UTC")), logger=self.logger)
         root.include_router(build_backups_router(self.backups, self._settings))
-        root.include_router(build_print_router(self.printer, self._settings))  # imprimer : aperçu HTML et PDF (process/impression.md)
+        self.request_printer = TenantServiceProxy(self.printer, self.documents)
+        root.include_router(build_print_router(self.request_printer, self._settings))  # imprimer : aperçu HTML et PDF (process/impression.md)
         root.include_router(build_public_files_router(file_service))  # servir : la signature de l'URL fait foi (pas de jeton dans une balise <img>)
-        desk_extensions = DeskExtensions(desk.extensions, self.logger)  # D28 : ce que les plugins livrent au Desk, filtré par l'opérateur
         if desk.enabled:
             # Par référence FAIBLE : le routeur public survit à l'instance (FastAPI et xcore le gardent un temps), et une méthode liée
             # y retenait l'ancien plugin après un rechargement (`test_c7_reload…` : l'instance n'était plus jamais libérée).
@@ -311,6 +352,10 @@ class Plugin(_MetaActions, _DocActions, _TagActions, _ShareActions, _ViewActions
             presence=self.documents.presence, types_of=_stored_types(registry), timezone=_timezone(block.get("timezone", "UTC")),
             recurring=jobs_block.get("recurring", True) is not False,
         )
+        recurring_documents = RecurringDocuments(self.documents, logger=self.logger)
+        self.jobs.register("system", "recurring_documents", recurring_documents.run, daily_at="02:30", keep_days=30)
+        email_reports = EmailReports(self.documents, registry.reports(), email_service, directory, logger=self.logger)
+        self.jobs.register("system", EMAIL_REPORT_TASK.rsplit(".", 1)[1], email_reports.run, daily_at="03:30", keep_days=30)
         self.documents.jobs = self.jobs
         self.ctx.services[JOBS_SERVICE] = self.jobs
         # Une politique de sauvegarde n'est pas une tâche : UNE tâche récurrente relit les politiques de l'organisation et n'exécute
@@ -323,6 +368,13 @@ class Plugin(_MetaActions, _DocActions, _TagActions, _ShareActions, _ViewActions
         self.backups.jobs = self.jobs  # le service de tâches naît après le service de sauvegarde (motif de `documents.jobs`)
         self.jobs.register("system", "backup_now", self.backups.queued, max_attempts=1, timeout=3600.0)
         root.include_router(build_jobs_router(self.jobs, self._settings))
+        # Clés d'API (apikeys.py) : la gestion en routes `/api-keys`, et le résolveur qui fait d'un `Bearer xdtk_…` un principal
+        # sur TOUTES les routes HTTP (le `http_context` de chaque routeur passe par lui).
+        self.api_keys = ApiKeyService(db, self._tables, caller=self.ctx.caller, plugin_name=self.ctx.name)
+        register_api_key_resolver(self.api_keys.principal)
+        # xcore 2.11 résout le principal au middleware, avant les routes : sans ce relais une clé serait refusée en 401.
+        self._api_key_auth = install_api_key_auth_backend(self.api_keys.principal_by_token)
+        root.include_router(build_apikeys_router(self.api_keys, self._settings))
         if jobs_block.get("enabled", True) is not False:
             self.jobs.start()  # c'est aussi la REPRISE : ce qu'un arrêt a laissé en cours repart ici
         # ...et y déclarent un canal de notification (WhatsApp…) : ce que la cloche reçoit, et ce que les règles leur adressent.
@@ -430,12 +482,20 @@ class Plugin(_MetaActions, _DocActions, _TagActions, _ShareActions, _ViewActions
         return UrlSigner(secret)
 
     async def on_unload(self) -> None:
+        remove_api_key_auth_backend(getattr(self, "_api_key_auth", None))
+        self._api_key_auth = None
+        unregister_api_key_resolver()
+        self.api_keys = None
         if self.jobs is not None:
             await self.jobs.close()  # AVANT le reste : une tâche en cours est rendue tant que ses services existent encore
             self.ctx.services.pop(JOBS_SERVICE, None)
             self.jobs = None
         if self.documents is not None and self.documents.notifications is not None:
             await self.documents.notifications.close()
+        if self.auto_assignments is not None:
+            await self.auto_assignments.close()
+        if self.automations is not None:
+            await self.automations.close()
         if self.documents is not None:
             await self.documents.flows.close()
         if self.channels is not None:
@@ -453,14 +513,13 @@ class Plugin(_MetaActions, _DocActions, _TagActions, _ShareActions, _ViewActions
             self.ctx.services.pop(DOCUMENTS_SERVICE, None)
             self.ctx.services.pop(WRITER_SERVICE, None)
             self.ctx.services.pop(PRINT_SERVICE, None)
-        self.registry = self.hook_registry = self.grant_catalog = self.documents = self._tables = self._router = self.collaboration = self.file_library = self.printer = self.channels = None
+        self.registry = self.hook_registry = self.grant_catalog = self.documents = self.request_documents = self.request_collaboration = self.request_file_library = self.request_printer = self.auto_assignments = self.automations = self._tables = self._router = self.collaboration = self.file_library = self.printer = self.channels = self.api_keys = None
 
     def get_router(self) -> APIRouter | None:
         return self._router
 
     # ── Actions xcore (process/doctype.md §10) ────────────────────
     # Les droits sont vérifiés par le service Document, pas par @action(permissions=...).
-
 
     async def _run(self, action_name: str, op: Callable[[RequestContext], Awaitable[dict]]) -> dict:
         try:
