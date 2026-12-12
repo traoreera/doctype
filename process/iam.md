@@ -50,13 +50,11 @@ et accès des membres. Un simple membre lit l'annuaire (e-mail, nom, actif : de 
 on ne désactive pas le propriétaire ni soi-même, on ne retire pas le propriétaire, un rôle attribué ne se supprime pas, un nom de rôle est unique (plateforme comprise). Chaque
 changement est dans le journal d'audit (`role.saved`, `role.deleted`, `member.access_changed`, `tenant.member_removed`).
 
-Désactiver un membre ne le ferme que dans **cette** organisation (`TenantMember.user_tenant_status`) ; son compte reste actif ailleurs.
+Désactiver un membre ne le ferme que dans **cette** organisation (`TenantMember.user_tenant_status`) ; son compte reste actif ailleurs. Ce statut est lu à TROIS endroits : la connexion (`authentication.py`), le **rafraîchissement** de session (`session.refresh`, ajouté après une désactivation qui ne coupait pas les sessions ouvertes) et l'**autorité** de l'organisation (`IamService.authority` : un membre désactivé n'y administre plus rien et n'y lit plus ses accès). Limite : le jeton d'accès déjà émis reste valable jusqu'à son expiration (sa durée de vie courte) ; xauth ne le révoque pas.
 
 ## 3. La RH
 
-`Employee.user` est un lien vers `Member` (la flèche l'ouvre : rôles et permissions se gèrent sur sa fiche). Le plugin `hr` **requiert** `iam`. Le hook `hr.employee_access`
-(`app/hr/src/access.py`, `before_save`) désactive le compte lié quand le statut passe à **« Parti »**. Si l'acteur ne peut pas (responsable RH non propriétaire), l'enregistrement est
-**refusé** avec un message clair plutôt que de laisser croire qu'un compte est fermé. Revenir à « Actif » ne rouvre **pas** l'accès tout seul (c'est une décision, sur la fiche du compte).
+`Employee.user_id` est un lien vers `Member` (la flèche l'ouvre : rôles et permissions se gèrent sur sa fiche). Le plugin `hr` requiert `setup`, qui requiert `iam` (le lien passe donc par `setup`). Quand le statut d'une fiche passe à **« Parti »** (`Left`), `erp/hr/leaving.py` ferme le compte lié : `xauth.iam.member.save` avec `is_active` faux, en renvoyant les rôles et permissions existants (xauth remplace l'ensemble des accès). Seul le PASSAGE à « Parti » ferme le compte ; revenir à « Actif » ne le rouvre pas. xauth juge l'acteur : un membre qui n'administre pas l'organisation, le propriétaire et le compte de l'acteur lui-même sont refusés, et la fiche reste inchangée. Sans xauth, la fiche ne part pas. Le lien est appelé AVANT l'écriture de la fiche : si une autre règle la refuse ensuite, le compte reste fermé et se réactive à la main sur sa fiche Member. Revenir à « Actif » ne rouvre **pas** l'accès tout seul (c'est une décision, sur la fiche du compte).
 
 ## 4. Le profil et le Desk
 
@@ -66,7 +64,7 @@ virtuel se trie par titre et n'a pas de colonne « Modifié » (la source ne dat
 
 ## 5. Ce qui n'est pas fait
 
-- inviter quelqu'un depuis le Desk par une action sur `Member` (l'invitation se fait toujours dans Paramètres > Utilisateurs) ;
+- inviter quelqu'un par une action sur `Member` : l'invitation est le DocType `Invitation` (virtuel, source xauth), raccourci dans l'espace « Accès » ; on crée une invitation, on la révoque, on ne la modifie pas ;
 - créer un rôle de la plateforme (rare, hors DocType) ;
 - les noms affichés des commentaires et des tâches viennent toujours de l'annuaire d'xauth (e-mail), pas du profil ;
 - la recherche globale interroge la source de chaque DocType virtuel lisible (3 appels pour `iam`) ;
