@@ -671,6 +671,9 @@ export const useSession = defineStore('session', () => {
     notice.value = !stored && had ? t.login.loggedOutElsewhere : null
   }
 
+  let resolveWebReady: () => void = () => {}
+  let webReady: Promise<void> = Promise.resolve()
+
   /** À appeler une fois au démarrage : le calendrier suit le jeton, quelle que soit la façon dont il change ; l'onglet écoute les autres. */
   function start(): () => void {
     if (managed) {
@@ -684,6 +687,28 @@ export const useSession = defineStore('session', () => {
       }
     }
     tabs.prune(SHARED_TTL_MS, Date.now())
+    // Navigateur rouvert : sessionStorage est vidé mais le couple de renouvellement survit dans localStorage (tant que la session
+    // n'a pas été révoquée). On le reprend puis on le renouvelle tout de suite, sans forcer une reconnexion.
+    if (!token.value && !refreshToken.value && config.loginUrl) {
+      const shared = tabs.latest(SHARED_TTL_MS, Date.now())
+      if (shared) {
+        webReady = new Promise<void>((resolve) => { resolveWebReady = resolve })
+        lineage.value = shared.lineage
+        writeStored(shared.lineage, LINEAGE_KEY)
+        refreshToken.value = shared.pair.refresh
+        writeStored(shared.pair.refresh, REFRESH_KEY)
+        // Ne pas poser un jeton d'accès expiré : le garde le prendrait pour « non connecté » avant la fin du renouvellement.
+        // `whenReady()` retient la navigation jusqu'au résultat du renouvellement.
+        const access = shared.pair.access
+        if (access && !isExpired(decodeClaims(access))) {
+          token.value = access
+          writeStored(access)
+        }
+        void refresh().then((out) => {
+          if (out === 'rejected') clear(null) // session révoquée/expirée : on retombe simplement sur la connexion
+        }).finally(resolveWebReady)
+      }
+    }
     const stopTabs = tabs.subscribe(onTab)
     const stopStorage = host.session.subscribe?.(onStorage) ?? (() => {})
     const stop = watch([token, refreshToken], schedule, { immediate: true })
@@ -770,7 +795,7 @@ export const useSession = defineStore('session', () => {
     loadTenants,
     switchTenant,
     refresh,
-    whenReady: () => managedReady,
+    whenReady: () => Promise.all([managedReady, webReady]).then(() => undefined),
     start,
     logout,
     expire,

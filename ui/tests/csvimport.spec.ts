@@ -12,7 +12,7 @@ import { captureToasts } from './views-fixtures'
 const field = (fieldname: string, fieldtype: FieldMeta['fieldtype'], extra: Partial<FieldMeta> = {}): FieldMeta => ({
   fieldname, fieldtype, required: false, hidden: false, in_list_view: false, ...extra,
 })
-const RIGHTS = { read: 'all', write: 'all', create: 'all', delete: 'all', submit: 'none', cancel: 'none' } as DocTypeMeta['rights']
+const RIGHTS = { read: 'all', write: 'all', create: 'all', delete: 'all', submit: 'none', cancel: 'none', import: 'all' } as DocTypeMeta['rights']
 const CLIENT: DocTypeMeta = {
   name: 'Client', label: 'Client', layout: [], list_columns: [], rights: RIGHTS, timezone: 'UTC',
   fields: [
@@ -140,5 +140,17 @@ describe('import CSV : la boîte de dialogue', () => {
     q('import-run')!.click()
     await flushPromises()
     expect(importCsv).toHaveBeenCalledWith('Client', 'name;Nom\nx;y\n', 'update')
+  })
+
+  it('refuse la boîte si le grant d’import manque', async () => {
+    const importCsv = vi.fn(async () => ({ results: [], done: 0, failed: 0 }))
+    const d = open({ ...CLIENT, rights: { ...RIGHTS, import: 'none' } }, importCsv)
+    await d.setProps({ visible: true } as never)
+    expect(q('import-mode')).toBeNull()
+    await choose('Nom\nA\n')
+    expect((q('import-run') as HTMLButtonElement).disabled).toBe(true)
+    q('import-run')!.click()
+    await flushPromises()
+    expect(importCsv).not.toHaveBeenCalled()
   })
 })

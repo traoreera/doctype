@@ -25,6 +25,8 @@ export interface HttpRequest {
    * Un échec reste du JSON : le serveur répond une erreur ordinaire, et `bytes` n'est pas rempli.
    */
   binary?: true
+  /** Envoie les cookies (refresh HttpOnly) ; requis pour la session web. */
+  credentials?: RequestCredentials
 }
 
 export interface HttpResponse {
@@ -65,7 +67,7 @@ export class FetchTransport implements Transport {
   constructor(private readonly fetchImpl: typeof fetch = (...a) => fetch(...a)) {}
 
   async request(req: HttpRequest): Promise<HttpResponse> {
-    const init: RequestInit = { method: req.method, headers: req.headers, signal: req.signal ?? null }
+    const init: RequestInit = { method: req.method, headers: req.headers, signal: req.signal ?? null, credentials: req.credentials }
     // Un formulaire multipart (téléversement) part tel quel : le navigateur pose lui-même l'en-tête avec sa frontière.
     if (req.body !== undefined) init.body = typeof FormData !== 'undefined' && req.body instanceof FormData ? req.body : JSON.stringify(req.body)
     let res: Response
@@ -103,7 +105,7 @@ export class FetchTransport implements Transport {
   async stream(req: HttpRequest, onText: (text: string) => void): Promise<{ status: number }> {
     let res: Response
     try {
-      res = await this.fetchImpl(req.url, { method: req.method, headers: req.headers, signal: req.signal ?? null })
+      res = await this.fetchImpl(req.url, { method: req.method, headers: req.headers, signal: req.signal ?? null, credentials: req.credentials })
     } catch (e) {
       if (e instanceof DOMException && e.name === 'AbortError') throw e
       throw new NetworkError('Le serveur est injoignable', e)

@@ -122,15 +122,15 @@ try {
     await r.shot(page, 'platform-03-mes-modules')
   }, page)
 
-  await r.step('prendre un module gratuit : la page se recharge et le dit pris', async () => {
+  await r.step('prendre un module gratuit : la session se renouvelle sans recharger la page', async () => {
+    await page.evaluate(() => (window.__sameModulesPage = true))
     await page.locator('[data-module="crm"] [data-testid="module-take"]').click()
     await page.waitForFunction(() => {
       const s = document.querySelector('[data-module="crm"] [data-testid="module-status"]')
       return s && /Accessible|Actif|Pris/.test(s.textContent ?? '')
     }, null, { timeout: 10_000 })
     await page.locator('[data-module="crm"] [data-testid="module-drop"]').waitFor({ timeout: 10_000 })
-    // La page se recharge d'elle-même (droits et espaces changent) : on attend ce rechargement avant la suite.
-    await page.waitForEvent('load', { timeout: 10_000 })
+    assert(await page.evaluate(() => window.__sameModulesPage === true), 'la page devrait suivre le changement de droits sans rechargement')
     await page.locator('[data-module="caisse"] [data-testid="module-subscribe"]').waitFor()
     await r.shot(page, 'platform-04-crm-pris')
   }, page)

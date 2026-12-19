@@ -23,8 +23,8 @@ Légende : **✔** fait (palier 20 % ou phase A) · **A-F** planifié au palier 
 | Texte, nombre, date, case à cocher, liste, lien, table (8 types) | ✔ |
 | Décimal exact | ✔ (A) |
 | Valeur par défaut, obligatoire, masqué, lecture seule, description | ✔ |
-| Conditions `depends_on` / `mandatory_depends_on` / `read_only_depends_on`, dans les lignes | ◐ (recompte du 22 oct. : `read_only_depends_on` est refusé dans les lignes) |
-| Sections, colonnes, sections repliables | ◐ (recompte du 22 oct. : le repli d'une section n'a aucun test dans le Desk) |
+| Conditions `depends_on` / `mandatory_depends_on` / `read_only_depends_on`, dans les lignes | ✔ (9 déc., palier 90 N1 : `read_only_depends_on` accepté dans les lignes, `schema.py` + `test_row_conditions.py`) |
+| Sections, colonnes, sections repliables | ✔ (9 déc., palier 90 N1 : le repli de la fiche est testé — clic, `aria-expanded`, état initial — `formview.spec.ts`) |
 | Numérotation par série, `hash` | ✔ |
 | Documents enfants (tables) | ✔ |
 | Soumission, annulation, amendement | ✔ (A) |
@@ -42,7 +42,7 @@ Légende : **✔** fait (palier 20 % ou phase A) · **A-F** planifié au palier 
 | Champs modifiables après soumission (`allow_on_submit`) | ✔ (H2) |
 | Règles de nommage : par champ, par saisie, par format | ✔ (H2 : `field`, `prompt`, `series`, `owner`) |
 | DocType unique (Single : réglages) | ✔ (H) |
-| DocType arborescent (Tree) | ◐ (I ; recompte du 22 oct. : rien ne refuse une boucle, pas d'arbre de plus de 200 nœuds) |
+| DocType arborescent (Tree) | ✔ (9 déc., palier 90 N1 : boucle et profondeur > 200 refusées à l'écriture — `tree_cycle`/`tree_too_deep`, `document.py` ; les cycles restants, données anciennes, sont rendus en racines) |
 | Renommer un document (et suivre ses liens) | ✔ (H2) |
 | Dupliquer un document | ✔ (H2) |
 | Niveaux de permission par champ (permlevel), masquage de champs | ✔ (F, 24 nov. : par GRANT et non par niveau, `process/champs-reserves.md` ; le décompte de ce fichier n'a pas été refait) |
@@ -123,7 +123,7 @@ Légende : **✔** fait (palier 20 % ou phase A) · **A-F** planifié au palier 
 | Rapports envoyés par e-mail | K |
 | Import CSV avec rapport d'erreurs | ✔ (programme groupe 2, élément 5 : créer ou mettre à jour, une ligne = un document par la porte ordinaire, rapport ligne à ligne ; pas en tâche de fond, 1000 lignes au plus) |
 | Export de données | ✔ (C : CSV) |
-| Clés d'API (clé + secret par utilisateur) | M |
+| Clés d'API (clé + secret par utilisateur) | ✔ (9 déc., palier 90 N2 : `apikeys.py` + table `xdt_api_key` — empreinte SHA-256 seule, secret rendu une fois ; `Bearer xdtk_…` sur les routes HTTP via `http_context`, droits = grants du propriétaire redemandés à `xauth.user.permissions` ; gestion `/api-keys`. Preuves : `test_apikeys.py`, `test_apikeys_api.py`) |
 | API REST documentée | ✔ (I : page « Documentation de l'API », générée de la définition de chaque type) |
 
 ### Personnalisation
@@ -132,7 +132,7 @@ Légende : **✔** fait (palier 20 % ou phase A) · **A-F** planifié au palier 
 |---|---|
 | Champs personnalisés (ajout par site sur un DocType existant) | ◐ (D26 : ajoutés par un PLUGIN, `process/extensions.md` ; pas encore par un administrateur, sans code) |
 | Propriétés modifiées par site (« property setter ») | ✔ (C4 : libellé, description, masqué, disposition ; obligatoire, lecture seule et défaut APPLIQUÉS par le serveur, réservés à qui écrit tout le type ; pas les options d'un Select ni les propriétés de liste) |
-| Formulaire personnalisable (écran) | ◐ (« Habiller » ; recompte du 22 oct. : le chemin de la fiche n'a aucun test dans le Desk) |
+| Formulaire personnalisable (écran) | ✔ (9 déc., palier 90 N1 : le chemin de la fiche habillée est testé — champ ajouté et disposition appliqués via `/meta` ; `formview.spec.ts`) |
 | Éditeur de DocType dans le Desk | L |
 | Formats d'impression et papier à en-tête | ◐ (`process/impression.md` : vocabulaire de blocs fermé, gabarit livré par un plugin, celui de l'organisation, le fabriqué à défaut ; papier à en-tête image ou fond PDF. Pas encore : l'éditeur à l'écran, le DocType `Letter Head` livré) |
 | Impression PDF | ✔ (routes `/print/…` et `/print/…/pdf`, actions IPC, moteur PlutoPrint par l'extra `[pdf]` ; Desk : « Imprimer… » du menu « ⋯ » de la fiche, aperçu, choix du gabarit, téléchargement du PDF du serveur. Preuve en Chromium : `ui/e2e/print.e2e.mjs`) |
@@ -167,6 +167,29 @@ que « DocType virtuel » (bonus). Dénominateur : **87**.
 | ◐ fait en partie | 9 | 10 % |
 | non fait | 14 | 16 % |
 | **Avancement, en comptant une ligne partielle pour une demi-ligne** | **68,5** | **79 %** |
+
+**9 décembre 2026 — recompte adversarial (N0 du palier 90, `palier90.md`)** : chaque ligne ◐, non faite et touchée depuis le 22 octobre a été
+revérifiée contre le code ET les tests. Nouveau décompte : **70 ✔, 9 ◐, 8 non faits → 74,5 / 87 = 85,6 %** (environ 86 %).
+
+Passées à ✔ : corbeille (2 nov.), étiquettes, permissions utilisateur, partage, import CSV (26 oct.), impression PDF (28 oct.), et trois
+lignes restées « D/E » : **workflow** (62 tests dans `test_workflow.py`, exécution des transitions dans `document.py`, constructeur dans le
+Desk), **tâches planifiées** (`jobs.py`, jobs récurrents, `JobsView`), **webhooks sortants** (xflow : `services/webhooks.py`, signatures
+vérifiées par `test_xflow_webhook_signature.py`).
+
+Nouvelles ◐ : **éditeur de DocType** — le mode développeur existe (`devtools.py`, `DoctypeBuilderView`, `check` qui juge une définition
+comme au chargement) mais il PRODUIT du YAML à poser dans un plugin, il n'enregistre rien (décision §3.5 de `programme.md` : une définition
+vit dans un plugin, avec ses grants). Fonction présente, persistance absente par dessein.
+
+Confirmées ◐ : conditions dans les lignes (`read_only_depends_on` toujours refusé, `schema.py`), sections repliables (repli testé dans le
+Form Builder, toujours pas sur la fiche), DocType Tree (les cycles sont rendus en racines sans boucler — `test_tree.py`, mais rien ne refuse
+une boucle à l'écriture et aucune borne de profondeur), constructeur de rapports (pas de requête saisie), journal d'activité (pas de
+journal des lectures), champs personnalisés (par plugin D26, pas par un administrateur), « Habiller » (éditeur et logique testés dans
+`overrideprops.spec.ts` / `formbuilderview.spec.ts`, le chemin fiche complet reste à prouver), formats d'impression (**`Letter Head`
+toujours absent** des DocTypes de `system_plugin_dir` — mécanisme écrit, DocType non livré), journal d'accès et d'audit (pas de journal
+des lectures).
+
+Restées non faites (8) : droits d'export/import/impression/e-mail par DocType, vue Image/Galerie, rapports requête fournis par un plugin,
+règles d'assignation automatique, documents récurrents, rapports envoyés par e-mail, clés d'API, traductions (écran).
 
 **28 octobre** : les deux lignes d'impression quittent « non fait » (`process/impression.md`, étapes 1 à 5 de
 son §11). « Impression PDF » passe à ✔ : les routes, les actions, l'extra `[pdf]` avec son test fumigène en CI,
@@ -214,11 +237,11 @@ L'inventaire du §2 est le mien (§1) : deux agents ont cherché les fonctionnal
 | Filtres sur les choix d'un Lien (link_filters / set_query) | ✔ (D29 : littéraux et `$champ`, vérifiés à l'écriture, autocomplétion filtrée ; pas de requête de plugin, `set_query`) |
 | Onglets de formulaire (Tab Break) | ✔ (24 oct. : `tab` par section, YAML et habillage d'organisation, erreurs par onglet ; pas d'onglets dans les lignes de table) |
 | Types de champ restants (code-barres, signature, autocomplétion, HTML, bouton) | non fait |
-| Intégrité liens/états (lien vers un annulé, annulation d'un document cité) | ◐ (C2 : `target_status` refusé à l'écriture, à la soumission et aux écritures `tx`, autocomplétion filtrée ; l'annulation d'un document CITÉ n'est pas refusée) |
+| Intégrité liens/états (lien vers un annulé, annulation d'un document cité) | ✔ (C2 + M2 : `target_status` refusé à l'écriture/soumission/`tx`, autocomplétion filtrée ; l'annulation d'un document CITÉ est refusée — `test_cancel_cited.py`, M2 du plan ERP) |
 | Tables dédiées, index par champ, synchronisation du schéma | non fait (phase B) |
 | Fixtures livrées par une app | non fait |
 | Règles de permission écrites par une app (has_permission, permission_query_conditions) | non fait |
-| Temps réel (rafraîchissement, notifications poussées) | non fait |
+| Temps réel (rafraîchissement, notifications poussées) | ✔ (9 déc. : `realtime.py` publie `doc.changed` par type — sans contenu, les droits tranchent à la relecture — et `bell.changed` personnel, relayés par `ext.pubsub`/xpulse en SSE ; `test_realtime.py`) |
 | Journal des erreurs et santé du système | non fait |
 | Limitation de débit de l'API | non fait |
 | Valeurs par défaut de session et d'utilisateur | non fait |
@@ -230,8 +253,12 @@ L'inventaire du §2 est le mien (§1) : deux agents ont cherché les fonctionnal
 | Fournisseur OAuth 2 | non fait |
 | Outils de diagnostic (Recorder, inspecteur de permissions) | non fait |
 
-**Sur l'inventaire élargi (87 + 32 = 119 lignes)** : 70 faites, 18 partielles, 31 non faites, soit **59 % en entier, 66 % avec les
-demi-lignes** (26 octobre : étiquettes, permissions utilisateur, partage, import CSV ; 24 octobre : filtres d'un Lien D29 et onglets de fiche, 66, 18, 35, 55 % et 63 % ; le 23 : 64, 18, 37, 54 % et 61 % ; le 22 : 60, 21, 38, 50 % et 59 %). Mêmes réserves qu'au §1 : la liste reste subjective et chaque ligne compte pour 1.
+**Sur l'inventaire élargi (87 + 32 = 119 lignes)** : **9 décembre, recompte partiel** — les angles morts revérifiés passent à ✔ (intégrité
+liens/états : annulation citée refusée ; temps réel : SSE `doc.changed`/`bell.changed`) et l'éditeur de DocType entre dans les partiels
+(mode développeur, YAML seul). Estimation : **~72 faites, ~17 partielles, ~30 non faites → ~62 % en entier, ~68 % avec les
+demi-lignes** (le recompte du 9 déc. n'a rejoué que les lignes que les phases récentes ont touchées, pas les 32 une à une).
+Historique : 26 octobre : 70 faites, 18 partielles, 31 non faites → 59 % / 66 % ; 22 octobre : 60, 21, 38 → 50 % / 59 %.
+Mêmes réserves qu'au §1 : la liste reste subjective et chaque ligne compte pour 1.
 
 ## 3. Ce qu'on retient pour 70 %
 

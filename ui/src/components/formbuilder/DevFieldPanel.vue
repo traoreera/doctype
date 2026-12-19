@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AutoComplete from 'primevue/autocomplete'
 import Button from 'primevue/button'
 import Checkbox from 'primevue/checkbox'
 import InputNumber from 'primevue/inputnumber'
@@ -20,8 +21,12 @@ const props = defineProps<{
   field: DevField
   /** Les autres champs du type : `options` d'un DynamicLink, et pour dire qu'un nom est pris. */
   siblings: string[]
-  /** Les types de document existants (cible d'un Link, type enfant d'une table). */
+  /** Les types de document existants (cible d'un Link, exclusions pour DynamicLink). */
   doctypes: { name: string; label: string }[]
+  /** Les types enfants (`istable`) de l'organisation : cibles possibles d'un champ Table. */
+  childTypes?: { name: string; label: string }[]
+  /** Le DocType édité est lui-même un type enfant : les propriétés de ligne refusées par le schéma sont grisées. */
+  istable?: boolean
   isPlaced: boolean
 }>()
 const emit = defineEmits<{
@@ -35,6 +40,11 @@ const emit = defineEmits<{
 }>()
 
 const TYPES = FIELD_GROUPS.map((g) => ({ label: g.label, items: g.types.map((type) => ({ value: type, label: type })) }))
+// Dans les lignes d'une table enfant, le schéma refuse Table (pas d'imbrication), Image et Attach (pas de fichiers).
+const CHILD_REFUSED = new Set(['Table', 'Image', 'Attach'])
+const typeOptions = computed(() =>
+  TYPES.map((g) => ({ ...g, items: g.items.map((it) => ({ ...it, disabled: props.istable === true && CHILD_REFUSED.has(it.value) })) })),
+)
 const kind = computed(() => optionsKind(props.field.fieldtype))
 const str = (key: string): string => (typeof props.field[key] === 'string' ? (props.field[key] as string) : '')
 const bool = (key: string): boolean => props.field[key] === true
@@ -54,15 +64,38 @@ function applyName(): void {
 
 const values = computed(() => (Array.isArray(props.field.options) ? (props.field.options as string[]).join('\n') : ''))
 const defaultText = computed(() => (props.field.default === undefined || props.field.default === null ? '' : String(props.field.default)))
-const FLAGS: { key: string; label: () => string }[] = [
+
+// Le type enfant d'une Table : autocomplétion sur les `istable` connus (ceux de l'organisation), saisie libre pour les autres
+// (un plugin peut fournir un type enfant que l'écran ne liste pas — le serveur seul connaît tout le registre).
+interface ChildOption { name: string; label: string }
+const childShown = ref<string | ChildOption | null>(null)
+const childOptions = ref<ChildOption[]>([])
+watch(() => props.field.options, (v) => {
+  const name = typeof v === 'string' ? v : ''
+  childShown.value = name ? (props.childTypes ?? []).find((d) => d.name === name) ?? name : null
+}, { immediate: true })
+function childInput(v: unknown): void {
+  childShown.value = v as string | ChildOption | null
+  const name = typeof v === 'string' ? v.trim() : ((v as ChildOption | null)?.name ?? '')
+  emit('patch', { options: name })
+}
+function childSelect(e: { value: ChildOption }): void {
+  childShown.value = e.value
+  emit('patch', { options: e.value.name })
+}
+function childComplete(e: { query: string }): void {
+  const q = e.query.trim().toLowerCase()
+  childOptions.value = (props.childTypes ?? []).filter((d) => !q || d.name.toLowerCase().includes(q) || d.label.toLowerCase().includes(q))
+}
+const FLAGS: { key: string; label: () => string; childOk?: false }[] = [
   { key: 'required', label: () => t.overrideProps.mandatory },
   { key: 'in_list_view', label: () => t.addedFields.inList },
   { key: 'read_only', label: () => t.overrideProps.readOnly },
   { key: 'hidden', label: () => t.overrideProps.hidden },
-  { key: 'unique', label: () => t.devBuilder.unique },
-  { key: 'set_only_once', label: () => t.devBuilder.setOnlyOnce },
-  { key: 'allow_on_submit', label: () => t.devBuilder.allowOnSubmit },
-  { key: 'no_copy', label: () => t.devBuilder.noCopy },
+  { key: 'unique', label: () => t.devBuilder.unique, childOk: false }, // une ligne n'a pas d'identité propre (schéma)
+  { key: 'set_only_once', label: () => t.devBuilder.setOnlyOnce, childOk: false },
+  { key: 'allow_on_submit', label: () => t.devBuilder.allowOnSubmit, childOk: false },
+  { key: 'no_copy', label: () => t.devBuilder.noCopy, childOk: false },
 ]
 </script>
 
@@ -71,7 +104,7 @@ const FLAGS: { key: string; label: () => string }[] = [
     <p class="wf-kicker">{{ t.devBuilder.field }}</p>
     <h2 class="wf-panel-title" data-testid="fb-panel-title">{{ field.label || field.fieldname }}</h2>
 
-    <div class="fb-moves" role="group" :aria-label="t.formBuilder.move">
+    <div v-if="istable !== true" class="fb-moves" role="group" :aria-label="t.formBuilder.move">
       <template v-if="isPlaced">
         <Button icon="pi pi-arrow-up" text rounded severity="secondary" size="small" :aria-label="t.formBuilder.up" :title="t.formBuilder.up" @click="emit('nudge', 'up')" />
         <Button icon="pi pi-arrow-down" text rounded severity="secondary" size="small" :aria-label="t.formBuilder.down" :title="t.formBuilder.down" @click="emit('nudge', 'down')" />
@@ -99,11 +132,12 @@ const FLAGS: { key: string; label: () => string }[] = [
       <Select
         input-id="dev-type"
         :model-value="field.fieldtype"
-        :options="TYPES"
+        :options="typeOptions"
         option-label="label"
         option-value="value"
         option-group-label="label"
         option-group-children="items"
+        option-disabled="disabled"
         size="small"
         data-testid="dev-type"
         @update:model-value="emit('retype', $event)"
@@ -114,21 +148,41 @@ const FLAGS: { key: string; label: () => string }[] = [
       <span>{{ t.addedFields.options }}</span>
       <Textarea id="dev-values" :model-value="values" rows="4" auto-resize data-testid="dev-values" @update:model-value="emit('patch', { options: ($event ?? '').split('\n').map((v: string) => v.trim()).filter(Boolean) })" />
     </label>
-    <label v-else-if="kind === 'doctype' || kind === 'child'" class="wf-field" for="dev-target">
-      <span>{{ kind === 'doctype' ? t.devBuilder.linkTarget : t.devBuilder.childType }}</span>
+    <label v-else-if="kind === 'doctype'" class="wf-field" for="dev-target">
+      <span>{{ t.devBuilder.linkTarget }}</span>
       <Select
-        v-if="kind === 'doctype'"
         input-id="dev-target"
         :model-value="str('options') || null"
         :options="doctypes"
         option-label="label"
         option-value="name"
         filter
+        show-clear
         size="small"
         data-testid="dev-target"
         @update:model-value="emit('patch', { options: $event ?? '' })"
       />
-      <InputText v-else id="dev-target" :model-value="str('options')" size="small" data-testid="dev-target" @update:model-value="emit('patch', { options: $event ?? '' })" />
+    </label>
+    <label v-else-if="kind === 'child'" class="wf-field" for="dev-target">
+      <span>{{ t.devBuilder.childType }}</span>
+      <AutoComplete
+        :model-value="childShown"
+        :suggestions="childOptions"
+        option-label="label"
+        complete-on-focus
+        dropdown
+        size="small"
+        input-id="dev-target"
+        data-testid="dev-target"
+        @update:model-value="childInput"
+        @complete="childComplete"
+        @option-select="childSelect"
+      >
+        <template #option="{ option }">
+          <span>{{ option.label }}</span>
+          <small v-if="option.label !== option.name" class="desk-muted" style="margin-left: 0.5rem">{{ option.name }}</small>
+        </template>
+      </AutoComplete>
     </label>
     <label v-else-if="kind === 'typeField'" class="wf-field" for="dev-typefield">
       <span>{{ t.devBuilder.typeField }}</span>
@@ -143,29 +197,33 @@ const FLAGS: { key: string; label: () => string }[] = [
       <InputNumber input-id="dev-stars" :model-value="typeof field.stars === 'number' ? field.stars : null" :min="1" :max="10" size="small" @update:model-value="emit('patch', { stars: $event ?? undefined })" />
     </label>
 
-    <h3 class="wf-section">{{ t.devBuilder.behaviour }}</h3>
-    <label v-for="flag in FLAGS" :key="flag.key" class="wf-check">
-      <Checkbox :model-value="bool(flag.key)" binary :input-id="`dev-${flag.key}`" :data-testid="`dev-${flag.key}`" @update:model-value="emit('patch', { [flag.key]: $event === true })" />
-      <span>{{ flag.label() }}</span>
-    </label>
-    <label class="wf-field" for="dev-default">
-      <span>{{ t.overrideProps.default }}</span>
-      <InputText id="dev-default" :model-value="defaultText" size="small" :placeholder="field.fieldtype === 'Date' ? 'today' : ''" data-testid="dev-default" @update:model-value="emit('patch', { default: typedDefault(field.fieldtype, $event ?? '') })" />
-    </label>
-    <label class="wf-field" for="dev-description">
-      <span>{{ t.formBuilder.description }}</span>
-      <InputText id="dev-description" :model-value="str('description')" size="small" @update:model-value="emit('patch', { description: $event ?? '' })" />
-    </label>
+    <details class="fb-fold" open>
+      <summary class="fb-fold-title">{{ t.devBuilder.behaviour }}</summary>
+      <label v-for="flag in FLAGS" :key="flag.key" class="wf-check">
+        <Checkbox :model-value="bool(flag.key)" binary :input-id="`dev-${flag.key}`" :data-testid="`dev-${flag.key}`" :disabled="props.istable === true && flag.childOk === false" @update:model-value="emit('patch', { [flag.key]: $event === true })" />
+        <span>{{ flag.label() }}</span>
+      </label>
+      <label class="wf-field" for="dev-default">
+        <span>{{ t.overrideProps.default }}</span>
+        <InputText id="dev-default" :model-value="defaultText" size="small" :placeholder="field.fieldtype === 'Date' && props.istable !== true ? 'today' : ''" data-testid="dev-default" @update:model-value="emit('patch', { default: typedDefault(field.fieldtype, $event ?? '') })" />
+      </label>
+      <label class="wf-field" for="dev-description">
+        <span>{{ t.formBuilder.description }}</span>
+        <InputText id="dev-description" :model-value="str('description')" size="small" @update:model-value="emit('patch', { description: $event ?? '' })" />
+      </label>
+    </details>
 
-    <h3 class="wf-section">{{ t.devBuilder.conditions }}</h3>
-    <label v-for="key in ['depends_on', 'mandatory_depends_on', 'read_only_depends_on']" :key="key" class="wf-field" :for="`dev-${key}`">
-      <span>{{ t.devBuilder.condition[key] }}</span>
-      <InputText :id="`dev-${key}`" :model-value="str(key)" size="small" placeholder="statut == 'Ouvert'" @update:model-value="emit('patch', { [key]: $event ?? '' })" />
-    </label>
-    <label class="wf-field" for="dev-fetch">
-      <span>{{ t.devBuilder.fetchFrom }}</span>
-      <InputText id="dev-fetch" :model-value="str('fetch_from')" size="small" placeholder="client.ville" @update:model-value="emit('patch', { fetch_from: $event ?? '' })" />
-    </label>
+    <details class="fb-fold">
+      <summary class="fb-fold-title">{{ t.devBuilder.conditions }}</summary>
+      <label v-for="key in ['depends_on', 'mandatory_depends_on', 'read_only_depends_on']" :key="key" class="wf-field" :for="`dev-${key}`">
+        <span>{{ t.devBuilder.condition[key] }}</span>
+        <InputText :id="`dev-${key}`" :model-value="str(key)" size="small" placeholder="statut == 'Ouvert'" @update:model-value="emit('patch', { [key]: $event ?? '' })" />
+      </label>
+      <label class="wf-field" for="dev-fetch">
+        <span>{{ t.devBuilder.fetchFrom }}</span>
+        <InputText id="dev-fetch" :model-value="str('fetch_from')" size="small" placeholder="client.ville" @update:model-value="emit('patch', { fetch_from: $event ?? '' })" />
+      </label>
+    </details>
 
     <Button :label="t.devBuilder.removeField" icon="pi pi-trash" severity="danger" text size="small" data-testid="dev-remove" @click="emit('remove')" />
   </div>

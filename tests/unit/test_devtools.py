@@ -75,7 +75,10 @@ class TestCheck:
         assert got["doctype"] == "Ticket"
         assert parse_definition(yaml.safe_load(got["yaml"])) == parse_definition(new_type())  # le YAML se relit en la même définition
         assert "required: true" in got["yaml"] and "Sujet" in got["yaml"] and "naming" not in got["yaml"]  # sans les valeurs par défaut
-        assert got["grants"] == ["shop:ticket:delete", "shop:ticket:read", "shop:ticket:write"]
+        assert got["grants"] == [
+            "shop:ticket:delete", "shop:ticket:email", "shop:ticket:export", "shop:ticket:import",
+            "shop:ticket:print", "shop:ticket:read", "shop:ticket:write",
+        ]
         with pytest.raises(DoctypeError):
             svc._doctype("Ticket")  # rien n'a été enregistré
 

@@ -130,6 +130,13 @@ class DocTypeChannel:
             self._log.info("workspaces registered by plugin", plugin=owner, workspaces=names)
         return names
 
+    def load_reports(self, owner: str, directory: str | Path) -> list[str]:
+        """Les rapports de données fournis par un plugin (`reports/*.yaml`) ; à charger après ses DocTypes."""
+        names = self._registry.load_reports(Path(directory), owner=owner)
+        if self._log is not None:
+            self._log.info("reports registered by plugin", plugin=owner, reports=names)
+        return names
+
     def load_translations(self, owner: str, directory: str | Path) -> list[str]:
         """Les catalogues de traduction de ce plugin (`<dossier>/fr.yaml`, `en.yaml`… : translations.py), retirés avec lui. Tout ou rien ;
         un dossier absent n'est pas une faute (un plugin peut n'avoir rien à traduire). Rend les langues chargées."""

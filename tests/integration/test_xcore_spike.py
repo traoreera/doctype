@@ -35,6 +35,18 @@ async def plugin_state(host, name="xcore-doctype") -> str | None:
 EXPECTED_ROUTES = sorted(
     f"{op} /app/xcore-doctype{path}"
     for op, path in [
+        ("GET", "/api-keys"),
+        ("POST", "/api-keys"),
+        ("DELETE", "/api-keys/{key_id}"),
+        ("GET", "/doctype-definitions"),
+        ("POST", "/doctype-definitions/check"),
+        ("PUT", "/doctype-definitions"),
+        ("DELETE", "/doctype-definitions/{doctype}"),
+        ("GET", "/translations/{language}"),
+        ("PUT", "/translations/{language}"),
+        ("DELETE", "/translations/{language}"),
+        ("GET", "/reports"),
+        ("GET", "/reports/{report_name}"),
         ("GET", "/meta"),
         # Sauvegarde et restauration par organisation (process/sauvegarde.md).
         ("POST", "/backups/run"),
@@ -128,6 +140,11 @@ EXPECTED_ROUTES = sorted(
         ("GET", "/devtools/doctype/{doctype}"),
         ("POST", "/devtools/check"),
         ("DELETE", "/doc/{doctype}/{name}"),
+        # Sauvegardes (e72e861) : l'écran /backups les déclenche, les liste et les restaure.
+        ("DELETE", "/backups/{name}"),
+        ("GET", "/backups/download/{name}"),
+        ("POST", "/backups/run"),
+        ("POST", "/backups/restore"),
         # Tâches de fond (traoreera/doctype#71) : lire leur état, relancer un échec. Rien ne se dépose par HTTP.
         ("GET", "/jobs"),
         ("GET", "/jobs/{job_id}"),
@@ -284,7 +301,8 @@ async def test_c4_token_without_tenant_claim_refused(host):
     t = host.token(tenant=None)
     r = await host.http("GET", "/meta", token=t)
     assert r.status_code == 403 and refusal_code(r) == "tenant_claim_required"
-    assert await host.action_refusal("meta.list", {}, token=t) == (403, "tenant_claim_required")
+    # La route IPC est publique pour le middleware (`/app/ipc/*`) : c'est elle qui refuse un jeton sans tenant, comme un jeton absent.
+    assert await host.action_refusal("meta.list", {}, token=t) == (401, "authentication_required")
 
 
 @pytest.mark.parametrize("bad", ["public", "information_schema", "pg_catalog", "a b", "x" * 64])

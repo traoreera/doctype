@@ -204,6 +204,51 @@ describe('ce que le Desk lit de l’hôte', () => {
   })
 })
 
+describe('visibilité des extensions (droits du module)', () => {
+  const listCtx = { doctype: 'Customer', meta: CUSTOMER, names: ['c1'] }
+  const formCtx = { doctype: 'Customer', name: 'c1', record: null, meta: CUSTOMER, values: {} }
+
+  function populated(host: ExtensionHost) {
+    host.handle('sales').form.action({ doctype: 'Customer', label: 'A', run: () => {} })
+    host.handle('sales').form.panel({ doctype: 'Customer', component: Dummy })
+    host.handle('sales').list.action({ doctype: 'Customer', label: 'L', run: () => {} })
+    host.handle('sales').list.rowAction({ doctype: 'Customer', label: 'R', run: () => {} })
+    host.handle('sales').sidebar.add({ label: 'Pipeline', to: '/x/sales/pipeline' })
+    host.handle('sales').commands.add({ label: 'Cmd', run: () => {} })
+    host.handle('sales').blocks.add('pipeline', Dummy)
+    host.handle('hr').sidebar.add({ label: 'RH', to: '/x/hr/home' })
+  }
+
+  it('avant le verdict du serveur, tout est visible ; une fois la liste connue, l’extension masquée disparaît de partout', () => {
+    const { host } = makeHost()
+    populated(host)
+    expect(host.isVisible('sales')).toBe(true) // visible === null : pas encore filtré
+    expect(host.formActions(formCtx)).toHaveLength(1)
+    expect(host.sidebarLinks(null).map((l) => l.label)).toEqual(['Pipeline', 'RH'])
+    expect(host.commands()).toHaveLength(1)
+    expect(host.block('sales.pipeline')).toBeDefined()
+
+    host.setVisibility(['hr'])
+    expect(host.isVisible('sales')).toBe(false)
+    expect(host.formActions(formCtx)).toEqual([])
+    expect(host.formPanels(formCtx)).toEqual([])
+    expect(host.listActions(listCtx)).toEqual([])
+    expect(host.listPageActions(listCtx)).toEqual([])
+    expect(host.rowActions({ ...listCtx, record: {} as DocRecord })).toEqual([])
+    expect(host.hasRowActions({ doctype: 'Customer', meta: CUSTOMER })).toBe(false)
+    expect(host.hasListActions({ doctype: 'Customer', meta: CUSTOMER })).toBe(false)
+    expect(host.sidebarLinks(null).map((l) => l.label)).toEqual(['RH'])
+    expect(host.commands()).toEqual([])
+    // Le bloc masqué ne laisse même pas l'encart « introuvable » : il n'existe pas.
+    expect(host.block('sales.pipeline')).toBeUndefined()
+    expect(host.sidebarLinks('sales')).toEqual([])
+
+    host.setVisibility(null) // 404 : vieil endpoint, on retombe sur l'ancien comportement
+    expect(host.formActions(formCtx)).toHaveLength(1)
+    expect(host.sidebarLinks(null)).toHaveLength(2)
+  })
+})
+
 describe('config.json et le client du plugin', () => {
   it('ne garde que des extensions bien formées, servies par la même origine', () => {
     const href = 'https://erp.example.com/app/xcore-doctype/desk/'

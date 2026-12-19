@@ -46,6 +46,10 @@ describe('règles de format (miroir du serveur)', () => {
     ['email', 'alice@example.org', true], ['email', 'a@b', false], ['email', 'a b@c.fr', false], ['email', 'a@c.fr,b@c.fr', false],
     ['phone', '+33 6 12 34 56 78', true], ['phone', '12', false], ['phone', 'abc', false], ['phone', '+33 (0)1; DROP', false],
     ['url', 'https://exemple.fr/x?y=1', true], ['url', 'HTTP://EXEMPLE.FR', true], ['url', 'javascript:alert(1)', false], ['url', 'ftp://x.fr', false], ['url', 'https://a b.fr', false],
+    ['ean13', '5901234123457', true], ['ean13', '5901234123458', false], ['ean13', '590123412345', false], ['ean13', '590123412345X', false],
+    ['upc', '036000291452', true], ['upc', '036000291453', false], ['upc', '0360002914523', false],
+    ['code39', 'A-1 $/+%', true], ['code39', 'abc', false], ['code39', 'héllo', false], ['code39', 'x'.repeat(49), false],
+    ['code128', 'Lot-42!', true], ['code128', 'héllo', false], ['code128', 'x'.repeat(49), false],
   ] as const)('%s %j -> %s', (format, value, ok) => {
     expect(isValidFormat(format, value)).toBe(ok)
   })
@@ -62,6 +66,7 @@ describe('règles de format (miroir du serveur)', () => {
     expect(hrefFor('url', 'javascript:alert(1)')).toBeNull()
     expect(hrefFor(undefined, 'https://x.fr')).toBeNull()
     expect(hrefFor('email', 'pas un courriel')).toBeNull()
+    expect(hrefFor('ean13', '5901234123457')).toBeNull() // un code-barres est une valeur, pas un lien
   })
 })
 

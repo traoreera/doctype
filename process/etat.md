@@ -83,7 +83,7 @@ quand un paiement est soumis). Il faut donc §2.1 d'abord, puis la logique : reg
 négatif sous concurrence, contre-écritures à l'annulation. Le gabarit existe
 (`tests/support/plugins/stock/src/ledger.py`), c'est un module par domaine.
 
-### 2.4 Les états ne sont pas représentables
+### 2.4 Les états ne sont pas représentables — **résolu le 12 déc.**
 
 `aggregate` ne groupe que sur **un** champ. Une balance générale ou une balance de stock est une matrice
 **compte × période** ou **article × entrepôt**. Aucun écran déclaratif ne l'exprime, et l'explosion d'une
@@ -94,7 +94,10 @@ trois extensions JavaScript (ce serait l'erreur qu'on vient d'éviter avec le ma
 deux champs et un type de vue « rapport mesuré »** dans le moteur. Après quoi ces états sont du YAML. Resteraient
 en JS trois écrans, pas trois plugins : le lettrage des paiements, l'explosion de nomenclature, la téléphonie.
 
-**Tranché le 27 octobre** (`programme.md` §3.7) : ce sera dans le moteur. Indépendant des deux décisions ci-dessus.
+**Fait le 12 déc. 2026** (décision du 27 oct., `programme.md` §3) : `group_by` + `group_by2` dans `/aggregate`
+(la fenêtre `periods` se comble pour chaque valeur de l'autre axe, borne sur le produit des cardinalités), vue
+`views.matrix` déclarée en YAML et écran Matrice du Desk (tableau croisé, totaux, export CSV). Les balances du
+plan ERP sont désormais du YAML ; restent en JavaScript les trois écrans cités.
 
 ### 2.5 Le reste, connu et chiffré
 

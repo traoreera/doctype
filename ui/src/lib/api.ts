@@ -1,4 +1,4 @@
-import type { AggregateQuery, AggregateResult, AssignmentItem, AssignmentStatus, AttachmentItem, AvailableMappings, AvailableTransitions, BulkResult, Collab, CommentItem, Connection, DetachTarget, DocData, DocRecord, DocTypeMeta, DocTypeSummary, FieldBase, FileLibraryQuery, FileLibraryResult, FileLink, FileMeta, Filters, FormOverride, GlobalSearchItem, HistoryResult, ImportResult, Job, JobStatus, LayoutScope, ListQuery, ListResult, MappedDraft, OrgPreferences, Person, PrintedDocument, PrintOverride, PrintTemplates, SavedView, SavedViewInput, SearchItem, SharedDoc, SharesResult, TagCount, TrashResult, TreeResult, WorkflowDef, WorkflowOverride, Workspace, WorkspaceOverride } from './types'
+import type { AggregateQuery, AggregateResult, AssignmentItem, AssignmentStatus, AttachmentItem, AvailableMappings, AvailableTransitions, BulkResult, Collab, CommentItem, Connection, DetachTarget, DocData, DocRecord, DocTypeMeta, DocTypeSummary, FieldBase, FileLibraryQuery, FileLibraryResult, FileLink, FileMeta, Filters, FormOverride, GlobalSearchItem, HistoryResult, ImportResult, Job, JobStatus, LayoutScope, ListQuery, ListResult, MappedDraft, OrgPreferences, Person, PluginReportResult, PrintedDocument, PrintOverride, PrintTemplates, SavedView, SavedViewInput, SearchItem, SharedDoc, SharesResult, TagCount, TrashResult, TreeResult, WorkflowDef, WorkflowOverride, Workspace, WorkspaceOverride } from './types'
 import { language } from '@/i18n'
 import type { HttpMethod, HttpResponse, Transport } from './transport'
 import type { DevDefinition } from './doctypebuilder'
@@ -118,6 +118,11 @@ export class ApiClient {
     return this.call('GET', '/workspaces')
   }
 
+  /** Les extensions JavaScript du Desk (D28) que l'appelant peut voir : le serveur ne garde que celles de son plugin en écriture. */
+  deskExtensions(): Promise<{ items: string[] }> {
+    return this.call('GET', '/extensions')
+  }
+
   meta(doctype: string): Promise<DocTypeMeta> {
     return this.call('GET', `/meta/${encodeURIComponent(doctype)}`)
   }
@@ -156,6 +161,7 @@ export class ApiClient {
   aggregate(doctype: string, q: AggregateQuery = {}): Promise<AggregateResult> {
     const params = new URLSearchParams()
     if (q.group_by) params.set('group_by', q.group_by)
+    if (q.group_by2) params.set('group_by2', q.group_by2)
     if (q.bucket) params.set('bucket', q.bucket)
     if (q.metrics?.length) params.set('metrics', q.metrics.join(','))
     if (q.filters && Object.keys(q.filters).length) params.set('filters', JSON.stringify(q.filters))
@@ -296,6 +302,59 @@ export class ApiClient {
   /** Mode développeur : juger une définition comme au chargement d'un plugin (rien n'est enregistré) ; rend son YAML et les grants qu'elle cite. */
   devCheck(definition: DevDefinition): Promise<{ doctype: string; yaml: string; grants: string[] }> {
     return this.call('POST', '/devtools/check', { body: { definition } })
+  }
+
+  /** Les DocTypes que l'organisation a définis dans le Desk. */
+  customDocTypes(): Promise<{ items: { name: string; definition: DevDefinition }[] }> {
+    return this.call('GET', '/doctype-definitions')
+  }
+
+  /** Vérifie un DocType d'organisation et ses liens sans l'enregistrer. */
+  checkCustomDocType(definition: DevDefinition): Promise<{ name: string; views: string[]; grants: string[] }> {
+    return this.call('POST', '/doctype-definitions/check', { body: { definition } })
+  }
+
+  /** Enregistre un DocType pour cette organisation. */
+  saveCustomDocType(definition: DevDefinition): Promise<{ name: string; definition: DevDefinition; views: string[]; grants: string[] }> {
+    return this.call('PUT', '/doctype-definitions', { body: { definition } })
+  }
+
+  /** Supprime une définition organisationnelle encore inutilisée. */
+  deleteCustomDocType(doctype: string): Promise<void> {
+    return this.call('DELETE', `/doctype-definitions/${encodeURIComponent(doctype)}`)
+  }
+
+  /** Catalogue de plugin, surcharge de l'organisation et résultat combiné pour l'éditeur de traductions. */
+  tenantTranslations(language: string): Promise<{
+    language: string
+    inherited: { messages: Record<string, string>; context: Record<string, string> }
+    organization: { messages: Record<string, string>; context: Record<string, string> }
+    catalog: { messages: Record<string, string>; context: Record<string, string> }
+  }> {
+    return this.call('GET', `/translations/${encodeURIComponent(language)}`)
+  }
+
+  saveTenantTranslations(language: string, catalog: { messages: Record<string, string>; context: Record<string, string> }): Promise<{
+    language: string
+    inherited: { messages: Record<string, string>; context: Record<string, string> }
+    organization: { messages: Record<string, string>; context: Record<string, string> }
+    catalog: { messages: Record<string, string>; context: Record<string, string> }
+  }> {
+    return this.call('PUT', `/translations/${encodeURIComponent(language)}`, { body: { catalog } })
+  }
+
+  deleteTenantTranslations(language: string): Promise<void> {
+    return this.call('DELETE', `/translations/${encodeURIComponent(language)}`)
+  }
+
+  pluginReports(): Promise<{ items: { name: string; label: string; doctype: string; filters: string[]; page_size: number }[] }> {
+    return this.call('GET', '/reports')
+  }
+
+  runPluginReport(name: string, filters: Filters = {}, limit?: number, offset = 0): Promise<PluginReportResult> {
+    const query = new URLSearchParams({ filters: JSON.stringify(filters), offset: String(offset) })
+    if (limit !== undefined) query.set('limit', String(limit))
+    return this.call('GET', `/reports/${encodeURIComponent(name)}?${query}`)
   }
 
   /** Import CSV : un document par ligne (`insert` crée, `update` met à jour par la colonne `name`), compte rendu ligne à ligne. */

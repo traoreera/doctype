@@ -425,3 +425,46 @@ class _Links:
                 child = self._registry.get(ref_doctype).children[str(d.field_map[table].options)]
                 labels.append(f"{d.label or d.name} ({d.field_map[table].label or table} › {child.field_map[fieldname].label or fieldname})")
         return labels
+
+    async def _check_tree(
+        self, ctx: RequestContext, q: Query, compiled: CompiledDocType, clean: Mapping[str, Any], name: str | None,
+        old: Mapping[str, Any] | None,
+    ) -> None:
+        """Un `views.tree` : un parent qui créerait une boucle, ou un arbre plus profond que `MAX_TREE_DEPTH`, est refusé.
+
+        Seul un CHANGEMENT de parent se juge (comme les liens) : la valeur déjà en place n'est pas recontrôlée. La marche suit les
+        ancêtres du NOUVEAU parent ; un ancêtre illisible ou absent termine la marche — la forêt le rend racine à la lecture, on ne
+        refuse pas sur ce qu'on ne peut pas voir. `name` est `None` à la création (série non encore tirée) : un document qui n'existe
+        pas ne peut pas être son propre ancêtre, et un parent déjà profond est jugé pareil."""
+        views = compiled.definition.views
+        if views is None or views.tree is None:
+            return
+        parent_field = views.tree.parent
+        new_parent = clean.get(parent_field)
+        if not isinstance(new_parent, str) or not new_parent:
+            return
+        if old is not None and old.get(parent_field) == new_parent:
+            return
+        limit = _tree_depth_limit()
+        scope = scope_for(compiled.definition, ctx, "read")
+        cursor: str | None = new_parent
+        depth = 0
+        while cursor is not None:
+            if cursor == name:
+                raise ValidationFailed(details=[{"field": parent_field, "msg": "Ce parent créerait une boucle dans l'arborescence", "type": "tree_cycle"}])
+            depth += 1
+            if depth > limit:
+                raise ValidationFailed(details=[{"field": parent_field, "msg": f"Arbre trop profond : plus de {limit} niveaux", "type": "tree_too_deep"}])
+            node = await q.get(compiled.definition.name, cursor, scope=scope)
+            if node is None:
+                return
+            cursor = node.data.get(parent_field)
+            if not isinstance(cursor, str) or not cursor:
+                return
+
+
+def _tree_depth_limit() -> int:
+    """La borne, lue sur le paquet `document` à l'appel : les tests la remplacent (`monkeypatch`) sur l'ancien chemin plat."""
+    import xcore_doctype.document as _package
+
+    return int(getattr(_package, "MAX_TREE_DEPTH", MAX_TREE_DEPTH))

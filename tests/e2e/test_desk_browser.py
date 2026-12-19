@@ -40,8 +40,8 @@ PLUGIN_DIR = Path(xcore_doctype.__file__).parent / "plugin_dir"
 SECRET = "e2e-browser-secret"
 PREFIX = "/app/xcore-doctype"
 GRANTS = (
-    [f"sales:{t}:{a}" for t in ("customer", "country", "invoice") for a in ("read", "write", "delete")]
-    + [f"stock:{t}:{a}" for t in ("item", "warehouse", "stock_entry") for a in ("read", "write", "delete")]
+    [f"sales:{t}:{a}" for t in ("customer", "country", "invoice") for a in ("read", "write", "delete", "import", "export", "print", "email")]
+    + [f"stock:{t}:{a}" for t in ("item", "warehouse", "stock_entry") for a in ("read", "write", "delete", "import", "export", "print", "email")]
     + ["stock:stock_entry:submit", "stock:stock_entry:cancel", "stock:stock_ledger_entry:read", "stock:bin:read"]
     + [f"biblio:{t}:{a}" for t in ("livre", "emprunt") for a in ("read", "write", "delete")]
     + [f"flux:demande:{a}" for a in ("read", "write", "delete", "workflow_soumettre", "workflow_approuver", "workflow_refuser", "workflow_reprendre")]
@@ -78,15 +78,17 @@ def host(tmp_path, request):
     extensions = getattr(request, "param", {}).get("extensions")
     developer = getattr(request, "param", {}).get("developer", False)
     platform = getattr(request, "param", {}).get("platform", False)
-    mounted = getattr(request, "param", {}).get("mounted")
+    mounted = getattr(request, "param", {}).get("mounted")  # un chemin (`/erp`) : le Desk AUSSI monté hors du plugin (`mount_desk`)
     # Des plugins de test en plus, COPIÉS (ils peuvent écrire dans leur dossier : `mailer` y tient sa boîte d'envoi).
     extra_plugins = getattr(request, "param", {}).get("plugins", [])
     # Les droits que l'auth de test rend à `xauth.user.permissions` (identifiant -> grants) : ce qu'xflow redemande pour agir au nom
     # d'un utilisateur. Sans eux, une étape `doc.*` d'un flux échoue (« utilisateur inconnu »), comme avec un compte parti.
-    auth_grants = getattr(request, "param", {}).get("auth_grants")  # un chemin (`/erp`) : le Desk AUSSI monté hors du plugin (`mount_desk`)
+    auth_grants = getattr(request, "param", {}).get("auth_grants")
     config = hermetic_services(yaml.safe_load((ROOT / "integration.yaml").read_text()))  # jamais de Redis dans un test
     config["services"]["databases"]["default"]["url"] = f"sqlite+aiosqlite:///{tmp_path / 'e2e.db'}"
     config["tenancy"] = host_tenancy(config, enabled=True)
+    if mounted:  # un Desk monté hors du plugin sert aussi des fichiers statiques : xcore 2.11 exigerait sinon une identité
+        config["tenancy"]["public_paths"] = (*config["tenancy"].get("public_paths", ()), f"{mounted}/*")
     config["app"]["server"]["reload"] = False
     (tmp_path / "integration.yaml").write_text(yaml.safe_dump(config))
     # Le point d'entrée de l'hôte : écrit sur place (le `main.py` de la racine est local au développement, hors dépôt).

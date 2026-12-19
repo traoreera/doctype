@@ -32,7 +32,12 @@ async def test_the_permission_catalog_is_a_real_list_with_filters_sorting_and_ag
         names = [i["name"] for i in body["items"]]
         assert "iam:member:read" in names and "admin:*" in names and body["total"] == len(names) >= 20 and names == sorted(names)
         iam = (await api(h, "GET", "/list/Permission", adm, params={"filters": '{"plugin": "iam"}', "limit": 50})).json()
-        assert {i["name"] for i in iam["items"]} == {"iam:member:read", "iam:member:write", "iam:member:delete", "iam:permission:read", "iam:role:read", "iam:role:write", "iam:role:delete", "iam:profile:write", "iam:profile:delete"}
+        expected = {
+            "iam:member:read", "iam:member:write", "iam:member:delete", "iam:permission:read",
+            "iam:role:read", "iam:role:write", "iam:role:delete", "iam:profile:write", "iam:profile:delete",
+        }
+        expected.update(f"iam:{doctype}:{action}" for doctype in ("member", "permission", "role", "user_profile") for action in ("import", "export", "print", "email"))
+        assert {i["name"] for i in iam["items"]} == expected
         one = (await api(h, "GET", "/doc/Permission/iam:role:write", adm)).json()
         assert one["data"]["plugin"] == "iam" and one["data"]["tenant_grantable"] is False and one["name"] == "iam:role:write"
         found = (await api(h, "GET", "/search/Permission", adm, params={"q": "iam:role"})).json()
@@ -89,7 +94,9 @@ async def test_an_organisation_owner_manages_roles_and_the_platform_roles_are_re
         refused = await api(h, "PUT", f"/doc/Role/{theirs['user']['name']}", hers, json={"version": theirs["user"]["version"], "data": {"role_name": "user", "description": "piraté", "scope": "Plateforme"}})
         assert refused.status_code == 422 and "administrateur de la plateforme" in refused.text
         seen = {i["name"] for i in (await api(h, "GET", "/list/Permission", hers, params={"filters": '{"plugin": "iam"}'})).json()["items"]}
-        assert seen == {"iam:member:read", "iam:profile:write", "iam:profile:delete"}  # elle ne voit que ce qu'elle peut déléguer : gérer les accès ne l'est pas
+        expected_delegable = {"iam:member:read", "iam:profile:write", "iam:profile:delete"}
+        expected_delegable.update(f"iam:{doctype}:{action}" for doctype in ("member", "permission", "role", "user_profile") for action in ("import", "export", "print", "email"))
+        assert seen == expected_delegable  # seuls les grants délégables apparaissent au propriétaire
 
 
 async def test_roles_are_created_edited_and_deleted_through_the_desk_api_and_members_get_them(tmp_path):

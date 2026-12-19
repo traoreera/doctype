@@ -308,6 +308,8 @@ export interface CellState {
   required: boolean
   /** La condition `depends_on` est vraie (ou absente) : sinon la valeur ne part pas, elle ne correspond plus à la nature du document. */
   active: boolean
+  /** `read_only_depends_on` vraie sur l'état ENREGISTRÉ de la ligne et du parent : la cellule ne peut plus changer (miroir du serveur). */
+  readOnly: boolean
 }
 
 /** Ce que lit la condition d'un champ de ligne : la ligne elle-même, et les champs du parent sous `parent_<champ>`. */
@@ -317,14 +319,18 @@ export function rowContext(row: Row, parent: Values): Values {
   return ctx
 }
 
-/** Visibilité et obligation de chaque cellule d'une ligne : les règles du document (`fieldStates`), appliquées à la ligne et à son parent. */
-export function cellStates(child: ChildMeta, row: Row, parent: Values): Record<string, CellState> {
+/** Visibilité et obligation de chaque cellule d'une ligne : les règles du document (`fieldStates`), appliquées à la ligne et à son parent.
+ * `savedRow`/`savedParent` : la ligne et le document ENREGISTRÉS — `read_only_depends_on` s'y juge, comme `fieldStates` sur `saved`.
+ * Une ligne sans état enregistré (ajoutée, ou document neuf) est libre : le serveur ne protège que ce qui est déjà écrit. */
+export function cellStates(child: ChildMeta, row: Row, parent: Values, savedRow: Row | null = null, savedParent: Values = parent): Record<string, CellState> {
   const ctx = rowContext(row, parent)
+  const savedCtx = savedRow ? rowContext(savedRow, savedParent) : null
   const out: Record<string, CellState> = {}
   for (const f of child.fields) {
     const active = f.depends_on ? evaluate(f.depends_on, ctx) : true
     const mandatory = f.mandatory_depends_on ? evaluate(f.mandatory_depends_on, ctx) : false
-    out[f.fieldname] = { visible: !f.hidden && active, required: (f.required && active) || mandatory, active }
+    const readOnly = !!(f.read_only_depends_on && savedCtx && evaluate(f.read_only_depends_on, savedCtx))
+    out[f.fieldname] = { visible: !f.hidden && active, required: (f.required && active) || mandatory, active, readOnly }
   }
   return out
 }

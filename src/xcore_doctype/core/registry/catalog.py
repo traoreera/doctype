@@ -2,6 +2,7 @@
 
 
 import asyncio
+from copy import copy
 import json
 import re
 from dataclasses import dataclass
@@ -11,6 +12,7 @@ from typing import Any, Awaitable, Callable, Mapping, Sequence
 import yaml
 
 from xcore_doctype.core.builder import SYSTEM_FILTERS, CompiledDocType
+from xcore_doctype.features import aggregation
 from xcore_doctype.features.dashboards import MAX_BLOCKS, MAX_COMPOSED_BLOCKS, check_measured
 from xcore_doctype.features.desk_extensions import DeskExtensions
 from xcore_doctype.core.errors import InvalidDefinition, NotFound, ValidationFailed
@@ -21,6 +23,7 @@ from xcore_doctype.core.compute import compute_order, compute_problems, parse_co
 from xcore_doctype.features.printing.print_data import PrintSource, compile_source
 from xcore_doctype.features.printing.template import parse_template, template_fields_problems
 from xcore_doctype.core.schema import LINK_FILTER_REF, NAMING_FIELD_TYPES, PARENT_PREFIX, DocTypeDef, NamingTemplate, parse_definition
+from xcore_doctype.features.reports import ReportRegistry
 from xcore_doctype.features.translations import Translations
 from xcore_doctype.features.workspaces import WorkspaceContribution, WorkspaceDef, parse_contribution, parse_workspace, with_contributions
 
@@ -56,9 +59,21 @@ class DocTypeRegistry(_Validate, _Workspaces, _PrintKit, _Extensions):
         # États : des données calculées par un plugin, qu'il imprime sans qu'elles soient un DocType (`print_data.py`, §15).
         # Nom `<plugin>.<état>` -> source compilée. Un gabarit livré peut viser un état comme il vise un type.
         self._print_sources: dict[str, PrintSource] = {}
+        self._reports = ReportRegistry()  # rapports déclaratifs fournis par les plugins, sans SQL ni code exécutable
         self._waiting: dict[str, tuple[DocTypeDef, str, str | None]] = {}  # DocType -> (définition d'origine, source, propriétaire)
         self._broken: dict[str, list[str]] = {}
         self._peered: set[str] = set()  # chargés avec `peers=True` : eux seuls peuvent être incomplets (une cible absente ailleurs est une erreur de chargement)
+
+    def clone(self) -> "DocTypeRegistry":
+        """Copie le registre pour y ajouter une définition isolée (p. ex. un DocType propre à un tenant)."""
+        cloned = copy(self)
+        for name, value in vars(self).items():
+            if isinstance(value, dict):
+                setattr(cloned, name, value.copy())
+            elif isinstance(value, set):
+                setattr(cloned, name, value.copy())
+        cloned._reports = self._reports.clone()
+        return cloned
     def register(self, defn: DocTypeDef, *, source: str = "<code>", owner: str | None = None) -> CompiledDocType:
         """Enregistre un DocType. Les DocTypes enfants qu'il cite (champs Table) doivent l'être AVANT lui.
 
@@ -136,6 +151,12 @@ class DocTypeRegistry(_Validate, _Workspaces, _PrintKit, _Extensions):
                     problems += [f"views.dashboard.{i} ({block.label}): {p}" for p in check_measured(block, lambda n: compiled if n == defn.name else None, defn.name)]
             if problems:
                 raise InvalidDefinition(f"{source}: {defn.name}:\n" + "\n".join(f"  - {p}" for p in problems))
+        if defn.views is not None and defn.views.matrix is not None and defn.views.matrix.filters is not None:
+            # Les filtres d'une matrice sont ceux de la liste : ils se valident contre le DocType COMPIlÉ (types, champs de lignes).
+            try:
+                aggregation.validate_filters(compiled, defn.views.matrix.filters)
+            except ValidationFailed as e:
+                raise InvalidDefinition(f"{source}: {defn.name}: views.matrix.filters: {e.message}") from None
         return compiled
     def load_dir(self, directory: Path, *, owner: str | None = None, peers: bool = False) -> list[str]:
         """Charge `*.yaml|*.yml|*.json`, SOUS-DOSSIERS COMPRIS. Une définition invalide fait échouer tout le chargement, ET n'en laisse aucune.
@@ -266,6 +287,14 @@ class DocTypeRegistry(_Validate, _Workspaces, _PrintKit, _Extensions):
                 if cf.fieldtype == "Link" and str(cf.options) not in self._items:
                     missing.add(str(cf.options))
         return [f"DocType {t!r} pas encore chargé" for t in sorted(missing)]
+    def load_reports(self, directory: Path, *, owner: str) -> list[str]:
+        """Charge les rapports déclaratifs d'un plugin après ses DocTypes : `reports/*.yaml`, sans SQL ni code libre."""
+        definitions = {name: compiled.definition for name, compiled in self._items.items()}
+        return self._reports.load_dir(Path(directory), owner=owner, definitions=definitions)
+
+    def reports(self) -> ReportRegistry:
+        return self._reports
+
     def unregister_owner(self, owner: str) -> list[str]:
         """Retire les DocTypes et les espaces de travail qu'un plugin a apportés (à son `on_unload`). Les documents, eux, restent en base."""
         mine = [name for name, who in self._owners.items() if who == owner]
@@ -288,6 +317,7 @@ class DocTypeRegistry(_Validate, _Workspaces, _PrintKit, _Extensions):
             del self._print_templates[key]
         for name in [n for n, s in self._print_sources.items() if s.owner == owner]:
             del self._print_sources[name]
+        self._reports.unregister_owner(owner)
         self._drop_extensions(owner)
         for name in [n for n, who in self._workspace_owners.items() if who == owner]:
             self._workspaces.pop(name, None)

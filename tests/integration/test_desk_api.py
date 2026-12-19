@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import json
 
-from tests.integration.conftest import CUSTOMER_MANAGER, DEFAULT_GRANTS
+from tests.integration.conftest import CUSTOMER_MANAGER, DEFAULT_GRANTS, boot_host
+from tests.support import FIXTURES
 from xcore_doctype.core.expr import evaluate
 
 
@@ -27,7 +28,10 @@ async def test_meta_gives_the_desk_everything_it_needs(host):
     assert evaluate(fields["company_id"]["depends_on"], {"type": "Entreprise"}) is True
     assert evaluate(fields["approver"]["mandatory_depends_on"], {"credit_limit": 20000}) is True
     assert json.loads(json.dumps(meta)) == meta
-    assert meta["rights"] == {"read": "all", "write": "all", "create": "all", "delete": "all", "submit": "none", "cancel": "none"}
+    assert meta["rights"] == {
+        "read": "all", "write": "all", "create": "all", "delete": "all", "submit": "none", "cancel": "none",
+        "import": "all", "export": "all", "print": "all", "email": "all",
+    }
 
 
 async def test_filters_with_operators_over_http(host):
@@ -170,9 +174,29 @@ async def test_aggregate_over_http_and_the_same_answer_from_the_action(host):
     assert http["rows"] == [{"key": None, "values": [2]}] and act["rows"] == http["rows"]
 
 
+async def test_aggregate_matrix_over_http_and_the_same_answer_from_the_action(host):
+    """`group_by` + `group_by2` : la matrice d'un rapport mesuré, mêmes réponse et mêmes refus par HTTP et par action."""
+    t = host.token()
+    for name, typ, blocked in (("Alpha", "Entreprise", True), ("Bravo", "Particulier", False), ("Charlie", "Entreprise", False)):
+        await make(host, t, customer_name=name, type=typ, blocked=blocked, **({"company_id": "X"} if typ == "Entreprise" else {}))
+
+    r = await host.http("GET", "/aggregate/Customer", token=t, params={"group_by": "type", "group_by2": "blocked", "metrics": "count"})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["group"]["field"] == "type" and body["group2"]["field"] == "blocked" and body["group2"]["fieldtype"] == "Boolean"
+    assert {tuple(x["key"]): x["values"] for x in body["rows"]} == {
+        ("Entreprise", True): [1], ("Entreprise", False): [1], ("Particulier", False): [1],
+    }
+    act = await host.action("doc.aggregate", {"doctype": "Customer", "group_by": "type", "group_by2": "blocked"}, token=t)
+    assert act["rows"] == body["rows"]
+
+    bad = await host.http("GET", "/aggregate/Customer", token=t, params={"group_by": "type", "group_by2": "customer_name"})
+    assert bad.status_code == 422 and bad.json()["detail"]["code"] == "validation_failed"
+
+
 async def test_aggregate_refusals_over_http(host):
     t = host.token()
-    for params in ({"group_by": "customer_name"}, {"metrics": "sum:customer_name"}, {"metrics": "avg"}, {"bucket": "month"}, {"limit": 0}):
+    for params in ({"group_by": "customer_name"}, {"metrics": "sum:customer_name"}, {"metrics": "avg"}, {"bucket": "month"}, {"limit": 0}, {"group_by2": "type"}):
         r = await host.http("GET", "/aggregate/Customer", token=t, params=params)
         assert r.status_code == 422 and r.json()["detail"]["code"] == "validation_failed", params
     assert (await host.http("GET", "/aggregate/Customer", token=t, params={"filters": "{pas du json"})).status_code == 422
@@ -274,3 +298,22 @@ async def test_saved_views_are_private_and_validated(host):
     # Une vue d'un autre utilisateur est « introuvable » à la suppression.
     assert (await host.http("DELETE", "/views/Customer/mienne", token=bob)).status_code == 404
     assert (await host.http("DELETE", "/views/Nope/vue", token=alice)).status_code == 404
+
+
+# ── Visibilité des extensions du Desk (D28) ──────────────────────────────────────────────────
+
+
+async def test_extensions_endpoint_follows_write_rights_on_the_plugin(tmp_path):
+    """`GET /extensions` : le serveur ne montre une extension que si l'appelant peut ÉCRIRE un DocType de son plugin —
+    la lecture seule ne suffit pas (les écrans de l'extension lisent les données du module)."""
+    plugins = {"geo": FIXTURES / "geo", "sales": FIXTURES / "sales", "stock": FIXTURES / "stock"}
+    async with boot_host(tmp_path, operator_doctypes=False, link_plugins=plugins) as h:
+        # La fixture sales livre une extension D28 (`desk/index.js`) ; c'est la seule du lot.
+        full = (await h.http("GET", "/extensions", token=h.token(permissions=["sales:customer:write"]))).json()["items"]
+        assert full == ["sales"]
+
+        reader = h.token(sub="r", permissions=["sales:customer:read", "sales:invoice:read"])
+        assert (await h.http("GET", "/extensions", token=reader)).json()["items"] == []
+        blind = h.token(sub="b", permissions=[])
+        assert (await h.http("GET", "/extensions", token=blind)).json()["items"] == []
+        assert (await h.http("GET", "/extensions", token=None)).status_code == 401

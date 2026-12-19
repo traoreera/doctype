@@ -188,6 +188,7 @@ class _Crud:
             if restoring is not None:
                 clean.update(restoring["secrets"])  # les secrets reviennent CHIFFRÉS tels qu'ils étaient : jamais re-scellés ni lus
             await self._check_links(ctx, q, compiled, clean, None, copied=copied)
+            await self._check_tree(ctx, q, compiled, clean, name, None)
             await self._check_mapping_rows(ctx, q, compiled, clean, None)
             # D29 : à la création comme à la modification ; un amendement recopie ses liens, qui ne se rejugent pas (comme leur état).
             await self._check_link_filters(ctx, q, compiled, clean, copied)
@@ -309,6 +310,7 @@ class _Crud:
                 clean = await self._fetched(ctx, q, compiled, clean, current.data, finalize)
             clean = self._seal(compiled, clean, current.data)
             await self._check_links(ctx, q, compiled, clean, current.data)
+            await self._check_tree(ctx, q, compiled, clean, name, current.data)
             await self._check_mapping_rows(ctx, q, compiled, clean, current.data)
             await self._check_link_filters(ctx, q, compiled, clean, current.data)
             await self._check_files(q, compiled, clean, current.data)

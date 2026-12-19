@@ -139,12 +139,14 @@ class _Reads:
         keys: Sequence[str] | None,
         limit: int,
         scope: Scope,
+        group2: Group | None = None,
     ) -> tuple[list[tuple[Any, ...]], bool]:
         """Compte ou additionne les documents du périmètre `scope`, regroupés ou non. Retourne `(lignes, tronqué)`.
 
-        Une ligne est `(clé, *mesures)` avec un regroupement, `(*mesures)` sans. `keys` : la fenêtre de temps (ses clés bornent un
-        regroupement par date, voir `aggregation.window`). Les filtres sont ceux de la liste. Le périmètre de lecture de l'appelant
-        s'applique comme à la liste : on ne compte que ce qu'il pourrait ouvrir.
+        Une ligne est `(clé, *mesures)` avec un regroupement — `(clé1, clé2, *mesures)` à deux axes (`group_by` + `group_by2`, la
+        matrice d'une balance) — `(*mesures)` sans. `keys` : la fenêtre de temps (ses clés bornent l'axe temporel, voir
+        `aggregation.window`). Les filtres sont ceux de la liste. Le périmètre de lecture de l'appelant s'applique comme à la
+        liste : on ne compte que ce qu'il pourrait ouvrir.
 
         Un regroupement par date lit la clé comme une chaîne (`2026-10`) : la même expression sert au SELECT, au GROUP BY, au WHERE et
         au tri, c'est ce qui permet à PostgreSQL de reconnaître le groupe (des paramètres liés différents n'y seraient pas égaux).
@@ -157,16 +159,23 @@ class _Reads:
             row = (await self._session.execute(stmt)).one()
             return [tuple(row)], False
 
-        key = self._group_expr(defn, group)
-        if group.is_time:
-            conds.append(key.is_not(None))  # un document sans date n'a pas de place sur une ligne de temps
-            if keys:
-                conds.append(key.between(keys[0], keys[-1]))
-        stmt = select(key, *cols).where(self._scope(*conds, scope=scope)).group_by(key)
-        if group.is_time:
-            stmt = stmt.order_by(key.desc())  # tronquer garde les périodes les plus récentes
+        groups = [g for g in (group, group2) if g is not None]
+        exprs = [self._group_expr(defn, g) for g in groups]
+        for g, e in zip(groups, exprs, strict=True):
+            if g.is_time:
+                conds.append(e.is_not(None))  # un document sans date n'a pas de place sur une ligne de temps
+                if keys:
+                    conds.append(e.between(keys[0], keys[-1]))
+        stmt = select(*exprs, *cols).where(self._scope(*conds, scope=scope)).group_by(*exprs)
+        if group2 is None:
+            if group.is_time:
+                stmt = stmt.order_by(exprs[0].desc())  # tronquer garde les périodes les plus récentes
+            else:
+                stmt = stmt.order_by(cols[0].desc().nulls_last(), exprs[0].asc().nulls_last())  # les plus gros groupes d'abord
         else:
-            stmt = stmt.order_by(cols[0].desc().nulls_last(), key.asc().nulls_last())  # les plus gros groupes d'abord
+            time_expr = next((e for g, e in zip(groups, exprs, strict=True) if g.is_time), None)
+            lead = [time_expr.desc()] if time_expr is not None else [cols[0].desc().nulls_last()]
+            stmt = stmt.order_by(*lead, *(e.asc().nulls_last() for e in exprs))
         rows = [tuple(r) for r in (await self._session.execute(stmt.limit(limit + 1))).all()]
         return rows[:limit], len(rows) > limit
 

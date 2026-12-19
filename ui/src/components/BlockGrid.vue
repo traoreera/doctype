@@ -76,9 +76,12 @@ const items = computed<Item[]>(() => {
       case 'card':
         out.push({ kind: 'links', key, block: b, span: b.cols ?? 4 })
         break
-      case 'extension':
-        out.push({ kind: 'extension', key, block: b, span: b.cols ?? 6 })
+      case 'extension': {
+        // D28 : une extension que l'utilisateur ne peut pas voir (pas d'écriture sur le module de son plugin) ne laisse
+        // aucune trace — pas même l'encart « composant absent » réservé aux extensions non chargées.
+        if (extensions.isVisible(b.component.split('.')[0] ?? '')) out.push({ kind: 'extension', key, block: b, span: b.cols ?? 6 })
         break
+      }
     }
   })
   return out

@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import { useAggregate } from '@/composables/useAggregate'
 import { t } from '@/i18n'
 import { groupLabel } from '@/lib/aggregate'
-import type { FieldMeta, Filters } from '@/lib/types'
+import type { AggregateRow, FieldMeta, Filters } from '@/lib/types'
 import { useLinks } from '@/stores/links'
 
 /** Un champ de la barre latérale d'une liste : ses valeurs et combien de documents chacune compte, dans les filtres EN VIGUEUR (sauf ceux de ce champ lui-même). */
@@ -19,7 +19,7 @@ const others = computed<Filters>(() => {
 const { result } = useAggregate(() => ({ doctype: props.doctype, query: { group_by: props.field.fieldname, metrics: ['count'], filters: others.value, limit: 8 } }))
 
 const rows = computed(() => (result.value?.rows ?? []).filter((r) => r.key !== null && r.key !== ''))
-const label = (key: string | number | boolean | null) => groupLabel(result.value?.group ?? null, key, links.title)
+const label = (key: AggregateRow['key']) => groupLabel(result.value?.group ?? null, key, links.title)
 </script>
 
 <template>

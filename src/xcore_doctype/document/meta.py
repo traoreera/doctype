@@ -15,7 +15,7 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, tzinfo
 from functools import cached_property
 from types import MappingProxyType
-from typing import Any, AsyncIterator, Awaitable, Callable, Mapping, Protocol, Sequence, overload
+from typing import Any, AsyncIterator, Awaitable, Callable, Iterable, Mapping, Protocol, Sequence, overload
 
 from xcore_doctype.core import compute, fieldtypes, integrity
 
@@ -45,7 +45,7 @@ from xcore_doctype.core.errors import (
 from xcore_doctype.document.hooks import ActionHooks, HookEvent, HookRegistry, HookSettings
 from xcore_doctype.features.notifications.notification_rules import DocEvent
 from xcore_doctype.features.files.files import ATTACHMENT_FIELD
-from xcore_doctype.security.permissions import ACTIONS, EVERY_FIELD, Action, Facts, FieldAccess, Scope, field_access, require, scope_for, stored_kind, within_restrictions
+from xcore_doctype.security.permissions import ACTIONS, DISCOVERY_ACTIONS, EVERY_FIELD, Action, Facts, FieldAccess, Scope, field_access, require, scope_for, stored_kind, within_restrictions
 from xcore_doctype.features.notifications.presence import Presence
 from xcore_doctype.store.query import CANCELLED, DRAFT, STATUS_WORDS, SUBMITTED, SYSTEM_SORTABLE, Query, StoredDoc, UniqueViolation
 from xcore_doctype.core.registry import DocTypeRegistry
@@ -218,7 +218,8 @@ class _Meta:
                 "layer": layer, "shareable": shareable}
 
     def list_workspaces(
-        self, ctx: RequestContext, *, overrides: Mapping[str, Any] | None = None, personal: Mapping[str, Any] | None = None
+        self, ctx: RequestContext, *, overrides: Mapping[str, Any] | None = None, personal: Mapping[str, Any] | None = None,
+        translation_override: tuple[Mapping[str, str], Mapping[str, str]] | None = None,
     ) -> list[dict[str, Any]]:
         """Les espaces de travail que l'utilisateur voit, dans l'ordre de la barre latérale (voir `workspaces.py`).
 
@@ -251,12 +252,30 @@ class _Meta:
             blocks, _, content = self._serve_blocks(ctx, ws.blocks)
             if content:
                 out.append(self._workspace_out(ctx, ws, blocks, layer))
-        return self.translations.localize_workspaces(out, ctx.language)
+        return self.translations.localize_workspaces(out, ctx.language, translation_override)
+
+    def desk_extensions_visible(self, ctx: RequestContext, served: Iterable[str]) -> list[str]:
+        """Les extensions JavaScript du Desk (D28) que cet utilisateur peut voir, parmi `served` (ce que l'opérateur laisse servir).
+
+        Une extension appartient à un plugin : elle n'est montrée que si l'utilisateur peut ÉCRIRE au moins un DocType que ce
+        plugin possède — un rôle qui ne donne que la lecture ne voit rien du module (les écrans de l'extension lisent les
+        données du module, la lecture seule n'y donne rien). Un plugin sans DocType n'a pas de module à juger : son extension
+        reste visible, ses routes jugent ses droits comme avant. Le code, lui, reste public et servi : ce filtrage n'est
+        qu'une visibilité, jamais une protection — le serveur juge chaque appel de l'extension.
+        """
+        self._enter(ctx, "desk.extensions")
+        owned: dict[str, list[DocTypeDef]] = {}
+        for name in self._registry.names():
+            owner = self._registry.owner_of(name)
+            if owner is not None and not self._registry.get(name).definition.istable:
+                owned.setdefault(owner, []).append(self._registry.get(name).definition)
+        return [name for name in served if name not in owned or any(scope_for(d, ctx, "write").granted for d in owned[name])]
 
     def get_meta(
         self, ctx: RequestContext, doctype: str, *, override: Mapping[str, Any] | None = None, dashboard: Mapping[str, Any] | None = None,
         dashboard_layer: str | None = None, shared: str | None = None, restricted: bool = False,
         compiled: CompiledDocType | None = None, workflow: WorkflowRules = NO_WORKFLOW_RULES, workflow_def: Any = None,
+        translation_override: tuple[Mapping[str, str], Mapping[str, str]] | None = None,
     ) -> dict[str, Any]:
         """Définition + droits effectifs (`all` | `restricted` | `none` par action). Les règles ne sont jamais exposées.
 
@@ -268,7 +287,7 @@ class _Meta:
         compiled = compiled or self._doctype(doctype)
         d = compiled.definition
         rights = {a: scope_for(d, ctx, a).level for a in ACTIONS}
-        if all(level == "none" for level in rights.values()):
+        if all(rights[a] == "none" for a in DISCOVERY_ACTIONS):
             if shared is None:
                 raise PermissionDenied()
             # Aucun rôle, mais des documents de ce type partagés avec lui (`shared` : « read » ou « write ») : de quoi ouvrir CES fiches.
@@ -316,7 +335,7 @@ class _Meta:
                         if kind in mine:
                             cfield[kind] = mine[kind]
         # La langue AVANT l'habillage : un libellé que l'organisation a choisi (dans SA langue) gagne sur la traduction du YAML.
-        self.translations.localize_meta(meta, ctx.language)
+        self.translations.localize_meta(meta, ctx.language, translation_override)
         if override:
             # Les retouches d'écriture (obligatoire, lecture seule, défaut) sont montrées telles que le serveur les appliquera : `form_rules`, tolérante.
             apply_form_override(meta, override, form_rules(compiled, override))

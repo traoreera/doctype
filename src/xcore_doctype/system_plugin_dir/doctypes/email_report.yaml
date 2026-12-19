@@ -1,0 +1,29 @@
+# Un rapport plugin expédié par e-mail à des membres de l'organisation, selon un calendrier.
+schema_version: 1
+name: Email Report
+label: Rapport par e-mail
+module: system
+icon: envelope
+title_field: rule_name
+fields:
+  - { fieldname: rule_name, label: Nom de la règle, fieldtype: Text, required: true, in_list_view: true }
+  - { fieldname: enabled, label: Active, fieldtype: Boolean, default: true, in_list_view: true }
+  - { fieldname: report, label: Rapport de l'application, fieldtype: Text, required: true, in_list_view: true }
+  - { fieldname: recipients, label: Destinataires (e-mails), fieldtype: LongText, required: true }
+  - { fieldname: filters, label: Filtres du rapport, fieldtype: JSON }
+  - { fieldname: subject, label: Objet, fieldtype: Text }
+  - { fieldname: frequency, label: Fréquence, fieldtype: Select, options: [daily, weekly, monthly], default: weekly, required: true, in_list_view: true }
+  - { fieldname: interval, label: Intervalle, fieldtype: Int, default: 1, required: true }
+  - { fieldname: start_date, label: Date de départ, fieldtype: Date, default: today, required: true }
+  - { fieldname: next_run, label: Prochaine échéance, fieldtype: Date, default: today, required: true, in_list_view: true }
+  - { fieldname: last_run, label: Dernier envoi, fieldtype: Date }
+  - { fieldname: last_error, label: Dernier refus, fieldtype: Text }
+hooks:
+  validate: [doctype.email_report]
+layout:
+  - section: Rapport
+    columns: [[rule_name, enabled], [report, subject], [filters]]
+  - section: Destinataires
+    columns: [[recipients]]
+  - section: Calendrier
+    columns: [[frequency, interval], [start_date, next_run], [last_run, last_error]]

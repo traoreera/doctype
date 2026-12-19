@@ -30,7 +30,23 @@ export type FieldType =
 /** Deux types portent un nombre EXACT en chaîne canonique : tout ce qui vaut pour l'un vaut pour l'autre. */
 export const isDecimalType = (t: FieldType): boolean => t === 'Decimal' || t === 'Currency'
 export type Right = 'all' | 'restricted' | 'none'
-export type Action = 'read' | 'write' | 'create' | 'delete' | 'submit' | 'cancel'
+export interface TranslationCatalog {
+  messages: Record<string, string>
+  context: Record<string, string>
+}
+export interface PluginReportResult {
+  name: string
+  label: string
+  doctype: string
+  columns: { fieldname: string; label: string; fieldtype: FieldType }[]
+  items: { name: string; data: Record<string, unknown> }[]
+  total: number
+  limit: number
+  offset: number
+}
+export type BaseAction = 'read' | 'write' | 'create' | 'delete' | 'submit' | 'cancel'
+export type Action = BaseAction | 'import' | 'export' | 'print' | 'email'
+export type Rights = Record<BaseAction, Right> & Partial<Record<Exclude<Action, BaseAction>, Right>>
 
 /** `docstatus` d'un document soumettable : brouillon, soumis (figé), annulé (figé). Un DocType ordinaire reste toujours à 0. */
 export const DRAFT = 0
@@ -309,6 +325,8 @@ export interface Workspace {
 
 export interface AggregateQuery {
   group_by?: string
+  /** Second axe de regroupement : la réponse est alors une matrice (lignes × colonnes). */
+  group_by2?: string
   bucket?: 'day' | 'month' | 'year'
   /** `count`, `sum:champ`, `avg:champ`, `min:champ`, `max:champ`. */
   metrics?: string[]
@@ -335,13 +353,16 @@ export interface AggregateGroup {
 }
 
 export interface AggregateRow {
-  key: string | number | boolean | null
+  /** Une clé, ou `[clé1, clé2]` à deux axes (`group_by2`). */
+  key: string | number | boolean | null | (string | number | boolean | null)[]
   /** Un entier (`count`), une chaîne exacte (Decimal), un nombre, ou `null` (moyenne d'aucun document). */
   values: (number | string | null)[]
 }
 
 export interface AggregateResult {
   group: AggregateGroup | null
+  /** Le second axe quand la requête en portait un (`group_by2`). */
+  group2?: AggregateGroup | null
   metrics: AggregateMetric[]
   rows: AggregateRow[]
   /** Il y avait plus de groupes que la limite : seuls les premiers sont là. */
@@ -350,11 +371,24 @@ export interface AggregateResult {
 
 // ── Vues d'un type ──────────────────────────────────────────
 
-export type ViewName = 'list' | 'report' | 'dashboard' | 'kanban' | 'calendar' | 'gantt' | 'tree'
+export type ViewName = 'list' | 'gallery' | 'report' | 'dashboard' | 'matrix' | 'kanban' | 'calendar' | 'gantt' | 'tree'
+
+/** La vue « rapport mesuré » déclarée par le type (`views.matrix`) : la mesure de chaque case lignes × colonnes. */
+export interface MatrixViewMeta {
+  rows: string
+  columns: string
+  bucket?: 'day' | 'month' | 'year'
+  periods?: number
+  function: AggFunction
+  field?: string
+  filters?: Filters
+  limit: number
+}
 
 export interface ViewsMeta {
   available: ViewName[]
   default: ViewName
+  matrix?: MatrixViewMeta
   kanban?: { field: string; card_fields: string[] }
   calendar?: { start: string; end?: string; title?: string; color?: string }
   gantt?: { start: string; end: string; title?: string; color?: string }
@@ -381,8 +415,8 @@ export interface FieldMeta {
   max_mb?: number
   /** Rating : le nombre d'étoiles. */
   stars?: number
-  /** Text : un format contrôlé à l'écriture et rendu comme un lien (`mailto:`, `tel:`, `https://`). */
-  format?: 'email' | 'phone' | 'url'
+  /** Text : un format contrôlé à l'écriture ; `email`/`phone`/`url` sont rendus comme un lien, les codes-barres comme un texte (un lecteur tape puis valide). */
+  format?: 'email' | 'phone' | 'url' | 'ean13' | 'upc' | 'code39' | 'code128'
   /** L'unité affichée à côté d'une quantité : `uom` (un champ du même document ou de la même ligne) ou `item.uom` (champ de la cible d'un Link). */
   unit_from?: string
   /** Select : le libellé de chaque valeur dans la langue de la page (`/meta`, translations.py). La VALEUR reste celle de `options`. */
@@ -537,7 +571,7 @@ export interface DocTypeMeta {
   list_columns: string[]
   /** Les vues proposées (liste, rapport, tableau de bord, et celles que le type déclare). Absent d'un serveur plus ancien : liste seule. */
   views?: ViewsMeta
-  rights: Record<Action, Right>
+  rights: Rights
   /** `false` : ce DocType n'enregistre pas d'historique. */
   track_changes?: boolean
   /** DocType VIRTUEL : ses documents vivent chez une source externe (xauth…), le serveur ne les stocke pas : ni date de modification, ni historique. */

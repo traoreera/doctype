@@ -132,3 +132,73 @@ class TestDefinition:
         bad = {**LINE, "fields": [{"fieldname": "q", "fieldtype": "Decimal", "decimals": 2}, {"fieldname": "a", "fieldtype": "Text", "depends_on": "q > 1"}]}
         with pytest.raises(InvalidDefinition, match="Decimal"):
             parse_definition(bad)
+
+
+LOCKED_LINE = {
+    "schema_version": 1,
+    "name": "LockedLine",
+    "istable": True,
+    "fields": [
+        {"fieldname": "item", "fieldtype": "Text", "required": True},
+        {"fieldname": "validated", "fieldtype": "Boolean"},
+        {"fieldname": "note", "fieldtype": "Text", "read_only_depends_on": "parent_done or validated"},
+    ],
+}
+LOCKED_DOC = {
+    "schema_version": 1,
+    "name": "LockedDoc",
+    "module": "wh",
+    "fields": [
+        {"fieldname": "done", "fieldtype": "Boolean"},
+        {"fieldname": "lines", "fieldtype": "Table", "options": "LockedLine"},
+    ],
+}
+
+
+def locked_compiled():
+    return registry(LOCKED_LINE, LOCKED_DOC).get("LockedDoc")
+
+
+def update_errors(c, payload, old):
+    with pytest.raises(ValidationFailed) as e:
+        c.validate_data(payload, old=old)
+    return {d["field"]: d["type"] for d in e.value.details}
+
+
+class TestReadOnlyDependsOnInRows:
+    """`read_only_depends_on` dans une ligne (palier 90, N1) : la cellule se fige quand sa condition est vraie sur l'état ENREGISTRÉ."""
+
+    OLD = {"done": False, "lines": [{"item": "a", "validated": True, "note": "ok"}, {"item": "b", "note": "libre"}]}
+
+    def test_a_locked_cell_cannot_change(self):
+        c = locked_compiled()
+        new = {"done": False, "lines": [{"item": "a", "validated": True, "note": "modifiée"}, {"item": "b", "note": "libre"}]}
+        assert update_errors(c, new, self.OLD) == {"lines.0.note": "read_only"}
+
+    def test_the_same_value_is_not_a_change(self):
+        c = locked_compiled()
+        same = {"done": False, "lines": [{"item": "a", "validated": True, "note": "ok"}, {"item": "b", "note": "libre"}]}
+        assert c.validate_data(same, old=self.OLD)
+
+    def test_an_unlocked_row_stays_free(self):
+        c = locked_compiled()
+        new = {"done": False, "lines": [{"item": "a", "validated": True, "note": "ok"}, {"item": "b", "note": "changée"}]}
+        assert c.validate_data(new, old=self.OLD)
+
+    def test_the_condition_reads_the_SAVED_parent_not_the_submitted_one(self):
+        """Le parent passait à `done` : la ligne est verrouillée par l'ANCIEN état ; le contraire aussi — un parent qui se
+        « déverrouille » dans ce même envoi ne libère pas la cellule (l'état d'avant fait foi, comme pour un champ du document)."""
+        c = locked_compiled()
+        old_done = {"done": True, "lines": [{"item": "a", "note": "ok"}]}
+        new_undone = {"done": False, "lines": [{"item": "a", "note": "modifiée"}]}
+        assert update_errors(c, new_undone, old_done) == {"lines.0.note": "read_only"}
+
+    def test_a_new_row_has_nothing_to_protect(self):
+        c = locked_compiled()
+        new = {"done": True, "lines": [{"item": "a", "note": "ok"}, {"item": "c", "validated": True, "note": "neuve"}]}
+        assert c.validate_data(new, old=self.OLD)
+
+    def test_a_create_has_no_old_state(self):
+        c = locked_compiled()
+        payload = {"done": True, "lines": [{"item": "a", "validated": True, "note": "tout est libre"}]}
+        assert c.validate_data(payload)
