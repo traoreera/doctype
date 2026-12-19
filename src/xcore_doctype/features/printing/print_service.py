@@ -94,7 +94,7 @@ class PrintService:
         chosen = await self._all(ctx, compiled)
         return {
             "doctype": compiled.definition.name,
-            "default": self._default_name(chosen),
+            "default": await self._default_for(ctx, chosen),
             "pdf": pdf_engine.engine_available(),
             "templates": [
                 {"name": name, "label": template.label or name, "source": source}
@@ -130,9 +130,25 @@ class PrintService:
         return dict(sorted(out.items()))
 
     @staticmethod
-    def _default_name(chosen: Mapping[str, tuple[PrintTemplate, str]]) -> str:
-        """Celui qu'on imprime quand la requête ne nomme rien : « standard » s'il existe, sinon le premier par nom."""
-        return "standard" if "standard" in chosen else next(iter(chosen))
+    def _default_name(chosen: Mapping[str, tuple[PrintTemplate, str]], language: str = "fr") -> str:
+        """Celui qu'on imprime quand la requête ne nomme rien : « standard » s'il existe, sinon le premier par nom — et, quand
+        l'organisation écrit dans une langue dont ce gabarit a une version, CETTE version : le nom du gabarit suivi de `_<langue>`
+        (`standard_en`). Un plugin qui livre ses gabarits en deux langues n'a donc rien à faire de plus pour que le réglage
+        « Langue » de Paramètres › Général suffise ; sans version dans cette langue, le gabarit de base, comme avant.
+
+        Seul le choix PAR DÉFAUT suit la langue : un gabarit que l'utilisateur nomme est exact, c'est lui qu'il a voulu."""
+        base = "standard" if "standard" in chosen else next(iter(chosen))
+        local = f"{base}_{language}"
+        return local if local in chosen else base
+
+    @staticmethod
+    def _language_of(formats: printing.Formats) -> str:
+        """La langue de l'organisation, réduite à son code (`en-GB` se lit `en`) : celle qui écrit déjà ses nombres et ses dates."""
+        return str(formats.language)[:2].lower()
+
+    async def _default_for(self, ctx: RequestContext, chosen: Mapping[str, tuple[PrintTemplate, str]]) -> str:
+        """Le gabarit qu'on imprime quand la requête n'en nomme aucun : le réglage de langue n'est lu que dans ce cas."""
+        return self._default_name(chosen, self._language_of(await self._formats(ctx)))
 
     def _printable(self, doctype: str) -> Any:
         """Le type compilé, ou — pour un nom `<plugin>.<état>` — la SOURCE d'impression d'un état (§15), qui porte
@@ -221,7 +237,7 @@ class PrintService:
                 details=[{"field": p.split(":")[0].split(" ")[0], "msg": p, "type": "print_data_invalid"} for p in problems[:20]],
             )
         chosen = await self._all(ctx, compiled)
-        wanted = template or self._default_name(chosen)
+        wanted = template or await self._default_for(ctx, chosen)
         if wanted not in chosen:
             raise NotFound("print_template_not_found", f"Gabarit {wanted!r} introuvable pour {source}")
         found = chosen[wanted][0]
@@ -248,7 +264,7 @@ class PrintService:
         record = await self._docs.get(ctx, doctype, name)  # LE contrôle de droit : lire le document (§6)
         self._docs._scope(ctx, compiled, "print")
         chosen = await self._all(ctx, compiled)
-        wanted = template or self._default_name(chosen)
+        wanted = template or await self._default_for(ctx, chosen)
         if wanted not in chosen:
             raise NotFound("print_template_not_found", f"Gabarit {wanted!r} introuvable pour {doctype}")
         found = chosen[wanted][0]
