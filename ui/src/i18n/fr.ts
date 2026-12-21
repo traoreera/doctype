@@ -197,6 +197,7 @@ export const fr = {
     untitled: 'Section sans titre',
     columns: 'Colonnes',
     columnsCount: (n: number) => `${n} colonne${n > 1 ? 's' : ''}`,
+    columnTitle: (n: number) => `Colonne ${n}`,
     collapsible: 'Repliable',
     collapsed: 'Repliée à l’ouverture',
     removeSection: 'Retirer la section',

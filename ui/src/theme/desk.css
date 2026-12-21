@@ -460,7 +460,8 @@ a.desk-card:hover {
 
 .form-columns {
   display: grid;
-  grid-template-columns: repeat(var(--cols, 1), minmax(0, 1fr));
+  /* `--cols` colonnes AU PLUS, jamais plus étroites que 180 px : au-delà, elles passent à la ligne plutôt que de couper la saisie. */
+  grid-template-columns: repeat(auto-fit, minmax(max(min(100%, 180px), (100% - (var(--cols, 1) - 1) * 2rem) / var(--cols, 1)), 1fr));
   gap: 0 2rem;
 }
 
@@ -4943,6 +4944,11 @@ a.p-button:hover {
 }
 
 /* ── Form Builder (« Personnaliser », FormBuilderView) : palette | formulaire | propriétés ── */
+/* Comme l'éditeur d'automatisations : sur un grand écran, la place va au formulaire en construction. */
+.fb-page {
+  max-width: none;
+}
+
 .fb-body {
   display: grid;
   grid-template-columns: 240px minmax(0, 1fr) 300px;
@@ -5091,15 +5097,17 @@ a.p-button:hover {
   font-size: 0.8rem;
 }
 
+/* Une colonne garde de quoi lire ses champs : sans la place de les mettre toutes de front, elles passent à la ligne (leur titre dit leur
+   rang). Pas de défilement horizontal : on ne dépose pas une carte dans une colonne qu'on ne voit pas. */
 .fb-columns {
   display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
   gap: 0.6rem;
 }
 
-@media (max-width: 760px) {
-  .fb-columns {
-    grid-template-columns: minmax(0, 1fr) !important;
-  }
+.fb-column-title {
+  font-size: 0.72rem;
+  color: var(--p-text-muted-color);
 }
 
 .fb-column {
@@ -5180,9 +5188,7 @@ a.p-button:hover {
 
 .fb-field-label {
   font-size: 0.875rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .fb-required {
