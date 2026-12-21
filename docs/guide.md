@@ -68,6 +68,10 @@ services:
       url: sqlite+aiosqlite:///./xcore.db
 ```
 
+Un déploiement PostgreSQL qui a déjà tourné avec `isolate_db: true` a ses tables `xdt_*` dans le schéma `default`, pas dans `public`.
+Avant de passer à `false` : arrêter le serveur, sauvegarder la base, vérifier que `public` ne contient aucune table `xdt_*`, puis déplacer
+chaque table (`ALTER TABLE "default".xdt_document SET SCHEMA public;`, et de même pour toutes les autres `xdt_*`).
+
 ### 1.4 `main.py` (le point d'entrée)
 
 ```python

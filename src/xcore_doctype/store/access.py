@@ -18,7 +18,9 @@ _HINT = (
 )
 _ISOLATE_DB = (
     "tenancy.isolate_db est actif : mettez-le à false dans integration.yaml. L'isolation d'xcore-doctype est la colonne "
-    "tenant_id (D3) ; la session isolée d'xcore n'expose pas la connexion dont le moteur a besoin pour créer ses tables."
+    "tenant_id (D3) ; la session isolée d'xcore n'expose pas la connexion dont le moteur a besoin pour créer ses tables. "
+    "Si ce déploiement a déjà tourné avec isolate_db: true, ses tables xdt_* sont dans le schéma PostgreSQL « default » : sauvegardez, puis "
+    "déplacez-les vers « public » AVANT de redémarrer (docs/guide.md), sinon les documents paraîtront absents."
 )
 
 
@@ -46,6 +48,8 @@ async def ensure_async_database(db: Any) -> str:
         # sont des erreurs de configuration à nommer, pas des adaptateurs synchrones à deviner.
         if "asynchrones" in str(e):
             raise ConfigurationError(f"adaptateur synchrone détecté ({e}). " + _HINT) from e
+        if "isolation tenant" in str(e):  # SQLite sous isolate_db : refusé par xcore avant même de rendre une session
+            raise ConfigurationError(f"{_ISOLATE_DB} ({e})") from e
         raise ConfigurationError(f"base indisponible en l'état ({e}).") from e
     except (TypeError, AttributeError) as e:
         # L'adaptateur synchrone fournit un context manager sans `__aenter__`.

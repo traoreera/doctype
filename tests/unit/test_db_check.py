@@ -55,4 +55,4 @@ async def test_tenant_aware_db_needs_postgresql(async_adapter):
     un adaptateur sqlite enveloppé est refusé explicitement, et doit le dire au on_load."""
     with pytest.raises(ConfigurationError) as e:
         await ensure_async_database(TenantAwareDB(async_adapter))
-    assert "PostgreSQL" in str(e.value)
+    assert "PostgreSQL" in str(e.value) and "tenancy.isolate_db est actif : mettez-le à false" in str(e.value)
