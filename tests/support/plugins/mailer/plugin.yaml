@@ -4,7 +4,7 @@ name: mailer
 version: 0.1.0
 author: traoreera
 description: "Plugin de test : envoie des e-mails (dans un fichier) et signale ceux qu'il reçoit."
-framework_version: ">=2.9"
+framework_version: ">=2.11.0,<3.0.0"
 execution_mode: trusted
 entry_point: src/main.py
 requires: [xcore-doctype]

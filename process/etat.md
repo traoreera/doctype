@@ -7,7 +7,7 @@ Elle ne remplace rien : elle dit quel document fait autorité sur quoi, et redre
 
 | Sujet | Document | État |
 |---|---|---|
-| Contrat de conception (D1-D29) | `doctype.md` | à jour |
+| Contrat de conception (D1-D29, D32 : xcore 2.11.2) | `doctype.md` | à jour |
 | Feuille de route vivante | `programme.md` | **à jour** (dernière entrée : 27 oct., §3.6) |
 | Inventaire chiffré « 70 % » | `palier70.md` §2 | **a dérivé** : voir §1 ci-dessous |
 | Le jeu de DocTypes d'ERP | `erp-doctypes.md` | à jour |

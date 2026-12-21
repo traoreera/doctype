@@ -38,7 +38,7 @@ async def test_sync_adapter_refused_even_when_wrapped_by_tenancy(sync_adapter):
     """Avec tenancy.isolate_db, `get_service("db")` est un TenantAwareDB : un isinstance ne verrait rien."""
     with pytest.raises(ConfigurationError) as e:
         await ensure_async_database(TenantAwareDB(sync_adapter))
-    assert "sqlite+aio" in str(e.value)
+    assert "sqlite+aio" in str(e.value) and "isolate_db: false" in str(e.value)
 
 
 async def test_missing_database_refused():
@@ -55,4 +55,4 @@ async def test_tenant_aware_db_needs_postgresql(async_adapter):
     un adaptateur sqlite enveloppé est refusé explicitement, et doit le dire au on_load."""
     with pytest.raises(ConfigurationError) as e:
         await ensure_async_database(TenantAwareDB(async_adapter))
-    assert "PostgreSQL" in str(e.value)
+    assert "PostgreSQL" in str(e.value) and "isolate_db: false" in str(e.value)  # D32 : dire quoi changer

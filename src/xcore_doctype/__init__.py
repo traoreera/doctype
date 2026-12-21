@@ -26,7 +26,7 @@ from pathlib import Path
 
 from xcore_doctype.core.errors import DocumentValidationError, HookRegistrationError
 from xcore_doctype.document.hooks import HookEvent, HookRegistry
-from xcore_doctype.features.mount import Config, mount_desk
+from xcore_doctype.features.mount import Config, mount_desk, public_paths
 
 try:
     __version__ = metadata.version("xcore-doctype")
@@ -60,5 +60,5 @@ def platform_plugins_dir() -> Path:
 
 __all__ = [
     "Config", "DocumentValidationError", "HookEvent", "HookRegistrationError", "HookRegistry",
-    "mount_desk", "platform_plugins_dir", "plugin_dir", "system_plugin_dir", "__version__",
+    "mount_desk", "platform_plugins_dir", "plugin_dir", "public_paths", "system_plugin_dir", "__version__",
 ]

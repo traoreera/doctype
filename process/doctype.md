@@ -184,12 +184,37 @@ D1 à D12 sont retenues (certaines précisées en v3). D13 à D16 sont des propo
 - **D14, défense en profondeur (proposition).** Sur PostgreSQL, activer la Row Level Security en production en complément de la couche de requêtes. Conditions : `FORCE ROW LEVEL SECURITY` et un rôle applicatif distinct du propriétaire de la table ; valeur du tenant posée par `set_config` à chaque transaction, depuis le `RequestContext`, jamais depuis le header. Le test de fuite en CI reste obligatoire.
 - **D15, concurrence optimiste (corrigée).** Colonne `version` entière, incrémentée à chaque écriture. La sauvegarde est un `UPDATE … WHERE tenant_id=? AND doctype=? AND name=? AND version=?` dont on contrôle `rowcount` ; zéro ligne touchée donne un conflit (409). Un horodatage `modified` ne suffit pas (collisions de précision, décalage d'horloge) et un contrôle en Python n'est pas atomique.
 - **D16, registre de hooks (proposition).** Les hooks en chemin pointé (`sales.hooks.check_credit`) ne sont pas importés dynamiquement depuis n'importe quel chemin d'un fichier YAML : un plugin déclare explicitement ses hooks dans un registre, et la définition y fait référence par nom.
-- **D17, tenant lié à l'identité (nouveau).** `TenantMiddleware` lit `X-Tenant-ID` sans authentification. Quand `tenancy.enabled` est vrai, le principal doit porter un claim de tenant (`tenant_claim`, cherché dans le principal puis dans `principal["user"]`). Claim absent avec `require_tenant_claim` : refus. Claim différent du header : refus, sauf permission `cross_tenant_grant`. Si la tenancy est désactivée, le tenant est `default`.
+- **D17, tenant lié à l'identité (nouveau).** `TenantMiddleware` lit `X-Tenant-ID` sans authentification. Quand `tenancy.enabled` est vrai, le principal doit porter un claim de tenant (`tenant_claim`, cherché dans le principal puis dans `principal["user"]`). Claim absent avec `require_tenant_claim` : refus. Claim différent du header : refus, sauf permission `cross_tenant_grant`. Si la tenancy est désactivée, le tenant est `default`. **Amendée par D32** : depuis xcore 2.11, le middleware d'xcore tient lui-même ce lien et refuse AVANT le moteur ; l'exception `cross_tenant_grant` ne s'atteint plus (voir D32). La vérification du moteur reste, en défense en profondeur.
 - **D18, manifeste embarqué (nouveau).** Le manifeste déclare `permissions` (`doc.*` et `meta.*` en `execute`, sans quoi `PermissionEngine` refuse tout), `allowed_callers: ["*"]` (l'autorisation réelle est faite par le service `Document`) et un `timeout_seconds` relevé. Le rate limit du plugin est global à tous les tenants : à dimensionner large, il ne remplace pas un quota par tenant (annexe B).
 - **D19, confiance de l'entry point (nouveau).** Un plugin issu d'un entry point est de confiance par installation, via une liste blanche en configuration (`plugins.trusted_entry_points`). `pip install` donne déjà l'exécution de code ; la signature ne peut pas être fournie par un wheel. Repli pour les déploiements qui exigent la signature : une commande `sign` qui copie le dossier plugin hors de `site-packages`.
 - **D20, contexte explicite (nouveau).** Le service `Document` reçoit un `RequestContext` immuable (tenant, principal, source) en premier argument de toute opération. Il ne lit jamais les `ContextVar` lui-même. Sans utilisateur identifié, l'opération est refusée ; les jobs et appels service à service utilisent `RequestContext.system(tenant, reason)`, explicite et journalisé. `tenant_id`, `owner` et `user` ne viennent jamais du payload (annexe A).
 - **D21, hooks sandboxés (nouveau).** Les hooks `action:` s'exécutent avant d'ouvrir la transaction d'écriture : pas de connexion ni de verrou tenus pendant un appel IPC (D15 couvre la course). Un document sérialisé de plus de 64 KiB est refusé en amont (`hook_payload_too_large`). Un hook en échec donne 422, un hook en timeout `hook_timeout`.
 - **D22, expressions `depends_on` (nouveau).** Jamais d'`eval`. Grammaire restreinte (comparaisons, `and`/`or`/`not`, appartenance, littéraux), parsée en AST à liste blanche, partagée entre client et serveur. Alternative si la parité coûte trop : un format JSON structuré.
+- **D32, version d'xcore : 2.11.2 (11 décembre 2026).** Toute la pile (ce moteur, erp, les plugins de plateforme) vise
+  `xcoreruntime` **2.11.2**, dernière version publiée sur PyPI (étude : 2.9.1 n'a ni l'audit de sécurité de 2.11 ni le service
+  `keys` de 2.10 ; 2.11.0 est inutilisable sans `tenant_claim` ; 2.10.0 et 2.11.1 ne sont pas publiées).
+  - **Bornes.** `pyproject` : `xcoreruntime[sqlite] (>=2.11.2,<3.0.0)`. Manifestes : `framework_version: ">=2.11.0,<3.0.0"`, parce que
+    xcore compare cette borne à SON `__version__`, qui vaut encore `2.11.0` dans le paquet 2.11.2 (`xcore/__version__.py` non mis à
+    jour : `process/xcore-issues.md` §9) ; une borne `>=2.11.2` y serait insatisfiable. xcore n'évalue que `>= <= > < ==`, séparés par
+    des virgules, et chaque version doit être complète : `<3` seul fait rejeter le plugin, il faut `<3.0.0`. Le doctor lit la version
+    du PAQUET (`importlib.metadata`) et refuse en dessous de 2.11.2. Les plugins de plateforme livrés (xflow, xlicense, xprint, xpulse) reçoivent la même borne de
+    `scripts/sync_vendor.py`, quelle que soit celle de leur amont ; `tests/unit/test_framework_version.py` vérifie chaque manifeste.
+  - **xcore lie le tenant lui-même.** `tenancy.tenant_claim: tenant_id` (le claim d'xauth et du moteur). Le middleware d'xcore refuse
+    avant le moteur, au format `{"error": …}` : sans jeton valable 401 `authentication_required`, sans claim 403
+    `tenant_claim_required`, en-tête différent du claim 403 `tenant_mismatch`. Sans en-tête, le tenant est celui du claim (et non
+    plus `default`). Les routes d'administration `/ipc/*` exigent aussi ce principal, en plus de la clé.
+  - **D17 amendée.** `cross_tenant_grant` ne permet plus d'agir dans une autre organisation : on y agit avec un jeton de cette
+    organisation (xauth `select-tenant`). Les actions `ops.*` exigent toujours ce grant, dans le tenant du jeton.
+    `enforce_tenant_binding: false` n'ouvre plus rien tant que la tenancy d'xcore est active.
+  - **Routes publiques.** Tout le reste exige un jeton ; ce qui se charge sans lui se déclare dans `tenancy.public_paths`. Le moteur
+    publie les siennes : `xcore_doctype.public_paths()` (le Desk du plugin, le contenu d'un fichier par URL signée), plus
+    `public_paths(desk=config)` quand l'hôte sert le Desk par `mount_desk` (à la racine, la liste exacte, jamais `/*`). Le doctor
+    vérifie claim et chemins. Les routes d'xauth d'avant le tenant (connexion, choix de l'organisation, invitations) sont listées
+    provisoirement dans l'`integration.yaml` du dépôt : la liste appartient à xauth, qui devra la publier de même.
+  - **`isolate_db`** : PostgreSQL seulement, échec fermé ailleurs ; le moteur traduit ce refus en erreur de configuration (D3
+    recommande déjà `false`).
+  - **Dépendances perdues.** xcore ne tire plus `fastapi[standard]` : `email-validator` (le `EmailStr` d'xauth) et `jinja2` (ses
+    e-mails) passent dans le groupe `host`. Un hôte qui charge xauth doit les installer lui-même.
 
 ## 9. Définition d'un DocType
 

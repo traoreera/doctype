@@ -25,7 +25,13 @@ import pytest
 import yaml
 
 import xcore_doctype
-from tests.support import FIXTURES, hermetic_services, install_dev_auth, mint_token
+from tests.support import (
+    FIXTURES,
+    hermetic_services,
+    host_tenancy,
+    install_dev_auth,
+    mint_token,
+)
 
 ROOT = Path(__file__).resolve().parents[2]
 UI = ROOT / "ui"
@@ -80,7 +86,7 @@ def host(tmp_path, request):
     auth_grants = getattr(request, "param", {}).get("auth_grants")
     config = hermetic_services(yaml.safe_load((ROOT / "integration.yaml").read_text()))  # jamais de Redis dans un test
     config["services"]["databases"]["default"]["url"] = f"sqlite+aiosqlite:///{tmp_path / 'e2e.db'}"
-    config["tenancy"].update({"enabled": True, "isolate_db": False})  # garde tenant_claim + public_paths d'integration.yaml
+    config["tenancy"] = host_tenancy(config, enabled=True)
     if mounted:  # un Desk monté hors du plugin sert aussi des fichiers statiques : xcore 2.11 exigerait sinon une identité
         config["tenancy"]["public_paths"] = (*config["tenancy"].get("public_paths", ()), f"{mounted}/*")
     config["app"]["server"]["reload"] = False
