@@ -168,7 +168,7 @@ export const yamlFileName = (def: DevDefinition): string => `${fieldnameOf(def.n
 // ── Permissions (mode organisation) ──────────────────────
 // `permissions: {read: [...], …}` du schéma : une action absente retombe sur la convention (pour un type d'organisation,
 // l'administrateur — `_normalize` injecte `system:system_settings:write`), `[]` ne l'ouvre à personne, une liste de grants l'ouvre.
-export const PERM_ACTIONS = ['read', 'write', 'create', 'delete', 'submit', 'cancel', 'import', 'export', 'print', 'email'] as const
+export const PERM_ACTIONS = ['read', 'write', 'create', 'delete', 'submit', 'cancel', 'import', 'export', 'print', 'email', 'restore'] as const
 export type PermAction = (typeof PERM_ACTIONS)[number]
 export type PermEntry = string | { grant: string; if_owner?: boolean; [key: string]: unknown }
 

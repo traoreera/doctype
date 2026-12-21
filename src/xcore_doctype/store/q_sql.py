@@ -112,7 +112,7 @@ class _Sql:
                     parts.append(t.c.owner == clause.owner)
                 if clause.match is not None:
                     # Les champs de `match` sont validés (schema.MATCHABLE_TYPES) : tous textuels.
-                    parts.append(t.c.data[clause.match[0]].as_string() == clause.match[1])
+                    parts.append(t.c.data[clause.match[0]].as_string().in_(sorted(clause.match[1])))
                 ors.append(and_(*parts))
             role = or_(*ors)
         else:
@@ -301,6 +301,8 @@ class _Sql:
                 return expr < v
             case "<=":
                 return expr <= v
+            case "between":
+                return expr.between(*v)  # bornes comprises
             case "in":
                 return expr.in_(v) if v else false()
         raise ValidationFailed(f"opérateur inconnu {f.op!r}")  # pragma: no cover

@@ -43,8 +43,8 @@ from .context import RequestContext
 from xcore_doctype.core.errors import PermissionDenied
 from xcore_doctype.core.schema import AUTHENTICATED, DocTypeDef
 
-Action = Literal["read", "write", "create", "delete", "submit", "cancel", "import", "export", "print", "email"]
-ACTIONS: tuple[Action, ...] = ("read", "write", "create", "delete", "submit", "cancel", "import", "export", "print", "email")
+Action = Literal["read", "write", "create", "delete", "submit", "cancel", "import", "export", "print", "email", "restore"]
+ACTIONS: tuple[Action, ...] = ("read", "write", "create", "delete", "submit", "cancel", "import", "export", "print", "email", "restore")
 DISCOVERY_ACTIONS: tuple[Action, ...] = ("read", "write", "create", "delete", "submit", "cancel")
 # Le DocType des restrictions (plugin `system`) et les actions qu'un partage ouvre.
 USER_PERMISSION = "User Permission"
@@ -65,7 +65,7 @@ class Clause:
     """ET de conditions sur un document. Au moins une condition (sinon c'est `Scope.unrestricted`)."""
 
     owner: str | None  # `owner` du document doit valoir ceci
-    match: tuple[str, str] | None  # (champ, valeur) : data[champ] doit valoir la valeur
+    match: tuple[str, frozenset[str]] | None  # (champ, valeurs) : data[champ] doit être l'une d'elles (jamais vide)
 
 
 @dataclass(frozen=True, slots=True)
@@ -100,7 +100,7 @@ class Scope:
             raise RuntimeError("Scope.allows : restrictions et partages non chargés (Facts)")
         role = self.unrestricted or any(
             (c.owner is None or c.owner == owner)
-            and (c.match is None or data.get(c.match[0]) == c.match[1])
+            and (c.match is None or data.get(c.match[0]) in c.match[1])
             for c in self.clauses
         )
         if role and self.restrict:
@@ -199,10 +199,14 @@ def scope_for(defn: DocTypeDef, ctx: RequestContext, action: Action) -> Scope:
             owner = user
         match = None
         if rule.match is not None:
-            value = ctx.user_attr(rule.match.principal_attr)
-            if not isinstance(value, str) or not value:
-                continue  # attribut absent ou non textuel : jamais d'égalité avec « rien »
-            match = (rule.match.field, value)
+            if rule.match.provider is not None:
+                values = ctx.scopes.get(rule.match.provider, frozenset())
+            else:
+                value = ctx.user_attr(rule.match.principal_attr)
+                values = frozenset((value,)) if isinstance(value, str) and value else frozenset()
+            if not values:
+                continue  # rien à comparer : la ligne n'accorde rien
+            match = (rule.match.field, values)
         if owner is None and match is None:
             return Scope(action, unrestricted=True, **extra)  # type: ignore[arg-type]
         clause = Clause(owner, match)

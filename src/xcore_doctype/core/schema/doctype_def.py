@@ -177,6 +177,8 @@ class DocTypeDef(BaseModel):
             raise ValueError("settings_group: seul un document unique (`single: true`) est un réglage")
         if not self.single:
             return self
+        if self.permissions.restore is not None:
+            raise ValueError("single: un document unique ne se supprime pas, `permissions.restore` n'a pas de sens")
         if self.submittable:
             raise ValueError("single: un document unique n'est pas `submittable` (il n'y en a qu'un, on le modifie)")
         if self.naming != "hash":
@@ -331,6 +333,7 @@ class DocTypeDef(BaseModel):
             return self
         refused = {
             "single": self.single,
+            "permissions.restore": self.permissions.restore is not None,
             "istable": self.istable,
             "submittable": self.submittable,
             "naming": self.naming != "hash",
@@ -611,7 +614,7 @@ class DocTypeDef(BaseModel):
             for entry in self.permissions.for_action(action) or []:
                 if entry.match is None:
                     continue
-                if not MATCH_ENABLED:
+                if entry.match.provider is None and not MATCH_ENABLED:
                     raise ValueError(
                         "permissions: `match` est gelé (aucun backend d'auth ne fournit d'attribut ou de scope par "
                         "utilisateur) ; utilisez `if_owner`, voir process/phase1.md §7"
@@ -651,6 +654,10 @@ class DocTypeDef(BaseModel):
         explicit = self.permissions.for_action(action)
         if explicit is not None:
             return tuple(explicit)
+        if action == "restore":
+            if self.single or self.istable or self.source is not None:
+                return ()  # ni corbeille ni restauration : `/meta` ne doit pas l'annoncer
+            return self.rules_for("create")  # restaurer est une création, tant qu'un droit à part n'est pas déclaré (#95)
         if self.module is None:
             return ()
         return (PermissionEntry(grant=conventional_grant(self.module, self.name, action)),)

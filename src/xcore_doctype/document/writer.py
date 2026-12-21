@@ -34,7 +34,7 @@ from typing import Any, Mapping
 
 from fastapi import HTTPException, Request
 
-from xcore_doctype.security.context import ContextError, ContextSettings, RequestContext, get_current_user
+from xcore_doctype.security.context import ContextError, ContextSettings, RequestContext, get_current_user, resolve_scopes
 from xcore_doctype.document.service import DocumentService
 from xcore_doctype.core.errors import AlreadyExists, DoctypeError, NotFound, ValidationFailed
 
@@ -152,7 +152,7 @@ class DocumentWriters:
             ctx.require_identity()
         except ContextError as e:
             raise HTTPException(status_code=e.status, detail=e.as_detail()) from e
-        return DocumentWriter(self._svc, ctx)
+        return DocumentWriter(self._svc, await resolve_scopes(self._settings, ctx))
 
     def system(self, plugin: str, tenant_id: str, reason: str) -> DocumentWriter:
         """Le périmètre système pour une tâche du plugin `plugin` (son `self.ctx.name`), qui n'écrit que les types de SON module."""

@@ -154,12 +154,12 @@ class _Trash:
         """Remet un document de la corbeille à sa place, sous son NOM, à son PROPRIÉTAIRE, dans son état de workflow.
 
         C'est une CRÉATION ordinaire (`_create`) : la définition d'aujourd'hui, les liens (une cible supprimée depuis le refuse), les
-        valeurs uniques (reprises depuis : refusé), les hooks du type. Il faut pouvoir créer ce document-là (périmètre de création,
-        jugé sur son propriétaire) et avoir pu le lire. Seule la plus récente suppression d'un nom se restaure (`trash_superseded`).
+        valeurs uniques (reprises depuis : refusé), les hooks du type. Il faut le droit `restore` sur ce document-là (celui de
+        créer quand le type n'en déclare pas, jugé sur son propriétaire) et avoir pu le lire. Seule la plus récente suppression d'un nom se restaure (`trash_superseded`).
         """
         self._enter(ctx, "doc.trash.restore", doctype, trash_id if isinstance(trash_id, str) else None)
         compiled = self._trash_type(doctype)
-        create = self._scope(ctx, compiled, "create")
+        allowed = self._scope(ctx, compiled, "restore")
         self._require_hooks(compiled)
         async with self._query(ctx) as q:
             row = await self._trashed(ctx, q, compiled, trash_id)
@@ -169,11 +169,11 @@ class _Trash:
                     f"{doctype} {row['name']!r} : un document plus récent de ce nom a été supprimé après celui-ci ; restaurez ou purgez d'abord celui-là",
                     status=409,
                 )
-        facts = await self._facts(ctx, create, row["name"])
-        self._check_written(create, row["owner"], row["data"], facts, row["name"])
+        facts = await self._facts(ctx, allowed, row["name"])
+        self._check_written(allowed, row["owner"], row["data"], facts, row["name"])
         secrets_ = {f: v for f, v in row["data"].items() if f in compiled.definition.secret_fields or _sealed(v)}
         data = {k: v for k, v in row["data"].items() if k not in secrets_}
-        return await self._create(ctx, compiled, create, data, name=row["name"], restoring={**row, "secrets": secrets_})
+        return await self._create(ctx, compiled, allowed, data, name=row["name"], restoring={**row, "secrets": secrets_})
 
     async def purge_trashed(self, ctx: RequestContext, doctype: str, trash_id: Any) -> None:
         """Supprime DÉFINITIVEMENT un document de la corbeille (et les fichiers de ses champs) : le droit de le supprimer, comme avant."""

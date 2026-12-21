@@ -32,6 +32,7 @@ function coerce(field: FieldMeta, op: string, raw: unknown): unknown {
       .filter((p) => p !== '' && p !== null && p !== undefined)
     return parts.map((p) => coerce(field, '=', p))
   }
+  if (op === 'between') return (Array.isArray(raw) ? raw : []).map((p) => coerce(field, '=', p))
   switch (field.fieldtype) {
     case 'Number':
     case 'Rating':
@@ -62,6 +63,7 @@ function complete(field: FieldMeta, op: string, value: unknown): boolean {
     if (field.fieldtype === 'Time') return parts.every((p) => isValidTime(p))
     return true
   }
+  if (op === 'between') return Array.isArray(value) && value.length === 2 && value.every((v) => complete(field, '=', v))
   if (value === null || value === undefined || value === '') return false
   if (NUMERIC_FILTER.includes(field.fieldtype)) return Number.isFinite(coerce(field, op, value) as number)
   if (field.fieldtype === 'Time') return isValidTime(coerce(field, op, value))
@@ -141,6 +143,7 @@ export function rowsFromFilters(filters: Filters, fields: readonly FieldMeta[], 
 export function matchesFilter(value: unknown, spec: FilterValue): boolean {
   const [op, operand] = Array.isArray(spec) && typeof spec[0] === 'string' ? [spec[0] as string, spec[1]] : ['=', spec]
   const missing = value === null || value === undefined
+  if (op === 'between') return Array.isArray(operand) && operand.length === 2 && matchesFilter(value, ['>=', operand[0]]) && matchesFilter(value, ['<=', operand[1]])
   switch (op) {
     case '=':
       return operand === null ? missing : value === operand

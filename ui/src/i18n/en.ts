@@ -299,7 +299,7 @@ export const en: Messages = {
       remove: 'Remove this grant',
       actions: {
         read: 'Read', write: 'Create and edit', create: 'Create', delete: 'Delete',
-        submit: 'Submit', cancel: 'Cancel', import: 'Import', export: 'Export', print: 'Print', email: 'Send by e-mail',
+        submit: 'Submit', cancel: 'Cancel', import: 'Import', export: 'Export', print: 'Print', email: 'Send by e-mail', restore: 'Restore from trash',
       } as Record<string, string>,
     },
     leave: 'The definition has not been downloaded. Leave anyway?',
@@ -982,6 +982,8 @@ export const en: Messages = {
     value: 'Value',
     field: 'Field',
     operator: 'Operator',
+    from: 'From',
+    to: 'To',
     inHelp: 'Values separated by commas',
     inHelpDecimal: 'Values separated by semicolons',
     views: 'Views',
@@ -1308,6 +1310,7 @@ export const en: Messages = {
     '>=': 'greater than or equal to',
     '<': 'less than',
     '<=': 'less than or equal to',
+    between: 'between',
     in: 'among',
   } as Record<string, string>,
   history: {

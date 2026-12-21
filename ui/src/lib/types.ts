@@ -45,7 +45,7 @@ export interface PluginReportResult {
   offset: number
 }
 export type BaseAction = 'read' | 'write' | 'create' | 'delete' | 'submit' | 'cancel'
-export type Action = BaseAction | 'import' | 'export' | 'print' | 'email'
+export type Action = BaseAction | 'import' | 'export' | 'print' | 'email' | 'restore'
 export type Rights = Record<BaseAction, Right> & Partial<Record<Exclude<Action, BaseAction>, Right>>
 
 /** `docstatus` d'un document soumettable : brouillon, soumis (figé), annulé (figé). Un DocType ordinaire reste toujours à 0. */
@@ -707,22 +707,22 @@ export const FILTER_OPS: Record<FieldType, readonly string[]> = {
   Text: ['=', '!=', 'like', 'in'],
   Select: ['=', '!=', 'in'],
   Link: ['=', '!=', 'like', 'in'],
-  Number: ['=', '!=', '>', '>=', '<', '<=', 'in'],
-  Decimal: ['=', '!=', '>', '>=', '<', '<=', 'in'],
-  Currency: ['=', '!=', '>', '>=', '<', '<=', 'in'],
-  Rating: ['=', '!=', '>', '>=', '<', '<=', 'in'],
-  Datetime: ['=', '!=', '>', '>=', '<', '<=', 'in'],
+  Number: ['=', '!=', '>', '>=', '<', '<=', 'between', 'in'],
+  Decimal: ['=', '!=', '>', '>=', '<', '<=', 'between', 'in'],
+  Currency: ['=', '!=', '>', '>=', '<', '<=', 'between', 'in'],
+  Rating: ['=', '!=', '>', '>=', '<', '<=', 'between', 'in'],
+  Datetime: ['=', '!=', '>', '>=', '<', '<=', 'between', 'in'],
   LongText: ['like'],
   Color: ['=', '!=', 'in'],
   Image: [], // un identifiant de fichier ne se filtre pas
   Attach: [],
-  Date: ['=', '!=', '>', '>=', '<', '<=', 'in'],
+  Date: ['=', '!=', '>', '>=', '<', '<=', 'between', 'in'],
   Boolean: ['=', '!='],
   Table: [], // un tableau de lignes ne se filtre ni ne se trie
-  Int: ['=', '!=', '>', '>=', '<', '<=', 'in'],
-  Percent: ['=', '!=', '>', '>=', '<', '<=', 'in'],
-  Duration: ['=', '!=', '>', '>=', '<', '<=', 'in'],
-  Time: ['=', '!=', '>', '>=', '<', '<=', 'in'],
+  Int: ['=', '!=', '>', '>=', '<', '<=', 'between', 'in'],
+  Percent: ['=', '!=', '>', '>=', '<', '<=', 'between', 'in'],
+  Duration: ['=', '!=', '>', '>=', '<', '<=', 'between', 'in'],
+  Time: ['=', '!=', '>', '>=', '<', '<=', 'between', 'in'],
   Code: ['like'],
   JSON: [],
   TextEditor: [], // du HTML ne se filtre pas

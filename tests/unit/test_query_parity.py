@@ -264,6 +264,9 @@ class TestOperators:
             ("since", [">=", "2026-01-05"], ["r1", "r2", "r5", "r6"]),
             ("since", ["<", "2026-01-05"], ["r3"]),
             ("since", [">", "2026-03-01"], []),
+            # between : les DEUX bornes sont comprises, un document sans valeur n'est entre rien
+            ("credit_limit", ["between", [7, 100]], ["r1", "r3", "r5"]),
+            ("since", ["between", ["2026-01-05", "2026-03-01"]], ["r1", "r2", "r5", "r6"]),
             # in
             ("type", ["in", ["Entreprise"]], ["r1", "r3", "r5"]),
             ("type", ["in", ["Entreprise", "Particulier"]], ["r1", "r2", "r3", "r5", "r6"]),
@@ -316,7 +319,14 @@ class TestOperators:
             ("vip", ["in", [True]]),
             ("vip", [">", False]),
             ("since", ["like", "2026"]),
-            ("credit_limit", ["between", [1, 2]]),
+            ("credit_limit", ["between", 1]),
+            ("credit_limit", ["between", [1]]),
+            ("credit_limit", ["between", [1, 2, 3]]),
+            ("credit_limit", ["between", [1, None]]),
+            ("credit_limit", ["between", [2, 1]]),  # bornes à l'envers : dit, plutôt que rien trouvé
+            ("credit_limit", ["between", [1, "x"]]),
+            ("customer_name", ["between", ["a", "b"]]),  # pas d'ordre sur le texte
+            ("type", ["between", ["Entreprise", "Particulier"]]),
             ("credit_limit", ["="]),
             ("credit_limit", [">", 1, 2]),
             ("credit_limit", [1, 2]),

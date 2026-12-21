@@ -30,7 +30,7 @@ from fastapi import HTTPException, Request
 
 from xcore_doctype.features.printing import pdf as pdf_engine
 from xcore_doctype.features import printing
-from xcore_doctype.security.context import ContextError, ContextSettings, RequestContext, get_current_user
+from xcore_doctype.security.context import ContextError, ContextSettings, RequestContext, get_current_user, resolve_scopes
 from xcore_doctype.document import DocumentService
 from xcore_doctype.core.errors import DoctypeError, InvalidDefinition, NotFound, PermissionDenied, ValidationFailed
 from xcore_doctype.features.files.file_service import FileService
@@ -658,7 +658,7 @@ class DataPrinters:
             ctx.require_identity()
         except ContextError as e:
             raise HTTPException(status_code=e.status, detail=e.as_detail()) from e
-        return DataPrinter(self._svc, ctx)
+        return DataPrinter(self._svc, await resolve_scopes(self._settings, ctx))
 
     def system(self, tenant_id: str, reason: str) -> DataPrinter:
         return DataPrinter(self._svc, RequestContext.system(tenant_id, reason))
