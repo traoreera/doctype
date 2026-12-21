@@ -1,19 +1,22 @@
 # L'espace « Accès » : qui a accès à quoi. Les membres et leurs rôles, le catalogue des permissions.
+# `User Profile` est volontairement absent : chacun ouvre le sien par « Mon profil » (naming: owner), pas par cet espace.
 schema_version: 1
 name: iam
 label: Accès
 icon: shield
-description: Membres, rôles et permissions de l'organisation.
+description: Membres, rôles, invitations et permissions de l'organisation.
 order: 90
 blocks:
   - { type: header, text: Vue d'ensemble }
   - { type: number_card, label: Membres, doctype: Member, color: blue }
   - { type: number_card, label: Membres actifs, doctype: Member, filters: { is_active: true }, color: green }
+  - { type: number_card, label: Invitations en attente, doctype: Invitation, filters: { status: En attente }, color: orange }
   - { type: number_card, label: Rôles, doctype: Role, color: purple }
-  - { type: number_card, label: Permissions, doctype: Permission, color: orange }
-  - { type: chart, label: Permissions délégables, doctype: Permission, kind: donut, group_by: tenant_grantable, cols: 6 }
   - { type: chart, label: Membres par rôle principal, doctype: Member, kind: bar, group_by: primary_role, cols: 6 }
+  - { type: chart, label: Permissions délégables, doctype: Permission, kind: donut, group_by: tenant_grantable, cols: 6 }
+  - { type: quick_list, label: Dernières invitations, doctype: Invitation, limit: 5, cols: 12 }
   - { type: header, text: Accès }
   - { type: shortcut, doctype: Member }
+  - { type: shortcut, doctype: Invitation, new: true }
   - { type: shortcut, doctype: Role, new: true }
   - { type: shortcut, doctype: Permission }

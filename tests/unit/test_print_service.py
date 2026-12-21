@@ -224,6 +224,54 @@ class TestWhichTemplateWins:
         ship(env)
         assert (await env.printer.templates(ALICE, "Facture"))["default"] == "standard"
 
+    async def _speak(self, env, language):
+        try:
+            version = (await env.docs.get(ALICE, "System Settings", "System Settings"))["version"]
+        except NotFound:
+            version = 0
+        await env.docs.update(ALICE, "System Settings", "System Settings", {"language": language}, version=version)
+
+    async def test_the_default_follows_the_organisation_language(self, env):
+        """Un plugin qui livre `standard` et `standard_en` n'a rien d'autre à faire : le réglage « Langue » choisit le bon."""
+        ship(env, blocks=[{"type": "title", "text": "Facture {{ name }}"}])
+        ship(env, name="standard_en", blocks=[{"type": "title", "text": "Invoice {{ name }}"}])
+        name = await invoice(env)
+        assert (await env.printer.templates(ALICE, "Facture"))["default"] == "standard"
+        assert "<h1>Facture " in (await env.printer.render(ALICE, "Facture", name))["html"]
+        await self._speak(env, "en")
+        assert (await env.printer.templates(ALICE, "Facture"))["default"] == "standard_en"
+        html = (await env.printer.render(ALICE, "Facture", name))["html"]
+        assert "<h1>Invoice " in html and "<h1>Facture " not in html
+        await self._speak(env, "fr")
+        assert (await env.printer.templates(ALICE, "Facture"))["default"] == "standard"
+
+    async def test_a_named_template_is_exact_whatever_the_language(self, env):
+        """Seul le choix PAR DÉFAUT suit la langue : qui nomme `standard` veut `standard`."""
+        ship(env)
+        ship(env, name="standard_en", blocks=[{"type": "title", "text": "Invoice {{ name }}"}])
+        await self._speak(env, "en")
+        name = await invoice(env)
+        assert "<h1>Invoice " not in (await env.printer.render(ALICE, "Facture", name, template="standard"))["html"]
+
+    async def test_without_a_version_in_that_language_the_base_template_prints(self, env):
+        ship(env)
+        await self._speak(env, "en")
+        assert (await env.printer.templates(ALICE, "Facture"))["default"] == "standard"
+
+    async def test_the_language_follows_the_default_of_a_template_that_is_not_called_standard(self, env):
+        ship(env, name="zebre")
+        ship(env, name="zebre_en")
+        await self._speak(env, "en")
+        assert (await env.printer.templates(ALICE, "Facture"))["default"] == "zebre_en"
+
+    async def test_a_data_source_follows_the_language_too(self, env):
+        """L'état de données (`render_data`) suit la même règle que le document."""
+        from xcore_doctype.features.printing import print_service as S
+
+        assert S.PrintService._default_name({"standard": 0, "standard_en": 0}, "en") == "standard_en"
+        assert S.PrintService._default_name({"standard": 0, "standard_en": 0}, "fr") == "standard"
+        assert S.PrintService._language_of(S.printing.Formats("en-GB")) == "en"
+
     async def test_a_named_template_is_printed(self, env):
         ship(env)
         await org(env, name="duplicata", blocks=[{"type": "title", "text": "DUPLICATA"}])

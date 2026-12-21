@@ -785,3 +785,23 @@ Preuves : `tests/unit/test_print_data.py` (même chaîne qu'une pièce, fautes a
 tenant, chaque porte fermée sans le grant), `ui/tests/printdoc.spec.ts` (l'éditeur ouvre un état sans `/meta` ni document).
 
 Non fait : le menu qui mène à `#/print/<source>` (une extension du plugin le pose) ; pas de test Chromium pour un état.
+
+## 17. Le gabarit par défaut suit la langue de l'organisation (19 déc.)
+
+Un plugin qui livre ses gabarits dans deux langues les nomme `<nom>` et `<nom>_<langue>` (`standard`, `standard_en`) ; le réglage
+« Langue » de Paramètres › Général (`System Settings.language`, le même que pour les nombres et les dates : `_formats`) suffit alors à
+choisir le bon papier — l'organisation n'a rien à choisir dans « Imprimer ».
+
+**La règle** (`PrintService._default_name`, UN seul endroit) : le gabarit PAR DÉFAUT est « standard » s'il existe, sinon le premier par
+nom (inchangé) ; si la version `<ce nom>_<langue>` existe, c'est elle. Sans version dans la langue de l'organisation (ou en français,
+langue d'origine), le gabarit de base, comme avant : un plugin qui ne livre pas de variante n'est pas touché.
+
+- **Seul le choix par défaut suit la langue.** Un gabarit que la requête NOMME est exact (`?template=standard` imprime `standard` même
+  en anglais) : un habillage d'organisation, un « duplicata », une impression demandée par un script ne changent pas de sens avec le
+  réglage. Idem l'éditeur (`override`) : on édite ce qu'on a ouvert.
+- **Un seul chemin** pour la liste (`default` de `GET /print-templates/{doctype}`, que le dialogue « Imprimer » du Desk lit), l'impression
+  d'un document et celle d'un état de données : `_default_for`. La langue est réduite à son code (`en-GB` se lit `en`).
+- **Coût** : une lecture de `System Settings` en plus, et seulement quand la requête ne nomme aucun gabarit.
+
+Preuves : `tests/unit/test_print_service.py::TestWhichTemplateWins` (le défaut suit le réglage dans les deux sens, un gabarit nommé reste
+exact, sans variante le gabarit de base, un défaut qui n'est pas « standard », la règle pure et la réduction `en-GB`).
