@@ -164,12 +164,14 @@ def _login_url(configured: str | None, api_base: str) -> str | None:
     return f"{prefix}/auth/login"
 
 
-_IMPORT_MAP = re.compile(r'<script type="importmap">(.*?)</script>', re.DOTALL)
+# Tout script EN LIGNE (`<script>` sans `src`) : l'import map des extensions (D28) et le script de thème qui pose
+# `app-dark` avant le premier paint. Chacun n'est permis que par son empreinte — jamais `'unsafe-inline'`.
+_INLINE_SCRIPT = re.compile(r'<script(?![^>]*\ssrc=)[^>]*>(.*?)</script>', re.DOTALL)
 
 
 def inline_script_hashes(html: str) -> tuple[str, ...]:
-    """Les empreintes SHA-256 (base64) des import maps d'une page : ce que la CSP doit nommer pour que le navigateur les accepte."""
-    return tuple(base64.b64encode(hashlib.sha256(m.encode()).digest()).decode() for m in _IMPORT_MAP.findall(html))
+    """Les empreintes SHA-256 (base64) des scripts en ligne d'une page : ce que la CSP doit nommer pour les accepter."""
+    return tuple(base64.b64encode(hashlib.sha256(m.encode()).digest()).decode() for m in _INLINE_SCRIPT.findall(html))
 
 
 def _safe_file(root: Path, relative: str) -> Path | None:
@@ -350,6 +352,12 @@ def build_desk_router(
         @router.get(f"{base}/sw.js")
         async def desk_service_worker() -> Response:
             return serve("sw.js")
+
+        # Le script de thème, bloquant dans <head> : il pose `app-dark` avant le premier paint. Hors `assets/` (nom
+        # fixe, pas haché — le cache immutable d'un an serait un bug le jour où la clé change).
+        @router.get(f"{base}/theme-init.js")
+        async def desk_theme_init() -> Response:
+            return serve("theme-init.js")
 
         def build_file(folder: str):
             # Une fermeture, pas un paramètre par défaut : FastAPI ferait de `folder` un paramètre de requête choisi par le client.

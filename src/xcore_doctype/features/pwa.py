@@ -122,14 +122,37 @@ class PwaSettings:
         }
 
     def page_head(self, page: str) -> str:
-        """La page d'entrée avec ses balises de tête propres : titre, couleur de thème, icône. Le reste du document est inchangé
-        (la CSP y voit toujours le même script en ligne, donc la même empreinte)."""
+        """La page d'entrée avec ses balises de tête propres : titre, couleur de thème, icône — et le splash de
+        démarrage (logo, nom, fond) : même source de réglages, le build reste identique pour tous les opérateurs.
+        Le reste du document est inchangé (la CSP y voit toujours le même script en ligne, donc la même empreinte)."""
         page = re.sub(r"<title>[^<]*</title>", f"<title>{html.escape(self.name)}</title>", page, count=1)
         page = re.sub(r'<meta name="theme-color" content="[^"]*"', f'<meta name="theme-color" content="{self.theme_color}"', page, count=1)
         if self.icons:
             icon = ICON_ROUTE.format(index=0)
             page = re.sub(r'<link rel="icon"[^>]*/>', f'<link rel="icon" href="{icon}" />', page, count=1)
             page = re.sub(r'<link rel="apple-touch-icon"[^>]*/>', f'<link rel="apple-touch-icon" href="{icon}" />', page, count=1)
+            # Le splash porte la MÊME icône que la fiche : une seule image de marque à régler.
+            page = re.sub(
+                r'(<img class="splash-logo"[^>]*?src=")[^"]*(")',
+                lambda m: m.group(1) + icon + m.group(2),
+                page,
+                count=1,
+            )
+        page = re.sub(
+            r'(<span class="splash-name"[^>]*>)[^<]*(</span>)',
+            lambda m: m.group(1) + html.escape(self.name) + m.group(2),
+            page,
+            count=1,
+        )
+        # Le fond du splash = `background_color` de la fiche (la couleur est validée #rrggbb au chargement).
+        # La valeur par défaut (`var(--desk-page-bg)`, le fond de l'app dans les deux thèmes) est remplacée aussi :
+        # le fichier source la porte, la page servie porte la couleur de l'opérateur.
+        page = re.sub(
+            r'(<div id="desk-splash"[^>]*background:)(?:#[0-9a-fA-F]{6}|var\(--desk-page-bg,#ffffff\))',
+            rf"\g<1>{self.background_color}",
+            page,
+            count=1,
+        )
         return page
 
 

@@ -7,8 +7,10 @@
  * - `erp://oauth-callback?…` : le retour d'un fournisseur d'identité. Il n'est PAS une session : il est remis à `session.completeOAuth`,
  *   qui exige le nonce `app_state` de la tentative en cours dans cette fenêtre (`host.oauth.strict`). Sans tentative en cours, il est ignoré.
  * - `erp://invite?token=…` : une invitation ; elle mène à l'écran `#/invite`, où l'utilisateur décide.
+ * - `erp://oauth-link?…` : le retour de la LIAISON d'un fournisseur à son compte (xauth, mode `is_link`) — pas de
+ *   session à ouvrir, juste la preuve que c'est fait : on mène aux réglages du compte, où le compte lié apparaît.
  *
- * Tout le reste est refusé avec sa raison (`erp://oauth-link`, la liaison d'un compte, n'a pas d'écran dans le Desk).
+ * Tout le reste est refusé avec sa raison.
  */
 export const DEEP_LINK_SCHEME = 'erp'
 
@@ -33,5 +35,6 @@ export function readDeepLink(raw: string): DeepLink {
   if (target === 'invite') {
     return query.token ? { kind: 'route', path: '/invite', query: { token: query.token } } : { kind: 'refused', reason: 'invitation sans jeton' }
   }
+  if (target === 'oauth-link') return { kind: 'route', path: '/settings/~account', query: {} }
   return { kind: 'refused', reason: `cible « ${target} » non prise en charge` }
 }

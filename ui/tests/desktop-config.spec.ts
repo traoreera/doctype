@@ -29,6 +29,22 @@ describe('desk.json', () => {
     expect(readDesktopConfig(JSON.stringify({ server: SERVER, extensions: true, realtime: false }))).toEqual({ server: SERVER, extensions: true, realtime: false })
   })
 
+  it('« autostart » est un interrupteur facultatif : absent, la page n’y touche pas ; écrit, il vaut true ou false', () => {
+    expect(readDesktopConfig({ server: SERVER, autostart: true })).toEqual({ server: SERVER, extensions: false, realtime: true, autostart: true })
+    expect(readDesktopConfig({ server: SERVER, autostart: false })).toEqual({ server: SERVER, extensions: false, realtime: true, autostart: false })
+    expect('autostart' in readDesktopConfig({ server: SERVER })).toBe(false)
+    expect(() => readDesktopConfig({ server: SERVER, autostart: 'oui' })).toThrow(/« autostart » vaut true ou false/)
+  })
+
+  it('« login » (service de connexion, pour le processus) est admise et jugée comme « server »', () => {
+    // La page ne la reprend pas : elle sert au renouvellement côté Rust — mais un desk.json qui la porte
+    // ne doit plus être refusé pour « clé inconnue ».
+    expect(readDesktopConfig({ server: SERVER, login: 'https://sso.exemple.fr/app/auth/login' })).toEqual({ server: SERVER, extensions: false, realtime: true })
+    expect(() => readDesktopConfig({ server: SERVER, login: 'http://sso.exemple.fr/app/auth/login' })).toThrow(/https obligatoire/)
+    expect(() => readDesktopConfig({ server: SERVER, login: 42 })).toThrow(/« login » est une adresse/)
+    expect(() => readDesktopConfig({ server: SERVER, login: 'https://sso.exemple.fr/app/auth/login?x=1' })).toThrow(/ni « \? » ni « # »/)
+  })
+
   it('la barre finale est ajoutée : `config.json` se lit À CÔTÉ du Desk, pas à la place de son dernier segment', () => {
     expect(readDesktopConfig({ server: 'https://erp.exemple.fr/app/xcore-doctype/desk' }).server).toBe(SERVER)
   })

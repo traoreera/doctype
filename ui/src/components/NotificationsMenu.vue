@@ -13,16 +13,39 @@ import { decodeEntities, safeTarget, useNotifications } from '@/stores/notificat
 /** La cloche : les notifications d'xauth, relues dès qu'xpulse signale une nouvelle (temps réel), et toutes les minutes tant que l'onglet est visible. */
 const store = useNotifications()
 const host = useHost()
-const offBell = useServices().realtime?.onBell(() => void store.refresh())
+const offBell = useServices().realtime?.onBell(() => void refreshNotify())
 const router = useRouter()
 const pop = ref()
 const POLL_MS = 60_000
 let timer: ReturnType<typeof setInterval> | undefined
 
+/**
+ * Les notifications natives du bureau : une NOUVELLE non lue, apprise pendant que le Desk tourne, part au système —
+ * jamais celles déjà là au démarrage (la première relecture les « sème » sans rien montrer), et jamais quand la
+ * fenêtre a le focus (la cloche suffit sous les yeux de l'utilisateur). `host.notify` dédoublonne entre fenêtres ;
+ * le navigateur n'a pas ce geste, `notify` y est absente.
+ */
+const seen = new Set<string>()
+let primed = false
+async function refreshNotify(): Promise<void> {
+  await store.refresh()
+  if (!primed) {
+    primed = true
+    store.items.forEach((n) => seen.add(n.id))
+    return
+  }
+  const fresh = store.items.filter((n) => !n.is_read && !seen.has(n.id))
+  store.items.forEach((n) => seen.add(n.id))
+  if (!fresh.length || !host.notify || (typeof document !== 'undefined' && document.hasFocus())) return
+  for (const n of fresh) {
+    void host.notify({ title: decodeEntities(n.title), body: n.message ? decodeEntities(n.message) : undefined, key: n.id, link: n.link ?? undefined }).catch((e) => console.warn('[notifications] notification native refusée', e))
+  }
+}
+
 onMounted(() => {
-  void store.refresh()
+  void refreshNotify()
   timer = setInterval(() => {
-    if (typeof document === 'undefined' || document.visibilityState !== 'hidden') void store.refresh()
+    if (typeof document === 'undefined' || document.visibilityState !== 'hidden') void refreshNotify()
   }, POLL_MS)
 })
 onBeforeUnmount(() => {
@@ -32,7 +55,7 @@ onBeforeUnmount(() => {
 
 function toggle(e: Event): void {
   pop.value.toggle(e)
-  void store.refresh()
+  void refreshNotify()
 }
 
 async function follow(n: AuthNotification): Promise<void> {

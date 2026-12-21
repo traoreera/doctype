@@ -45,6 +45,7 @@ const letterhead = ref<'' | 'none'>('')
 const rendered = ref<PrintedDocument | null>(null)
 const busy = ref(false)
 const pdfBusy = ref(false)
+const printBusy = ref(false)
 const failure = ref('')
 const frame = ref<HTMLIFrameElement | null>(null)
 /** Un jeton par demande d'aperçu : une réponse qui arrive après un changement de gabarit ne doit pas s'afficher. */
@@ -118,7 +119,28 @@ async function preview(): Promise<void> {
   }
 }
 
-function printNow(): void {
+/**
+ * En bureau, l'aperçu ne s'imprime pas (la WebView n'a pas de boîte d'impression fiable) : « Imprimer » demande le
+ * PDF du SERVEUR — la référence, celle que « Télécharger le PDF » enregistre — que l'hôte enregistre par le dialogue
+ * natuel et ouvre dans le lecteur du système. Sans moteur PDF côté serveur, on retombe sur l'aperçu, comme au web.
+ */
+const serverPrint = computed(() => !!host.print && !!templates.value?.pdf)
+
+async function printNow(): Promise<void> {
+  if (serverPrint.value) {
+    printBusy.value = true
+    failure.value = ''
+    try {
+      const file = await api.printPdf(props.doctype, props.name, { template: chosen.value, letterhead: letterhead.value || undefined })
+      // « cancelled » : dialogue d'enregistrement refermé — rien n'est fait, rien n'est annoncé.
+      if ((await host.print!({ filename: file.filename, bytes: file.bytes })) === 'saved') notify.success(t.print.pdfDone)
+    } catch (e) {
+      failure.value = describeError(e)
+    } finally {
+      printBusy.value = false
+    }
+    return
+  }
   // L'impression se demande à l'iframe elle-même : c'est son document qu'on imprime, pas la page du Desk.
   try {
     const window_ = frame.value?.contentWindow
@@ -187,7 +209,7 @@ async function pdf(): Promise<void> {
         data-testid="print-pdf"
         @click="pdf"
       />
-      <Button :label="t.print.printNow" icon="pi pi-print" :disabled="!rendered || busy" data-testid="print-now" @click="printNow" />
+      <Button :label="t.print.printNow" icon="pi pi-print" :loading="printBusy" :disabled="!rendered || busy || printBusy" data-testid="print-now" @click="printNow" />
     </template>
   </Dialog>
 </template>

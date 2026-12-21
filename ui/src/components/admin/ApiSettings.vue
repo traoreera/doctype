@@ -4,6 +4,7 @@ import InputText from 'primevue/inputtext'
 import { computed, ref } from 'vue'
 import { useNotify } from '@/composables/useNotify'
 import { t } from '@/i18n'
+import { useHost } from '@/lib/host'
 import { useServices } from '@/lib/services'
 import { authBase } from '@/lib/xauth'
 import { useSession } from '@/stores/session'
@@ -30,9 +31,13 @@ const example = computed(
   () => `curl -H "Authorization: Bearer $TOKEN" -H "X-Tenant-ID: ${session.tenant ?? '<organisation>'}" ${absolute(config.baseUrl)}/meta`,
 )
 
+const host = useHost()
+
 async function copy(text: string): Promise<void> {
   try {
-    await navigator.clipboard.writeText(text)
+    // Bureau : le presse-papiers du SYSTÈME (la WebView n'a pas de presse-papiers fiable) ; web : `navigator.clipboard`.
+    if (host.writeClipboard) await host.writeClipboard(text)
+    else await navigator.clipboard.writeText(text)
     notify.success(t.admin.api.copied)
   } catch (e) {
     notify.error(e)

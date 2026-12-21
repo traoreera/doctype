@@ -14,10 +14,14 @@ import { vaultTabSync, type Vault } from './vault'
 export interface DesktopShell {
   /** Ouvrir une adresse http(s), `mailto:` ou `tel:` par le système. Le processus revérifie le schéma. */
   openExternal(url: string): Promise<void>
-  /** Demander où enregistrer (dialogue natif) puis écrire ; `false` si l'utilisateur referme. La WebView ne reçoit jamais de chemin. */
-  saveFile(filename: string, bytes: Uint8Array): Promise<boolean>
+  /** Demander où enregistrer (dialogue natif) puis écrire ; `false` si l'utilisateur referme. `open` : le fichier est ensuite ouvert par le système (impression). La WebView ne reçoit jamais de chemin. */
+  saveFile(filename: string, bytes: Uint8Array, open?: boolean): Promise<boolean>
   /** Une autre fenêtre de l'application sur une route du Desk. */
   openWindow(route: string): Promise<void>
+  /** Notification native du système (`notify_os` dans le processus, qui dédoublonne entre les fenêtres). */
+  notify(title: string, body: string, key: string, link?: string): Promise<void>
+  /** Le texte dans le presse-papiers du système (plugin clipboard-manager). */
+  writeClipboard(text: string): Promise<void>
 }
 
 /** Le retour OAuth d'xauth vers une application de bureau (sa cible par défaut : `vendor/auth/src/services/oauth.py`). */
@@ -53,6 +57,10 @@ export function desktopHost(o: {
       if (!route.startsWith('/')) throw new HostRefusal(`Fenêtre non ouverte : « ${route} » n'est pas une route du Desk`)
       await o.shell.openWindow(route)
     },
+    notify: (notice) => o.shell.notify(notice.title, notice.body ?? '', notice.key, notice.link),
+    writeClipboard: (text) => o.shell.writeClipboard(text),
+    // Le PDF est enregistré par le dialogue PUIS ouvert dans le lecteur du système : c'est là que l'impression se fait.
+    print: async (file) => ((await o.shell.saveFile(file.filename, file.bytes, true)) ? 'saved' : 'cancelled'),
     saveBytes: (filename, bytes) => save(filename, bytes),
     saveText: (filename, text) => save(filename, new TextEncoder().encode(text)),
     /** Le fichier est lu par le transport (donc sur le seul serveur configuré), puis enregistré là où l'utilisateur le choisit. */

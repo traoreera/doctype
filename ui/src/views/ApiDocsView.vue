@@ -6,6 +6,7 @@ import { useRouter } from 'vue-router'
 import { describeError } from '@/composables/useNotify'
 import { t } from '@/i18n'
 import { endpoints, fieldDocs, sampleData } from '@/lib/apidocs'
+import { useHost } from '@/lib/host'
 import { useServices } from '@/lib/services'
 import type { DocTypeMeta } from '@/lib/types'
 import { useMeta } from '@/stores/meta'
@@ -15,6 +16,7 @@ const props = defineProps<{ doctype?: string }>()
 const router = useRouter()
 const metaStore = useMeta()
 const { config } = useServices()
+const host = useHost()
 
 const names = ref<{ name: string; label: string }[]>([])
 const meta = shallowRef<DocTypeMeta | null>(null)
@@ -47,7 +49,9 @@ function pick(name: string): void {
 
 async function copy(id: string, text: string): Promise<void> {
   try {
-    await navigator.clipboard.writeText(text)
+    // Bureau : le presse-papiers du SYSTÈME ; web : `navigator.clipboard`.
+    if (host.writeClipboard) await host.writeClipboard(text)
+    else await navigator.clipboard.writeText(text)
     copied.value = id
     setTimeout(() => (copied.value = null), 1500)
   } catch {

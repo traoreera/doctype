@@ -936,6 +936,14 @@ export const fr = {
     dismiss: 'Supprimer',
     failed: 'Impossible de charger les notifications.',
   },
+  updater: {
+    title: 'Mise à jour du Desk',
+    available: (version: string) => `La version ${version} est disponible. La télécharger et redémarrer maintenant ?`,
+    install: 'Mettre à jour',
+    later: 'Plus tard',
+    downloading: 'Téléchargement de la mise à jour…',
+    failed: 'La mise à jour n’a pas pu être installée ; elle sera recherchée au prochain démarrage.',
+  },
   nav: {
     searchPlaceholder: 'Chercher un type de document…',
     logout: 'Se déconnecter',

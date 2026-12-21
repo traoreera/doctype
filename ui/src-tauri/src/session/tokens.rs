@@ -29,7 +29,8 @@ impl Tokens {
 /// Un jeton illisible ou sans `sub` rend `None` : le Desk ne prétend pas connaître une session sans identité.
 pub(crate) fn claims(token: &str) -> Option<serde_json::Value> {
     let payload = token.split('.').nth(1)?;
-    let bytes = base64_url(payload)?;
+    // base64url sans remplissage, tel qu'un JWT l'écrit.
+    let bytes = crate::base64::decode_url(payload)?;
     let decoded: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
     let source = decoded.as_object()?;
     let subject = source
@@ -69,21 +70,16 @@ pub(crate) fn claims(token: &str) -> Option<serde_json::Value> {
     Some(serde_json::Value::Object(safe))
 }
 
-/// base64url sans remplissage, tel que l'écrit un JWT.
-fn base64_url(input: &str) -> Option<Vec<u8>> {
-    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
-    let mut out = Vec::with_capacity(input.len() * 3 / 4);
-    let (mut acc, mut bits) = (0u32, 0u32);
-    for c in input.bytes() {
-        let value = TABLE.iter().position(|&t| t == c)? as u32;
-        acc = (acc << 6) | value;
-        bits += 6;
-        if bits >= 8 {
-            bits -= 8;
-            out.push((acc >> bits) as u8);
-        }
-    }
-    Some(out)
+/// https partout, ou http seulement vers la machine elle-même (développement) : un service de connexion ou un
+/// serveur en clair vers l'extérieur ferait voyager le jeton de renouvellement lisible. Hors de ces bornes,
+/// l'origine n'existe pas — `allowed` refusera tout ce qui s'y adresse.
+fn secure(url: &url::Url) -> bool {
+    url.scheme() == "https"
+        || (url.scheme() == "http"
+            && matches!(
+                url.host_str(),
+                Some("localhost" | "127.0.0.1" | "[::1]" | "::1")
+            ))
 }
 
 /// L'origine du serveur, telle que `desk.json` la donne (`server` est une URL de page, pas une origine).
@@ -92,10 +88,7 @@ pub(crate) fn origin_of(config: &str) -> Option<String> {
     let value: serde_json::Value = serde_json::from_str(config).ok()?;
     let server = value.get("server")?.as_str()?;
     let url = url::Url::parse(server).ok()?;
-    match url.scheme() {
-        "http" | "https" => Some(url.origin().ascii_serialization()),
-        _ => None,
-    }
+    secure(&url).then(|| url.origin().ascii_serialization())
 }
 
 /// L'origine du service de connexion, quand `desk.json` en nomme un autre que le serveur (xauth peut vivre ailleurs).
@@ -103,7 +96,7 @@ pub(crate) fn login_origin(config: &str) -> Option<String> {
     let value: serde_json::Value = serde_json::from_str(config).ok()?;
     let login = value.get("login")?.as_str()?;
     let url = url::Url::parse(login).ok()?;
-    matches!(url.scheme(), "http" | "https").then(|| url.origin().ascii_serialization())
+    secure(&url).then(|| url.origin().ascii_serialization())
 }
 
 /// L'adresse de renouvellement, dérivée de celle de connexion : `…/login` -> `…/refresh`.
@@ -131,7 +124,7 @@ pub(crate) fn allowed(raw: &str, origins: &[String]) -> Result<url::Url, String>
         ));
     }
     let origin = url.origin().ascii_serialization();
-    if origins.iter().any(|o| *o == origin) {
+    if origins.contains(&origin) {
         Ok(url)
     } else {
         Err(format!(

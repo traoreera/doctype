@@ -1,9 +1,11 @@
-//! Le coffre de session : les jetons du Desk, dans la mémoire du PROCESSUS.
+//! Le coffre de session : les clés que le magasin de session de la PAGE y dépose (lignée, soldes d'étapes…),
+//! dans la mémoire du PROCESSUS — partagées par toutes les fenêtres, jamais sur disque ni dans la WebView.
 //!
-//! Décision (traoreera/doctype#73, `ui/src/desktop/vault.ts`) : jamais sur disque, jamais dans le stockage de la
-//! WebView. Toutes les fenêtres lisent le même coffre (une session pour l'application) ; quitter l'application la
-//! termine. Le verrou sert au renouvellement : le jeton de renouvellement d'xauth ne sert qu'une fois, une seule
-//! fenêtre l'échange à la fois. Il a une échéance — une fenêtre fermée en plein échange ne bloque pas les autres.
+//! Décision (traoreera/doctype#73, `ui/src/desktop/vault.ts`) : les JETONS, eux, vivent dans
+//! `session/storage.rs` (trousseau de l'OS, ou ce même repli mémoire) et ne passent plus par ici : ce coffre
+//! ne voit jamais d'identifiant. Toutes les fenêtres lisent le même coffre ; quitter l'application le termine.
+//! Le verrou sert au renouvellement : le jeton de renouvellement d'xauth ne sert qu'une fois, une seule fenêtre
+//! l'échange à la fois. Il a une échéance — une fenêtre fermée en plein échange ne bloque pas les autres.
 //!
 //! Aucune dépendance à Tauri ici : ce module se teste seul (`cargo test`).
 

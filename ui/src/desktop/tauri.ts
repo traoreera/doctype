@@ -12,6 +12,9 @@ import { listen } from '@tauri-apps/api/event'
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
 import { getCurrent, onOpenUrl } from '@tauri-apps/plugin-deep-link'
 import { fetch as pluginFetch } from '@tauri-apps/plugin-http'
+import { check } from '@tauri-apps/plugin-updater'
+import { relaunch } from '@tauri-apps/plugin-process'
+import { writeText as clipboardWriteText } from '@tauri-apps/plugin-clipboard-manager'
 import type { DesktopShell } from './host'
 import { ApiError } from '@/lib/api'
 import { NetworkError } from '@/lib/transport'
@@ -104,13 +107,45 @@ export function vaultBackend(): VaultBackend {
 export const shell: DesktopShell = {
   openExternal: (url) => invoke<void>('open_external', { url }),
   // Les octets partent en tableau JSON : lourd pour un très gros fichier, suffisant pour un PDF ou un export (quelques Mo).
-  saveFile: (filename, bytes) => invoke<boolean>('save_file', { filename, bytes: Array.from(bytes) }),
+  saveFile: (filename, bytes, open) => invoke<boolean>('save_file', { filename, bytes: Array.from(bytes), open: open === true }),
   openWindow: (route) => invoke<void>('open_window', { route }),
+  notify: (title, body, key, link) => invoke<boolean>('notify_os', { title, body, key, link }).then(() => undefined),
+  writeClipboard: (text) => clipboardWriteText(text),
 }
+
+/**
+ * La mise à jour annoncée par les releases GitHub (`plugins.updater` de tauri.conf.json), réduite à ce que la page
+ * utilise : les classes du plugin ne sortent pas de ce module.
+ */
+export interface UpdateOffer {
+  version: string
+  /** Télécharge et installe : à n'appeler qu'après l'accord de l'utilisateur. */
+  install(): Promise<void>
+}
+
+/** `null` : à jour, ou releases injoignables (l'appelant ne distingue pas — la vérification est une commodité). */
+export async function checkUpdate(): Promise<UpdateOffer | null> {
+  const update = await check()
+  return update ? { version: update.version, install: () => update.downloadAndInstall() } : null
+}
+
+/** Relance l'application après installation d'une mise à jour. */
+export const restartApp = (): Promise<void> => relaunch()
+
+/** « autostart » de `desk.json` : `true` inscrit l'application au démarrage de la session, `false` la retire. */
+export const setAutostart = (enabled: boolean): Promise<void> => invoke<void>('autostart_set', { enabled })
 
 /** Les liens profonds : celui qui a LANCÉ l'application (démarrage à froid), puis ceux qui arrivent pendant qu'elle tourne. */
 export async function watchDeepLinks(handler: (url: string) => void): Promise<void> {
   // Le lien de lancement n'est rejoué que par la fenêtre principale : une seconde fenêtre ouverte plus tard ne doit pas le retraiter.
   if (windowLabel() === 'main') for (const url of (await getCurrent().catch(() => null)) ?? []) handler(url)
   await onOpenUrl((urls) => urls.forEach(handler))
+}
+
+/**
+ * Le clic sur une notification native : le processus a déjà ramené la fenêtre principale au premier plan et n'émet
+ * l'événement qu'à ELLE — les autres fenêtres du Desk ne naviguent pas pour un clic qui ne les concerne pas.
+ */
+export async function watchNotificationOpens(handler: (link: string) => void): Promise<void> {
+  await listen<string>('desk:notification-open', (e) => handler(e.payload))
 }

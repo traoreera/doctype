@@ -121,7 +121,7 @@ describe('le dialogue d’impression', () => {
     document.body.innerHTML = ''
   })
 
-  async function open(templates: unknown = TEMPLATES, rendered: unknown = RENDERED) {
+  async function open(templates: unknown = TEMPLATES, rendered: unknown = RENDERED, services: Record<string, unknown> = {}) {
     const calls: string[] = []
     const api = {
       printTemplates: vi.fn(async () => {
@@ -134,7 +134,7 @@ describe('le dialogue d’impression', () => {
       }),
       printPdf: vi.fn(async () => ({ bytes: new Uint8Array([0x25]), filename: 'Facture FA-1.pdf' })),
     }
-    const { w } = mountWith(PrintDialog, { doctype: 'Facture', name: 'FA-1', label: 'Facture FA-1', visible: true }, api)
+    const { w } = mountWith(PrintDialog, { doctype: 'Facture', name: 'FA-1', label: 'Facture FA-1', visible: true }, api, undefined, services)
     await new Promise((r) => setTimeout(r, 0))
     await w.vm.$nextTick()
     return { wrapper: w, api, calls }
@@ -201,6 +201,25 @@ describe('le dialogue d’impression', () => {
   it('dit qu’un fond préimprimé n’apparaît que dans le PDF', async () => {
     await open(TEMPLATES, { ...RENDERED, background: true })
     expect(find('print-background')).not.toBeNull()
+  })
+
+  it('en bureau, « Imprimer » demande le PDF du serveur et le remet à l’hôte, qui l’ouvre', async () => {
+    const print = vi.fn(async () => 'saved' as const)
+    const { api } = await open(undefined, undefined, { host: { kind: 'desktop', print, saveBytes: async () => 'saved' as const, saveText: async () => 'saved' as const, saveUrl: async () => 'saved' as const } })
+    ;(find('print-now') as HTMLButtonElement).click()
+    await new Promise((r) => setTimeout(r, 0))
+    await new Promise((r) => setTimeout(r, 0))
+    expect(api.printPdf).toHaveBeenCalledWith('Facture', 'FA-1', { template: 'standard', letterhead: undefined })
+    expect(print).toHaveBeenCalledWith({ filename: 'Facture FA-1.pdf', bytes: expect.any(Uint8Array) })
+  })
+
+  it('en bureau SANS moteur PDF, « Imprimer » retombe sur l’aperçu', async () => {
+    const print = vi.fn(async () => 'saved' as const)
+    const { api } = await open({ ...TEMPLATES, pdf: false }, undefined, { host: { kind: 'desktop', print } })
+    ;(find('print-now') as HTMLButtonElement).click()
+    await new Promise((r) => setTimeout(r, 0))
+    expect(api.printPdf).not.toHaveBeenCalled()
+    expect(print).not.toHaveBeenCalled()
   })
 
   it('montre l’erreur du serveur au lieu d’un aperçu vide', async () => {

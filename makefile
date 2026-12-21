@@ -148,7 +148,9 @@ desktop-dev: $(UI)/node_modules ## Application de bureau en développement (Taur
 	@pnpm -C $(UI) tauri dev
 
 desktop-build: $(UI)/node_modules ## Construire le paquet de bureau du système (ui/src-tauri/target/release/bundle/)
-	@pnpm -C $(UI) tauri build
+	@if [ -z "$$TAURI_SIGNING_PRIVATE_KEY" ] && [ -f "$$HOME/.tauri/doctype-updater.key" ]; then \
+	  TAURI_SIGNING_PRIVATE_KEY="$$HOME/.tauri/doctype-updater.key" pnpm -C $(UI) tauri build; \
+	else pnpm -C $(UI) tauri build; fi
 
 desktop-test: ## Tests du processus de bureau (coffre de session, politiques) : cargo test
 	@cargo test --manifest-path $(UI)/src-tauri/Cargo.toml

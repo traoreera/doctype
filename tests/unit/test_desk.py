@@ -442,6 +442,24 @@ class TestInstallable:
         assert 'rel="apple-touch-icon" href="pwa/icon/0"' in r.text and 'rel="icon" href="pwa/icon/0"' in r.text
         assert "<script type=importmap>" in r.text  # le reste du document est intact
 
+    async def test_the_splash_takes_the_same_branding_as_the_page(self, dist, icons):
+        block = {
+            "name": "Mon <ERP>",
+            "background_color": "#101820",
+            "icons": [{"src": str(icons / "icon-192.png"), "sizes": "192x192"}],
+        }
+        (dist / "index.html").write_text(
+            '<!doctype html><title>Desk</title><div id="desk-splash" style="background:var(--desk-page-bg,#ffffff)">'
+            '<img class="splash-logo" src="./icons/logo.svg" alt="" />'
+            '<span class="splash-name">Desk</span></div>'
+        )
+        client, _ = self.pwa_client(dist, block)
+        async with client:
+            r = await client.get(f"{PREFIX}/desk/")
+        assert 'src="pwa/icon/0"' in r.text
+        assert ">Mon &lt;ERP&gt;</span>" in r.text
+        assert 'background:#101820' in r.text
+
     async def test_the_policy_still_allows_the_import_map_after_the_page_is_rewritten(self, dist, icons):
         import hashlib
 
@@ -469,11 +487,14 @@ class TestInstallable:
         app = FastAPI()
         mount_desk(app, Config(path="/", api_base="https://api.example.com", dist_dir=dist, pwa={"name": "Racine", "icons": [{"src": str(icons / "icon-192.png"), "sizes": "192x192"}]}))
         (dist / "sw.js").write_text("self.addEventListener('fetch', () => {})")
+        (dist / "theme-init.js").write_text("document.documentElement.classList.add('app-dark')")
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as client:
             m = (await client.get("/manifest.webmanifest")).json()
             assert m["name"] == "Racine" and m["icons"][0]["src"] == "pwa/icon/0"
             assert (await client.get("/pwa/icon/0")).content == self.PNG
             assert (await client.get("/sw.js")).headers["content-type"].startswith("text/javascript")
+            # Le script de thème doit être servi hors `assets/` : c'est lui qui pose `app-dark` avant le premier paint.
+            assert (await client.get("/theme-init.js")).content == b"document.documentElement.classList.add('app-dark')"
 
     async def test_the_worker_is_served_with_its_media_type_and_no_cache(self, c, dist):
         (dist / "sw.js").write_text("self.addEventListener('fetch', () => {})")

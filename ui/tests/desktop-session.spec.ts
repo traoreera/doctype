@@ -51,7 +51,7 @@ function server(ttl = 3600) {
   return { transport, refreshes, live, sent }
 }
 
-const shell: DesktopShell = { openExternal: async () => {}, saveFile: async () => true, openWindow: async () => {} }
+const shell: DesktopShell = { openExternal: async () => {}, saveFile: async () => true, openWindow: async () => {}, notify: async () => {}, writeClipboard: async () => {} }
 
 /** Une fenêtre de l'application : son propre Desk (pinia), le coffre commun. */
 async function windowOf(hub: ReturnType<typeof memoryVaultHub>, transport: Transport, label: string) {

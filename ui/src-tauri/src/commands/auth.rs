@@ -1,9 +1,8 @@
-use std::collections::HashMap;
-
 use tauri::State;
 
 use crate::app::Desktop;
-use crate::network::{base64_decode_text, send, ApiCall};
+use crate::base64::decode_text;
+use crate::network::{send, ApiCall};
 use crate::session::{self, Failure};
 
 /// Ce qu'une connexion rend à la page : le corps sans jetons et l'état de session.
@@ -14,13 +13,19 @@ pub(crate) struct AuthReply {
     state: session::State,
 }
 
+/// Envoie et rend (statut, corps texte) : le JSON se parse à l'appelant, l'erreur se lit brute.
+async fn send_text(origins: &[String], call: &ApiCall) -> Result<(u16, String), Failure> {
+    let reply = send(origins, call, None).await?;
+    let text = decode_text(&reply.body)?;
+    Ok((reply.status, text))
+}
+
 /// Poster une réponse d'authentification, la juger et ranger ce qu'elle laisse.
 async fn exchange(state: &State<'_, Desktop>, call: ApiCall) -> Result<AuthReply, Failure> {
-    let reply = send(&state.origins, &call, None).await?;
-    let text = base64_decode_text(&reply.body)?;
+    let (status, text) = send_text(&state.origins, &call).await?;
     let mut parsed: serde_json::Value =
         serde_json::from_str(&text).unwrap_or(serde_json::Value::Null);
-    if (200..300).contains(&reply.status) {
+    if (200..300).contains(&status) {
         state
             .session
             .apply(session::outcome_of(&parsed))
@@ -28,7 +33,7 @@ async fn exchange(state: &State<'_, Desktop>, call: ApiCall) -> Result<AuthReply
     }
     session::strip_tokens(&mut parsed);
     Ok(AuthReply {
-        status: reply.status,
+        status,
         body: parsed,
         state: state.session.state(),
     })
@@ -41,14 +46,7 @@ pub(crate) async fn auth_exchange(
     url: String,
     body: String,
 ) -> Result<AuthReply, Failure> {
-    let call = ApiCall {
-        method: "POST".into(),
-        url,
-        headers: HashMap::from([("Content-Type".into(), "application/json".into())]),
-        body: Some(body),
-        upload: None,
-    };
-    exchange(&state, call).await
+    exchange(&state, ApiCall::post_json(url, body)).await
 }
 
 /// Renouvellement partagé et sérialisé pour toutes les fenêtres du processus.
@@ -78,18 +76,10 @@ pub(crate) async fn renew(state: &State<'_, Desktop>) -> Result<session::State, 
         )
     })?;
     let body = serde_json::json!({ "refresh_token": before.refresh }).to_string();
-    let call = ApiCall {
-        method: "POST".into(),
-        url,
-        headers: HashMap::from([("Content-Type".into(), "application/json".into())]),
-        body: Some(body),
-        upload: None,
-    };
-    let reply = send(&state.origins, &call, None).await?;
-    let text = base64_decode_text(&reply.body)?;
-    if !(200..300).contains(&reply.status) {
+    let (status, text) = send_text(&state.origins, &ApiCall::post_json(url, body)).await?;
+    if !(200..300).contains(&status) {
         state.session.forget();
-        return Err(Failure::from_body(reply.status, &text));
+        return Err(Failure::from_body(status, &text));
     }
     let tokens = session::parse_tokens(&text).map_err(|e| Failure::local("session_invalid", e))?;
     state
@@ -119,14 +109,7 @@ async fn step(
     if let Some(map) = fields.as_object_mut() {
         map.insert("refresh_token".into(), serde_json::Value::String(refresh));
     }
-    let call = ApiCall {
-        method: "POST".into(),
-        url,
-        headers: HashMap::from([("Content-Type".into(), "application/json".into())]),
-        body: Some(fields.to_string()),
-        upload: None,
-    };
-    exchange(state, call).await
+    exchange(state, ApiCall::post_json(url, fields.to_string())).await
 }
 
 #[tauri::command]
@@ -237,13 +220,10 @@ pub(crate) async fn session_forget(state: State<'_, Desktop>) -> Result<session:
             .map(|t| t.refresh)
             .filter(|r| !r.is_empty()),
     ) {
-        let call = ApiCall {
-            method: "POST".into(),
+        let call = ApiCall::post_json(
             url,
-            headers: HashMap::from([("Content-Type".into(), "application/json".into())]),
-            body: Some(serde_json::json!({ "refresh_token": refresh }).to_string()),
-            upload: None,
-        };
+            serde_json::json!({ "refresh_token": refresh }).to_string(),
+        );
         let _ = send(&state.origins, &call, None).await;
     }
     state.session.forget();

@@ -22,7 +22,7 @@ mod tokens;
 use std::sync::Mutex;
 pub(crate) use storage::Secrets;
 #[cfg(test)]
-use storage::{Backend, Memory};
+use storage::Memory;
 #[cfg(test)]
 use tokens::MAX_TOKEN;
 pub(crate) use tokens::{
@@ -150,6 +150,16 @@ impl Session {
     }
 }
 
+/// Une session de test, mémoire seule : partagée par les sous-modules de tests ci-dessous.
+#[cfg(test)]
+fn session() -> Session {
+    Session::new(Secrets::with_backend(
+        Box::new(Memory::default()),
+        "https://erp.example",
+        true,
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -197,29 +207,13 @@ mod tests {
         assert_eq!(s.load(), None, "rien de refusé ne doit avoir été écrit");
     }
 
-    /// Le MÊME magasin partagé par plusieurs coffres : sans cela, le test ci-dessous ne prouverait rien.
-    #[derive(Clone, Default)]
-    struct Shared(std::sync::Arc<Memory>);
-
-    impl Backend for Shared {
-        fn read(&self, account: &str) -> Option<String> {
-            self.0.read(account)
-        }
-        fn write(&self, account: &str, value: &str) -> Result<(), String> {
-            self.0.write(account, value)
-        }
-        fn clear(&self, account: &str) {
-            self.0.clear(account);
-        }
-    }
-
     #[test]
     fn deux_serveurs_sont_deux_sessions_dans_le_meme_trousseau() {
         // Un seul magasin, deux comptes : se connecter à la recette ne déconnecte pas de la production, et s'en
         // déconnecter ne touche pas l'autre. C'est tout l'objet du compte = origine du serveur.
-        let shared = Shared::default();
+        let shared = Memory::default();
         let prod = Secrets::with_backend(Box::new(shared.clone()), "https://prod", false);
-        let recette = Secrets::with_backend(Box::new(shared.clone()), "https://recette", false);
+        let recette = Secrets::with_backend(Box::new(shared), "https://recette", false);
 
         prod.save(&Tokens {
             access: "p.p.p".into(),
@@ -269,30 +263,10 @@ mod etat_et_reponses {
 
     /// Un JWT dont seule la charge utile compte (la signature n'est jamais vérifiée ici : le serveur est l'autorité).
     fn jwt(payload: &str) -> String {
-        const TABLE: &[u8; 64] =
-            b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
-        let mut out = String::new();
-        let bytes = payload.as_bytes();
-        for chunk in bytes.chunks(3) {
-            let b = [
-                chunk[0],
-                *chunk.get(1).unwrap_or(&0),
-                *chunk.get(2).unwrap_or(&0),
-            ];
-            let n = ((b[0] as u32) << 16) | ((b[1] as u32) << 8) | b[2] as u32;
-            for i in 0..chunk.len() + 1 {
-                out.push(TABLE[((n >> (18 - 6 * i)) & 63) as usize] as char);
-            }
-        }
-        format!("entete.{out}.signature")
-    }
-
-    fn session() -> Session {
-        Session::new(Secrets::with_backend(
-            Box::new(Memory::default()),
-            "https://erp.example",
-            true,
-        ))
+        format!(
+            "entete.{}.signature",
+            crate::base64::encode_url(payload.as_bytes())
+        )
     }
 
     #[test]
@@ -477,6 +451,26 @@ mod adresses {
     }
 
     #[test]
+    fn une_adresse_en_clair_vers_l_exterieur_ne_fait_pas_une_origine() {
+        // http vers la machine elle-même : développement, admis.
+        assert_eq!(
+            origin_of(r#"{"server":"http://127.0.0.1:8080/desk/"}"#).as_deref(),
+            Some("http://127.0.0.1:8080")
+        );
+        assert_eq!(
+            login_origin(r#"{"login":"http://localhost:8000/app/auth/login"}"#).as_deref(),
+            Some("http://localhost:8000")
+        );
+        // http vers l'extérieur : le jeton de renouvellement voyagerait lisible — l'origine n'existe pas.
+        assert_eq!(origin_of(r#"{"server":"http://erp.example/desk/"}"#), None);
+        assert_eq!(origin_of(r#"{"server":"ftp://erp.example/"}"#), None);
+        assert_eq!(
+            login_origin(r#"{"server":"https://erp.example/","login":"http://sso.example/app/auth/login"}"#),
+            None
+        );
+    }
+
+    #[test]
     fn l_adresse_de_renouvellement_se_deduit_de_celle_de_connexion() {
         assert_eq!(
             refresh_url(CONFIG).as_deref(),
@@ -648,14 +642,6 @@ mod issues_d_authentification {
 mod attente_entre_deux_etapes {
     use super::*;
 
-    fn session() -> Session {
-        Session::new(Secrets::with_backend(
-            Box::new(Memory::default()),
-            "https://erp.example",
-            true,
-        ))
-    }
-
     #[test]
     fn une_etape_garde_de_quoi_la_franchir_sans_ouvrir_de_session() {
         let s = session();
@@ -731,14 +717,6 @@ mod attente_entre_deux_etapes {
 #[cfg(test)]
 mod retour_oauth {
     use super::*;
-
-    fn session() -> Session {
-        Session::new(Secrets::with_backend(
-            Box::new(Memory::default()),
-            "https://erp.example",
-            true,
-        ))
-    }
 
     #[test]
     fn le_retour_est_garde_sans_etre_adopte_et_la_page_n_en_voit_aucun_jeton() {

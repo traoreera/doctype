@@ -18,9 +18,14 @@ tauri-build = { version = "2.7", features = [] }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "http2", "charset", "multipart"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-tauri = { version = "2.12", features = [] }
+tauri = { version = "2.12", features = ["tray-icon"] }
+tauri-plugin-autostart = "2"
+tauri-plugin-clipboard-manager = "2"
 tauri-plugin-deep-link = "2.6"
 tauri-plugin-dialog = "2.8"
+tauri-plugin-notification = "2"
+tauri-plugin-process = "2"
+tauri-plugin-updater = "2"
 # SANS la fonction `cookies` (activée par défaut) : xauth pose aussi le jeton d'accès en cookie à la connexion. Le plugin
 # l'écrirait dans un fichier de l'application et le renverrait aux requêtes sans `Authorization` — y compris après une
 # déconnexion. L'application ne s'authentifie que par l'en-tête ; le test de fumée vérifie qu'aucun cookie ne repart.

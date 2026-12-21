@@ -157,8 +157,16 @@ describe('les liens profonds', () => {
     expect(readDeepLink('erp://invite')).toEqual({ kind: 'refused', reason: 'invitation sans jeton' })
   })
 
+  it('`erp://oauth-link?…` (liaison d’un fournisseur à son compte) mène aux réglages du compte, sans emporter ses paramètres', () => {
+    expect(readDeepLink('erp://oauth-link?success=true&provider=google&email=a%40b.c&next=https://evil.example')).toEqual({
+      kind: 'route',
+      path: '/settings/~account',
+      query: {},
+    })
+    expect(readDeepLink('erp://oauth-link')).toEqual({ kind: 'route', path: '/settings/~account', query: {} })
+  })
+
   it.each([
-    ['erp://oauth-link?success=true', /non prise en charge/],
     ['erp://app/Facture/FA-1', /non prise en charge/],
     ['https://erp.exemple.fr/#/oauth?access_token=x', /schéma « https: » inconnu/],
     ['pas une adresse', /illisible/],
@@ -174,8 +182,10 @@ describe('l’hôte de bureau', () => {
     const calls: unknown[][] = []
     const shell: DesktopShell = {
       openExternal: async (url) => void calls.push(['open', url]),
-      saveFile: async (name, bytes) => (calls.push(['save', name, new TextDecoder().decode(bytes)]), save),
+      saveFile: async (name, bytes, open) => (calls.push([open ? 'save-open' : 'save', name, new TextDecoder().decode(bytes)]), save),
       openWindow: async (route) => void calls.push(['window', route]),
+      notify: async (title, body, key) => void calls.push(['notify', title, body, key]),
+      writeClipboard: async (text) => void calls.push(['clipboard', text]),
     }
     const sent: HttpRequest[] = []
     const transport: Transport = { request: async (req) => (sent.push(req), reply(req)) }
@@ -208,6 +218,20 @@ describe('l’hôte de bureau', () => {
     expect(ok.calls).toEqual([['save', 'export.csv', 'a;b\n1;2\n'], ['save', 'FA-1.pdf', '%PDF']])
     const closed = await host(() => ({ status: 200, json: null }), false)
     expect(await closed.host.saveText('export.csv', 'x')).toBe('cancelled')
+  })
+
+  it('imprimer : le PDF est enregistré par le dialogue PUIS ouvert par le système', async () => {
+    const { host: h, calls } = await host(() => ({ status: 200, json: null }))
+    expect(await h.print!({ filename: 'FA-1.pdf', bytes: new TextEncoder().encode('%PDF') })).toBe('saved')
+    expect(calls).toEqual([['save-open', 'FA-1.pdf', '%PDF']])
+    const closed = await host(() => ({ status: 200, json: null }), false)
+    expect(await closed.host.print!({ filename: 'x.pdf', bytes: new Uint8Array() })).toBe('cancelled')
+  })
+
+  it('le presse-papiers va au système, pas à la WebView', async () => {
+    const { host: h, calls } = await host(() => ({ status: 200, json: null }))
+    await h.writeClipboard!('un jeton')
+    expect(calls).toEqual([['clipboard', 'un jeton']])
   })
 
   it('un lien de fichier est LU par le transport (donc sur le serveur configuré), puis enregistré', async () => {

@@ -40,9 +40,10 @@ impl Backend for Keyring {
     }
 }
 
-/// Le repli : la mémoire du processus. La session part à la fermeture.
-#[derive(Default)]
-pub(crate) struct Memory(Mutex<HashMap<String, String>>);
+/// Le repli : la mémoire du processus. La session part à la fermeture. `Clone` partage le MÊME magasin —
+/// c'est ce qui permet aux tests de brancher deux coffres sur un seul stockage.
+#[derive(Clone, Default)]
+pub(crate) struct Memory(std::sync::Arc<Mutex<HashMap<String, String>>>);
 
 impl Backend for Memory {
     fn read(&self, account: &str) -> Option<String> {
@@ -68,6 +69,10 @@ pub(crate) struct Secrets {
     account: String,
     /// Le trousseau de l'OS répond-il ? Faux = repli mémoire, et le Desk l'annonce.
     pub available: bool,
+    /// Les jetons, lus UNE fois à l'ouverture : le trousseau est un aller-retour D-Bus (Secret Service) et `load()`
+    /// est appelé à CHAQUE requête d'API — sans ce cache, chaque appel paierait la lecture. `save`/`clear` tiennent
+    /// le cache à jour ; personne d'autre que CE processus n'écrit dans le compte (instance unique).
+    cache: Mutex<Option<Tokens>>,
 }
 
 /// Le compte de la SONDE d'ouverture : jamais celui d'une session (qui est l'origine d'un serveur, `https://…`).
@@ -84,17 +89,25 @@ fn answers(backend: &dyn Backend) -> bool {
     answered
 }
 
+/// La lecture brute, partagée par les deux constructeurs (le cache naît avec le coffre).
+fn read(backend: &dyn Backend, account: &str) -> Option<Tokens> {
+    let raw = backend.read(account)?;
+    serde_json::from_str(&raw).ok()
+}
+
 impl Secrets {
     /// Ouvre le trousseau pour cette origine, ou retombe en mémoire s'il ne répond pas.
     pub(crate) fn open(account: &str) -> Self {
         if answers(&Keyring) {
             Self {
+                cache: Mutex::new(read(&Keyring, account)),
                 backend: Box::new(Keyring),
                 account: account.to_string(),
                 available: true,
             }
         } else {
             Self {
+                cache: Mutex::new(None),
                 backend: Box::new(Memory::default()),
                 account: account.to_string(),
                 available: false,
@@ -105,6 +118,7 @@ impl Secrets {
     #[cfg(test)]
     pub(crate) fn with_backend(backend: Box<dyn Backend>, account: &str, available: bool) -> Self {
         Self {
+            cache: Mutex::new(read(&*backend, account)),
             backend,
             account: account.to_string(),
             available,
@@ -112,41 +126,27 @@ impl Secrets {
     }
 
     pub(crate) fn load(&self) -> Option<Tokens> {
-        let raw = self.backend.read(&self.account)?;
-        serde_json::from_str(&raw).ok()
+        self.cache.lock().expect("jetons").clone()
     }
 
     pub(crate) fn save(&self, tokens: &Tokens) -> Result<(), String> {
         tokens.check()?;
         let raw = serde_json::to_string(tokens).map_err(|e| e.to_string())?;
-        self.backend.write(&self.account, &raw)
+        self.backend.write(&self.account, &raw)?;
+        // Le trousseau a accepté : le cache suit. Un échec laisse l'ANCIEN jeton — le coffre n'a rien changé.
+        *self.cache.lock().expect("jetons") = Some(tokens.clone());
+        Ok(())
     }
 
     pub(crate) fn clear(&self) {
         self.backend.clear(&self.account);
+        *self.cache.lock().expect("jetons") = None;
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::Arc;
-
-    /// Un MÊME magasin vu par plusieurs coffres : sans lui, le test ci-dessous ne prouverait rien (deux `Memory` séparés).
-    #[derive(Clone, Default)]
-    struct Shared(Arc<Memory>);
-
-    impl Backend for Shared {
-        fn read(&self, account: &str) -> Option<String> {
-            self.0.read(account)
-        }
-        fn write(&self, account: &str, value: &str) -> Result<(), String> {
-            self.0.write(account, value)
-        }
-        fn clear(&self, account: &str) {
-            self.0.clear(account);
-        }
-    }
 
     /// Un trousseau qui ne répond pas (Linux sans Secret Service).
     struct Refuses;
@@ -163,7 +163,7 @@ mod tests {
 
     #[test]
     fn sonder_le_trousseau_laisse_intacte_la_session_enregistree() {
-        let store = Shared::default();
+        let store = Memory::default();
         let secrets = Secrets::with_backend(Box::new(store.clone()), "https://erp.example", true);
         let tokens = Tokens {
             access: "a.b.c".into(),
@@ -185,6 +185,59 @@ mod tests {
             store.read(PROBE_ACCOUNT),
             None,
             "la sonde ne doit rien laisser"
+        );
+    }
+
+    /// Un backend qui compte ses lectures : `load()` ne doit plus le soliciter après l'ouverture.
+    struct Counting {
+        inner: Memory,
+        reads: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    }
+
+    impl Backend for Counting {
+        fn read(&self, account: &str) -> Option<String> {
+            self.reads.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            self.inner.read(account)
+        }
+        fn write(&self, account: &str, value: &str) -> Result<(), String> {
+            self.inner.write(account, value)
+        }
+        fn clear(&self, account: &str) {
+            self.inner.clear(account)
+        }
+    }
+
+    #[test]
+    fn les_jetons_ne_se_relisent_pas_du_trousseau_a_chaque_appel() {
+        let reads = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counting = Counting {
+            inner: Memory::default(),
+            reads: reads.clone(),
+        };
+        // Une session déjà enregistrée : le coffre la lit UNE fois, à sa naissance.
+        counting
+            .write(
+                "https://erp.example",
+                &serde_json::to_string(&Tokens {
+                    access: "a.b.c".into(),
+                    refresh: "r".into(),
+                })
+                .unwrap(),
+            )
+            .unwrap();
+        let secrets = Secrets::with_backend(Box::new(counting), "https://erp.example", true);
+        assert_eq!(
+            reads.load(std::sync::atomic::Ordering::Relaxed),
+            1,
+            "une lecture à l'ouverture du coffre"
+        );
+        for _ in 0..10 {
+            assert!(secrets.load().is_some());
+        }
+        assert_eq!(
+            reads.load(std::sync::atomic::Ordering::Relaxed),
+            1,
+            "les appels suivants doivent venir du cache, pas du trousseau"
         );
     }
 

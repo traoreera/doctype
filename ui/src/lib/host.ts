@@ -133,6 +133,21 @@ export interface DeskHost {
   openExternal(url: string): Promise<void>
   /** Ouvrir une route du Desk (`/app/Client/new`) dans une autre fenêtre. Sans la capacité `windows` : refusé avec sa raison. */
   openWindow(route: string): Promise<void>
+  /**
+   * Une notification HORS de l'application (bureau : notification native du système d'exploitation). `key` identifie
+   * la nouvelle : l'hôte dédoublonne entre ses fenêtres, qui apprennent toutes la même en même temps. `link` est
+   * suivi au clic : une route du Desk (`#/…`) ou une page `https://`. Absente : l'hôte n'en offre pas — la cloche
+   * et les toasts de la page suffisent (navigateur).
+   */
+  notify?(notice: { title: string; body?: string; key: string; link?: string }): Promise<void>
+  /** Le texte dans le presse-papiers du SYSTÈME (bureau). Absente : la page utilise `navigator.clipboard`. */
+  writeClipboard?(text: string): Promise<void>
+  /**
+   * Imprimer un document (bureau) : le PDF du serveur est enregistré par le dialogue natif PUIS ouvert dans
+   * l'application système, qui sait imprimer — la WebView n'a pas de boîte d'impression fiable. Absente : la page
+   * imprime son aperçu elle-même (`window.print` dans l'iframe, `PrintDialog`).
+   */
+  print?(file: { filename: string; bytes: Uint8Array }): Promise<SaveOutcome>
   saveBytes(filename: string, bytes: Uint8Array, mime: string): Promise<SaveOutcome>
   saveText(filename: string, text: string, mime?: string): Promise<SaveOutcome>
   /** Enregistrer ce qu'une adresse sert (un lien signé de fichier, qu'on vient de redemander). */

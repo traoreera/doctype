@@ -938,6 +938,14 @@ export const en: Messages = {
     dismiss: 'Delete',
     failed: 'Unable to load the notifications.',
   },
+  updater: {
+    title: 'Desk update',
+    available: (version: string) => `Version ${version} is available. Download it and restart now?`,
+    install: 'Update',
+    later: 'Later',
+    downloading: 'Downloading the update…',
+    failed: 'The update could not be installed; it will be looked for again at next start.',
+  },
   nav: {
     searchPlaceholder: 'Find a document type…',
     logout: 'Log out',

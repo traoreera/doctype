@@ -1,8 +1,8 @@
 /**
- * La configuration de l'application de bureau : UNE adresse, celle du Desk que le serveur sert, et deux interrupteurs.
+ * La configuration de l'application de bureau : UNE adresse, celle du Desk que le serveur sert, et ses interrupteurs.
  *
  * ```json
- * { "server": "https://erp.exemple.fr/app/xcore-doctype/desk/", "extensions": false, "realtime": true }
+ * { "server": "https://erp.exemple.fr/app/xcore-doctype/desk/", "extensions": false, "realtime": true, "autostart": true, "login": "https://sso.exemple.fr/app/auth/login" }
  * ```
  *
  * Tout le reste — racine de l'API, adresse de connexion, extensions autorisées, temps réel, automatisations, mode développeur — est LU
@@ -24,6 +24,13 @@ export interface DesktopConfig {
   extensions: boolean
   /** Tenir le flux temps réel d'xpulse quand le serveur l'annonce. Vrai par défaut. */
   realtime: boolean
+  /** S'inscrire au démarrage de la session (`true`) ou s'en retirer (`false`). ABSENT : on ne touche à rien —
+   *  la page n'appelle `autostart_set` que si la clé est écrite, pour ne pas défaire un réglage fait ailleurs. */
+  autostart?: boolean
+  /** L'adresse du service de connexion quand il ne se déduit pas du serveur (xauth ailleurs) : le processus
+   *  s'en sert pour l'origine autorisée et le renouvellement. La page, elle, lit `login_url` du `config.json`
+   *  du serveur — la clé n'est pas reprise ici, elle est jugée par les mêmes règles que `server`. */
+  login?: string
 }
 
 export class ConfigRefusal extends Error {
@@ -33,7 +40,7 @@ export class ConfigRefusal extends Error {
   }
 }
 
-const KEYS = ['server', 'extensions', 'realtime'] as const
+const KEYS = ['server', 'extensions', 'realtime', 'autostart', 'login'] as const
 const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]'])
 
 /** http en clair seulement vers la machine elle-même (développement) : ailleurs, mot de passe et jetons voyageraient lisibles. */
@@ -68,11 +75,24 @@ export function readDesktopConfig(raw: unknown): DesktopConfig {
   if (typeof body.server !== 'string' || !body.server.trim()) throw new ConfigRefusal('desk.json : « server » manque (l\'adresse du Desk du serveur, par exemple https://erp.exemple.fr/app/xcore-doctype/desk/)')
   const url = serverAddress(body.server.trim())
   if (url.search || url.hash) throw new ConfigRefusal('server : ni « ? » ni « # » dans l\'adresse du Desk')
-  for (const key of ['extensions', 'realtime'] as const) {
+  for (const key of ['extensions', 'realtime', 'autostart'] as const) {
     if (body[key] !== undefined && typeof body[key] !== 'boolean') throw new ConfigRefusal(`desk.json : « ${key} » vaut true ou false`)
   }
+  // `login` n'est pas rendu à la page : c'est le processus qui s'en sert (origine autorisée, renouvellement).
+  // Elle passe pourtant les mêmes règles que `server` — un service de connexion en clair vers l'extérieur
+  // ferait voyager le jeton de renouvellement lisible.
+  if (body.login !== undefined) {
+    if (typeof body.login !== 'string' || !body.login.trim()) throw new ConfigRefusal('desk.json : « login » est une adresse, par exemple https://sso.exemple.fr/app/auth/login')
+    const loginUrl = serverAddress(body.login.trim(), 'login')
+    if (loginUrl.search || loginUrl.hash) throw new ConfigRefusal('login : ni « ? » ni « # » dans l\'adresse du service de connexion')
+  }
   if (!url.pathname.endsWith('/')) url.pathname += '/'
-  return { server: url.toString(), extensions: body.extensions === true, realtime: body.realtime !== false }
+  return {
+    server: url.toString(),
+    extensions: body.extensions === true,
+    realtime: body.realtime !== false,
+    ...(body.autostart === undefined ? {} : { autostart: body.autostart === true }),
+  }
 }
 
 /** Ce que la configuration de l'application retire à l'hôte, avec la raison que l'utilisateur lira. */

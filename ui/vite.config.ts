@@ -58,11 +58,28 @@ const importMap = (): Plugin => {
   }
 }
 
+/**
+ * `primeicons.css` déclare une seule fonte en CINQ formats (eot, woff2, woff, ttf, svg — ~700 Ko émis au build) ; tout
+ * navigateur moderne ne télécharge que le woff2. On ne garde que lui : même rendu, bundle allégé.
+ */
+const primeiconsWoff2 = (): Plugin => ({
+  name: 'desk-primeicons-woff2',
+  enforce: 'pre',
+  transform(code, id) {
+    if (!id.replaceAll('\\', '/').endsWith('primeicons/primeicons.css')) return
+    const slim = code.replace(
+      /@font-face\s*\{[^}]*\}/,
+      `@font-face {\n    font-family: 'primeicons';\n    font-display: block;\n    src: url('./fonts/primeicons.woff2') format('woff2');\n    font-weight: normal;\n    font-style: normal;\n}`,
+    )
+    return slim === code ? null : slim
+  },
+})
+
 export default defineConfig({
   // Chemins relatifs : le Desk est monté sous un préfixe que l'opérateur choisit (/app/xcore-doctype/desk/),
   // et plus tard sous un protocole d'application (Tauri). Le routeur est en mode « hash » pour la même raison.
   base: './',
-  plugins: [vue(), devConfig(), importMap()],
+  plugins: [vue(), devConfig(), importMap(), primeiconsWoff2()],
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   build: {
     outDir: dist,

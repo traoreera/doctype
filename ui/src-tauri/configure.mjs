@@ -2,7 +2,7 @@
 /**
  * Régler le SERVEUR d'une construction de l'application de bureau — ses fichiers de configuration, écrits ensemble :
  *
- *   pnpm desktop:configure https://erp.exemple.fr/app/xcore-doctype/desk/ [--extensions] [--no-realtime]
+ *   pnpm desktop:configure https://erp.exemple.fr/app/xcore-doctype/desk/ [--extensions] [--no-realtime] [--login=<url du service de connexion>]
  *
  * - `desk.json` : ce que la page lit au démarrage (`ui/src/desktop/config.ts`, mêmes règles : https, ou http vers la machine elle-même) ;
  * - `capabilities/server.json` : la portée réseau du processus (`http:default`), seule origine que le transport natif peut joindre ;
@@ -35,9 +35,10 @@ const setScriptOrigin = (config, previous, next) => {
 }
 
 const args = process.argv.slice(2)
-const flags = new Set(args.filter((a) => a.startsWith('--')))
+const flags = new Set(args.filter((a) => a.startsWith('--') && !a.startsWith('--login=')))
+const loginFlag = args.find((a) => a.startsWith('--login='))?.slice('--login='.length)
 const [address, ...rest] = args.filter((a) => !a.startsWith('--'))
-for (const flag of flags) if (!['--extensions', '--no-realtime'].includes(flag)) fail(`option inconnue : ${flag} (attendues : --extensions, --no-realtime)`)
+for (const flag of flags) if (!['--extensions', '--no-realtime'].includes(flag)) fail(`option inconnue : ${flag} (attendues : --extensions, --no-realtime, --login=<url>)`)
 if (rest.length) fail(`une seule adresse attendue, reçu aussi : ${rest.join(' ')}`)
 
 if (!address) {
@@ -62,11 +63,28 @@ if (url.protocol !== 'https:' && !(url.protocol === 'http:' && LOOPBACK.has(url.
 if (url.username || url.password || url.search || url.hash) fail("l'adresse du Desk ne porte ni identifiants, ni « ? », ni « # »")
 if (!url.pathname.endsWith('/')) url.pathname += '/'
 
+// `login` : le service de connexion, quand xauth ne vit pas sur le serveur du Desk — mêmes règles que `server`.
+// Sans lui, le processus ne connaît pas l'adresse de renouvellement et la session expire sans se renouveler.
+let login = null
+if (loginFlag !== undefined) {
+  try {
+    login = new URL(loginFlag)
+  } catch {
+    fail(`« ${loginFlag} » n'est pas une adresse absolue`)
+  }
+  if (login.protocol !== 'https:' && !(login.protocol === 'http:' && LOOPBACK.has(login.hostname))) fail(`${login.protocol}//${login.host} refusé pour login : https obligatoire (http n'est admis que vers localhost, 127.0.0.1 ou [::1])`)
+  if (login.username || login.password || login.search || login.hash) fail("login ne porte ni identifiants, ni « ? », ni « # »")
+}
+
 const desk = JSON.parse(readFileSync(at('desk.json'), 'utf8'))
 const previousOrigin = new URL(desk.server).origin
 const tauri = JSON.parse(readFileSync(at('tauri.conf.json'), 'utf8'))
 setScriptOrigin(tauri, previousOrigin, flags.has('--extensions') ? url.origin : null)
-writeFileSync(at('desk.json'), `${JSON.stringify({ server: url.toString(), extensions: flags.has('--extensions'), realtime: !flags.has('--no-realtime') }, null, 2)}\n`)
+// `--login=` fixe l'adresse ; sans l'option, une éventuelle `login` déjà réglée est conservée.
+const nextLogin = loginFlag !== undefined ? login?.toString() : desk.login
+const nextDesk = { server: url.toString(), extensions: flags.has('--extensions'), realtime: !flags.has('--no-realtime') }
+if (nextLogin) nextDesk.login = nextLogin
+writeFileSync(at('desk.json'), `${JSON.stringify(nextDesk, null, 2)}\n`)
 const capability = JSON.parse(readFileSync(at('capabilities/server.json'), 'utf8'))
 capability.permissions = [{ identifier: 'http:default', allow: [{ url: `${url.origin}/*` }] }]
 writeFileSync(at('capabilities/server.json'), `${JSON.stringify(capability, null, 2)}\n`)

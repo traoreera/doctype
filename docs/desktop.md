@@ -57,7 +57,12 @@ pnpm desktop:configure                                                    # affi
 Cette commande écrit les deux fichiers qui doivent nommer le serveur :
 
 - `ui/src-tauri/desk.json` — ce que la page lit au démarrage :
-  `{ "server": "…/desk/", "extensions": false, "realtime": true }`. Vocabulaire fermé : une clé inconnue est refusée.
+  `{ "server": "…/desk/", "extensions": false, "realtime": true, "autostart": true, "login": "https://sso.exemple.fr/app/auth/login" }`.
+  Vocabulaire fermé : une clé inconnue est refusée. `autostart` est facultatif : absent, l'application ne touche pas à
+  l'inscription au démarrage ; `true` l'inscrit, `false` la retire. **`login`** nomme le service de connexion quand xauth
+  ne vit pas sur le serveur du Desk (`…/login` → le processus en déduit `…/refresh` et l'origine autorisée des appels
+  d'authentification) — sans elle, le renouvellement de session est impossible et la session expire. `pnpm desktop:configure`
+  l'écrit avec `--login=<url>` (conservée telle quelle aux réglages suivants).
 - `ui/src-tauri/capabilities/server.json` — l'origine autorisée au plugin HTTP (`http:default`), utilisé notamment pour les flux SSE.
   Les appels ordinaires et les téléversements passent par `api_request`; Rust vérifie leur origine dans la même liste de serveurs
   configurés avant d'ajouter le jeton du coffre.
@@ -178,23 +183,90 @@ quel programme de la machine peut invoquer `erp://…`.
 - **Changer d'organisation** (menu utilisateur) : échange du jeton de renouvellement courant, puis rechargement de la page — la
   session, dans le coffre, y survit, et les autres fenêtres suivent.
 
-Liens profonds acceptés : `erp://oauth-callback` et `erp://invite?token=…` (mène à l'écran d'invitation). Tout autre est ignoré
-(`erp://oauth-link`, la liaison d'un compte, n'a pas d'écran dans le Desk).
+Liens profonds acceptés : `erp://oauth-callback`, `erp://invite?token=…` (mène à l'écran d'invitation) et
+`erp://oauth-link?…` (le retour de la liaison d'un fournisseur à son compte — mène aux réglages du compte, où le compte
+lié apparaît ; ses paramètres ne sont pas repris). Tout autre est ignoré.
+
+### 5.5 Barre système et notifications natives
+
+- **Barre système (tray)** : le Desk pose une icône avec deux gestes — « Ouvrir le Desk » (réaffiche et focalise la fenêtre
+  principale) et « Quitter » (termine vraiment l'application, session comprise). **Fermer la fenêtre principale la met dans la
+  boîte** au lieu de quitter : la session et les autres fenêtres restent, comme dans la plupart des applications de bureau.
+  Sans barre système (pas d'appindicator), la fermeture reste une fermeture. C'est un changement par rapport au navigateur,
+  où fermer l'onglet quitte ; il est assumé : la session vit dans le processus de toute façon.
+- **Notifications natives** : une notification xauth NON lue, apprise pendant que le Desk tourne (`bell.changed` d'xpulse ou
+  la relecture minute de la cloche), part au système — titre, corps et son lien. Quatre gardes : la première relecture
+  « sème » les notifications déjà présentes (rien ne jaillit au démarrage) ; une fenêtre qui a le focus ne notifie pas (la
+  cloche suffit sous les yeux) ; le processus dédoublonne par clé (`notify_os`, fenêtre de 120 s) pour que deux fenêtres du
+  Desk n'affichent pas deux fois la même ; le lien n'est suivi que s'il est une route du Desk (`#/…`) ou une page `https://`
+  (`openable_link`). **Le clic** ramène la fenêtre principale au premier plan et y ouvre le lien (`desk:notification-open`,
+  jugé comme celui de la cloche : route → `router.push`, externe → navigateur du système). Le navigateur n'a pas ce geste
+  (`host.notify` y est absente) : la cloche et les toasts suffisent.
+
+### 5.6 Mise à jour automatique (releases GitHub)
+
+L'application interroge `releases/latest/download/latest.json` du dépôt au démarrage — jamais en développement ni dans le test
+de fumée. Une version plus récente propose un dialogue (« Mettre à jour » / « Plus tard ») ; acceptée, le plugin `updater`
+télécharge, installe et l'application redémarre. La vérification est une commodité : releases injoignables = pas de proposition,
+jamais d'erreur à l'écran.
+
+**La signature est obligatoire** : `bundle.createUpdaterArtifacts` produit les `.sig` minisign à la compilation, et ils
+n'existent que si `TAURI_SIGNING_PRIVATE_KEY` est dans l'environnement (chemin du fichier ou contenu). La clé publique est
+dans `tauri.conf.json` ; la privée a été générée une fois dans `~/.tauri/doctype-updater.key` (**hors dépôt, à garder** : la
+perdre, c'est ne plus jamais pouvoir publier de mise à jour). `make desktop-build` en a besoin ; le workflow
+`.github/workflows/desktop.yml` le lit du secret `TAURI_SIGNING_PRIVATE_KEY` sur les tags `desk-v*` (version de
+`tauri.conf.json`, indépendante de celle du wheel). Sous Linux, **seul l'AppImage est une cible de mise à jour** — le `.deb`
+construit en même temps sert à l'installation à la main.
+
+### 5.7 Démarrage automatique et géométrie des fenêtres
+
+- **Démarrage automatique** : `"autostart": true` dans `desk.json` (ou `false` pour retirer) → `tauri-plugin-autostart`,
+  réglé par la commande `autostart_set` à chaque lancement où la clé est écrite. C'est un réglage de l'**application**,
+  pas du serveur : il ne dépend pas de `config.json`. Clé absente : l'application ne touche à rien (un enregistrement fait
+  ailleurs — zone de démarrage du bureau, autre outil — n'est pas défait).
+- **Géométrie** : la taille, la position et l'état maximisé de la fenêtre principale sont mémorisés dans
+  `window.json` (dossier de configuration de l'application) à chaque redimensionnement/déplacement, écriture différée
+  (~400 ms de silence) et atomique. Restaurés au lancement ; la position n'est reprise que si elle tombe encore sur un
+  écran connu. Les fenêtres secondaires (`desk-N`) gardent leur taille par défaut.
+- **Verrouillage des adresses, côté processus** : `origin_of`/`login_origin` n'acceptent que `https`, ou `http` vers la
+  machine elle-même — la page fait la même règle (`serverAddress`), mais le processus refuse seul un `desk.json` en
+  clair vers l'extérieur, pour que le jeton de renouvellement ne voyage jamais lisible.
+- **WebView** : `dragDropEnabled: false` (déposer un fichier sur la fenêtre ne fait rien — les téléversements passent
+  par les dialogues), `zoomHotkeysEnabled: false` (Ctrl+molette ne doit pas casser la mise en page dense du Desk) et
+  `backgroundThrottling: "disabled"` (le flux SSE xpulse et les notifications natives doivent vivre fenêtre cachée dans
+  la boîte ; sans effet sous Linux, utile sous macOS).
+- **Jetons en cache** : le trousseau OS n'est lu QU'UNE fois, à l'ouverture du coffre — `Secrets` garde les jetons en
+  mémoire et `save`/`clear` l'écrivent à jour. Avant, chaque `api_request` payait un aller-retour D-Bus (Secret Service).
+- **Démarrage** : la sonde du coffre et la lecture de `config.json` se font en parallèle ; une page « Desk » tient lieu
+  de fenêtre blanche le temps que l'application monte (`index.html`, remplacée par Vue) ; `theme-init.js` (public/,
+  servi à la racine du Desk comme `sw.js`) pose `app-dark` AVANT le premier paint — sans ce script bloquant, chaque
+  rechargement affichait le thème clair une fraction de seconde puis basculait (le « flash ») ; le client HTTP du
+  processus borne la connexion à 10 s (un serveur injoignable échoue au lieu de pendre). `primeicons.css` n'émet plus
+  que le woff2 (le seul format que les navigateurs demandent) : ~600 Ko retirés du build, même rendu.
+- **Extensions (D28) sans élargir la CSP** : `import()` direct d'une URL du serveur serait refusé par `script-src`
+  dès que le serveur n'est pas `http://127.0.0.1:8080` (tout ERP en https). `desktop/extensions.ts` lit le module par
+  le transport (origine revérifiée par Rust, jeton du coffre) puis l'importe via une URL `blob:` — d'où `blob:` dans
+  `script-src`. Repli sur l'import direct si la WebView refuse les modules blob.
 
 ## 6. Capacités et limites
 
 | Fonction | En bureau | État |
 |---|---|---|
 | Appels JSON, erreurs, en-têtes, annulation | transport natif | vérifié (§ 9) |
-| PDF et réponses binaires | transport natif, puis dialogue d'enregistrement | transport vérifié ; **dialogue non vérifié** |
+| PDF et réponses binaires | transport natif, puis dialogue d'enregistrement (`save_file`, à rappel — pas de blocage de la boucle) | transport vérifié ; **dialogue non vérifié** |
 | Téléversement (multipart) | `api_request` Rust, jeton conservé dans le coffre | vérifié |
 | Temps réel (SSE d'xpulse) | plugin HTTP natif ; `"realtime": false` le coupe | vérifié |
 | Extensions JavaScript (D28) | `desk.json` peut les activer ; modules statiques publics servis avec CORS, CSP limitée à l'origine configurée | activation Tauri réelle **non vérifiée** |
 | Exports (CSV, YAML) | dialogue d'enregistrement | **non vérifié** (même commande que le PDF) |
-| Imprimer l'aperçu (`window.print` de l'iframe) | laissé à la WebView | **non vérifié** ; le PDF est la voie sûre |
-| Presse-papiers (copier une clé, un exemple) | laissé à la WebView | non vérifié |
+| Imprimer un document | **PDF du serveur** → dialogue natif → ouvert dans le lecteur système (`host.print`, `save_file` avec `open`) ; l'aperçu iframe reste le repli sans moteur PDF | **non vérifié** sur un vrai bureau |
+| Presse-papiers (copier une clé, un exemple) | `clipboard-manager` du système (`host.writeClipboard`), repli `navigator.clipboard` | non vérifié |
 | Images servies par le serveur | CSP `img-src … https:` (et `http://127.0.0.1`, `localhost` en développement) | non vérifié |
 | Commodités de l'appareil (thème, récents, vue, colonnes) | `localStorage` de la WebView, comme au navigateur | — |
+| Notifications xauth (cloche) | notification native du système (`notify_os`, dédoublonnée entre fenêtres) ; le clic rouvre la fenêtre et suit le lien | non vérifié sur un vrai bureau |
+| Barre système | icône tray « Ouvrir / Quitter » ; fermer la fenêtre principale la masque | non vérifié sur un vrai bureau |
+| Mise à jour | `tauri-plugin-updater` → GitHub Releases, signature minisign | non vérifié de bout en bout (pas encore de release signée) |
+| Démarrage automatique | `tauri-plugin-autostart`, réglé par `desk.json` (`autostart`) | non vérifié sur un vrai bureau |
+| Géométrie des fenêtres | `window.json` dans le dossier de configuration, restauration au lancement | non vérifié sur un vrai bureau |
 
 **Extensions.** Une extension est un module JavaScript public que la page importe depuis le serveur. Depuis `tauri://localhost`,
 c'est un import d'une autre origine : `api/desk.py` ajoute `Access-Control-Allow-Origin: *` uniquement aux scripts statiques publics,
@@ -239,8 +311,8 @@ Tenu par `ui/tests/desktop-isolation.spec.ts` : en ajouter un ailleurs fait éch
 | `<a href download>` | `AttachmentsCard`, `FilesView` (lien signé encore valable) | inchangé au web ; en bureau, la garde des liens le télécharge par le transport |
 | `<a target="_blank">` | `ApiSettings` (documentation), `LinkField` (créer dans un nouvel onglet) | inchangé au web ; en bureau : le système, ou une fenêtre |
 | `location.reload` | `AppShell`, `OrganisationSettings`, `ModulesView` | laissé : la page rechargée est celle de l'application, la session est dans le coffre |
-| `window.print` | `PrintDialog` (iframe d'aperçu) | laissé à la WebView (limite, § 6) |
-| `navigator.clipboard` | `ApiSettings`, `ApiDocsView` | laissé à la WebView |
+| `window.print` | `PrintDialog` (iframe d'aperçu) | en bureau, `host.print` passe par le PDF du serveur et le lecteur système ; l'aperçu reste le repli sans moteur |
+| `navigator.clipboard` | `ApiSettings`, `ApiDocsView` | `host.writeClipboard` (plugin clipboard-manager) ; `navigator.clipboard` reste le repli |
 | `localStorage` (thème, langue, récents, navigation, vue, colonnes, positions d'un graphe) | `lib/theme`, `i18n`, `lib/recents`, `lib/navstate`, `lib/viewprefs`, `ListView`, `WorkflowBuilderView` | laissé : commodités de l'appareil, rien de secret |
 
 `loadConfig()` (`window.__DESK_CONFIG__`) propageait déjà `realtime`, `extensions`, `automations` et `developer` depuis le
@@ -252,6 +324,10 @@ configuration directement à `createDesk`.
 **Une seule plateforme : Linux x86_64** (Ubuntu 24.04, WebKitGTK 2.52, Tauri 2.12, sous Xvfb), le 24 novembre 2026.
 
 - `pnpm tauri build --debug --no-bundle` et `pnpm tauri build --bundles deb` construisent l'application (un `.deb` de 4,5 Mo, non installé) ;
+- **depuis le 21 décembre** : `pnpm tauri build --bundles appimage` produit l'AppImage **et sa signature** `.sig` quand
+  `TAURI_SIGNING_PRIVATE_KEY` pointe sur `~/.tauri/doctype-updater.key` (sans elle, le bundle se construit puis la signature
+  échoue — message explicite) ; `cargo test` couvre le dédoublonnage des notifications (`commands::notify`) ; vitest couvre la
+  notification native (`tests/desktop-notify.spec.ts`) ;
 - `pnpm tauri dev` démarre l'application sur le Vite de bureau : elle lit `config.json` chez le serveur et affiche la connexion ;
 - `cargo test` : 8 tests (coffre, verrou, politiques) ;
 - `pnpm desktop:smoke` : **24 points** sur l'application réelle — démarrage avec la configuration lue chez le serveur ; transport
@@ -269,8 +345,9 @@ configuration directement à `createDesk`.
 | **macOS et Windows** (construction, démarrage, WebView) | `pnpm tauri build` ; sous Windows, `pnpm desktop:smoke` avec `tauri-driver` et `msedgedriver` ; macOS n'a pas de pilote WebDriver : dérouler les points du § 9 à la main |
 | **Un vrai serveur xcore/xauth** (le test utilise un serveur de contrat) | `make serve`, puis `pnpm tauri dev` ; se connecter, ouvrir une liste, un document, imprimer en PDF, joindre un fichier, laisser tourner 30 min (renouvellement) |
 | L'en-tête `Origin: tauri://localhost` face au vrai serveur | même parcours : aucune requête ne doit être refusée pour son origine |
-| Le dialogue d'enregistrement (PDF, CSV, YAML, pièce jointe) | télécharger un PDF : le dialogue du système propose le nom, le fichier écrit s'ouvre |
+| Le dialogue d'enregistrement (PDF, CSV, YAML, pièce jointe) | télécharger un PDF : le dialogue du système propose le nom, le fichier écrit s'ouvre ; « Imprimer » l'ouvre dans le lecteur système |
+| Le clic sur une notification native | notifier, quitter dans la barre système, cliquer la notification : la fenêtre revient et ouvre le lien de la notification |
 | L'inscription du schéma `erp://` auprès du système (dans le conteneur de vérification, sans outils `xdg`, elle échoue — l'application le journalise et démarre ; les liens profonds du test sont remis en relançant l'application avec le lien, ce que fait le système) | installer le paquet, puis `xdg-open 'erp://invite?token=x'` (Linux), `open` (macOS), `start` (Windows) : l'application s'ouvre sur l'invitation |
 | OAuth avec un vrai fournisseur | bouton du fournisseur → navigateur → retour dans l'application, connecté |
-| Extensions activées, impression de l'aperçu, presse-papiers, images du serveur | § 6 |
+| Extensions activées, impression (PDF → lecteur), presse-papiers, images du serveur | § 6 |
 | Signature et notarisation des paquets, mise à jour automatique | hors périmètre de ce portage |
