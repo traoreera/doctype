@@ -29,7 +29,7 @@ async def test_meta_gives_the_desk_everything_it_needs(host):
     assert evaluate(fields["approver"]["mandatory_depends_on"], {"credit_limit": 20000}) is True
     assert json.loads(json.dumps(meta)) == meta
     assert meta["rights"] == {
-        "read": "all", "write": "all", "create": "all", "delete": "all", "submit": "none", "cancel": "none",
+        "read": "all", "write": "all", "create": "all", "delete": "all", "restore": "all", "submit": "none", "cancel": "none",
         "import": "all", "export": "all", "print": "all", "email": "all",
     }
 

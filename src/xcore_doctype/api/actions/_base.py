@@ -7,6 +7,7 @@ from typing import Any
 
 
 HOOKS_SERVICE = "doctype_hooks"  # service exporté : `self.get_service("doctype_hooks").register(...)`
+SCOPES_SERVICE = "doctype_scopes"  # service exporté : les périmètres par utilisateur d'un plugin, `.register(plugin, "<plugin>.<nom>", coroutine)`
 GRANTS_SERVICE = "doctype_grants"  # service exporté : `self.get_service("doctype_grants").for_plugin(nom)`
 CHANNELS_SERVICE = "doctype_channels"  # service exporté : les canaux de notification des plugins (WhatsApp, SMS…), voir channels.py
 JOBS_SERVICE = "doctype_jobs"  # service exporté : tâches de fond avec reprise, `.register(plugin, tâche, coroutine)` puis `await .enqueue(tenant, "<plugin>.<tâche>", payload, key=…)`

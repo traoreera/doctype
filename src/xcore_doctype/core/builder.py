@@ -11,6 +11,7 @@ import re
 from dataclasses import dataclass
 from dataclasses import field as dataclass_field
 from datetime import date
+from decimal import Decimal
 from typing import Annotated, Any, Literal, Mapping
 
 from pydantic import (
@@ -163,16 +164,16 @@ FILTER_OPS: dict[str, frozenset[str]] = {
     "Select": frozenset({"=", "!=", "in"}),
     "Link": frozenset({"=", "!=", "like", "in"}),
     "DynamicLink": frozenset({"=", "!=", "like", "in"}),
-    "Number": frozenset({"=", "!=", ">", ">=", "<", "<=", "in"}),
-    "Decimal": frozenset({"=", "!=", ">", ">=", "<", "<=", "in"}),
-    "Currency": frozenset({"=", "!=", ">", ">=", "<", "<=", "in"}),
-    "Rating": frozenset({"=", "!=", ">", ">=", "<", "<=", "in"}),
-    "Datetime": frozenset({"=", "!=", ">", ">=", "<", "<=", "in"}),
+    "Number": frozenset({"=", "!=", ">", ">=", "<", "<=", "between", "in"}),
+    "Decimal": frozenset({"=", "!=", ">", ">=", "<", "<=", "between", "in"}),
+    "Currency": frozenset({"=", "!=", ">", ">=", "<", "<=", "between", "in"}),
+    "Rating": frozenset({"=", "!=", ">", ">=", "<", "<=", "between", "in"}),
+    "Datetime": frozenset({"=", "!=", ">", ">=", "<", "<=", "between", "in"}),
     "LongText": frozenset({"like"}),
-    "Int": frozenset({"=", "!=", ">", ">=", "<", "<=", "in"}),
-    "Percent": frozenset({"=", "!=", ">", ">=", "<", "<=", "in"}),
-    "Duration": frozenset({"=", "!=", ">", ">=", "<", "<=", "in"}),
-    "Time": frozenset({"=", "!=", ">", ">=", "<", "<=", "in"}),
+    "Int": frozenset({"=", "!=", ">", ">=", "<", "<=", "between", "in"}),
+    "Percent": frozenset({"=", "!=", ">", ">=", "<", "<=", "between", "in"}),
+    "Duration": frozenset({"=", "!=", ">", ">=", "<", "<=", "between", "in"}),
+    "Time": frozenset({"=", "!=", ">", ">=", "<", "<=", "between", "in"}),
     "Code": frozenset({"like"}),
     "TextEditor": frozenset(),  # du HTML ne se filtre pas : on chercherait dans les balises
     "JSON": frozenset(),
@@ -180,7 +181,7 @@ FILTER_OPS: dict[str, frozenset[str]] = {
     "Color": frozenset({"=", "!=", "in"}),
     "Image": frozenset(),  # un identifiant de fichier ne se filtre pas
     "Attach": frozenset(),
-    "Date": frozenset({"=", "!=", ">", ">=", "<", "<=", "in"}),
+    "Date": frozenset({"=", "!=", ">", ">=", "<", "<=", "between", "in"}),
     "Boolean": frozenset({"=", "!="}),
 }
 # Colonnes système filtrables, avec le type dont elles empruntent les opérateurs. `docstatus` : 0 brouillon, 1 soumis, 2 annulé.
@@ -551,6 +552,14 @@ def _typed_filter(fieldname: str, adapter: TypeAdapter, ftype: str, value: Any, 
                 if not isinstance(operand, list) or len(operand) > MAX_IN:
                     raise ValueError(f"`in` exige une liste d'au plus {MAX_IN} valeurs")
                 return Filter("in", [adapter.validate_python(v) for v in operand])
+            if op == "between":
+                if not isinstance(operand, list) or len(operand) != 2 or None in operand:
+                    raise ValueError("`between` exige deux bornes, [de, à], comprises toutes les deux")
+                low, high = (adapter.validate_python(v) for v in operand)
+                # Un Decimal est validé en chaîne canonique : « 9.00 » se compare en nombre, pas en texte.
+                if (Decimal(low) > Decimal(high)) if ftype in DECIMAL_TYPES else low > high:
+                    raise ValueError("`between` : la première borne dépasse la seconde")
+                return Filter("between", [low, high])
             return Filter(op, adapter.validate_python(operand))  # != > >= < <=
         if "=" not in allowed:
             raise ValueError(f"l'égalité est impossible sur {ftype} (permis : {', '.join(sorted(allowed)) or 'aucun'})")

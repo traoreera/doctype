@@ -467,15 +467,22 @@ def _default_matches(f: FieldDef) -> bool:
 
 
 class MatchRule(BaseModel):
-    """`doc[field] == principal["user"][principal_attr]` (D6)."""
+    """`doc[field]` parmi les valeurs d'un périmètre de plugin (`provider`, #96), ou égal à `principal["user"][principal_attr]` (D6, gelé)."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     field: _Fieldname
-    principal_attr: _PrincipalAttr
+    principal_attr: _PrincipalAttr | None = None
+    provider: Annotated[str, StringConstraints(pattern=r"^[a-z0-9_]+\.[a-z0-9_]+$")] | None = None
+
+    @model_validator(mode="after")
+    def _one_source(self) -> "MatchRule":
+        if (self.principal_attr is None) == (self.provider is None):
+            raise ValueError("match: il faut `provider` ou `principal_attr`, l'un des deux")
+        return self
 
 
-_ACTIONS = ("read", "write", "create", "delete", "submit", "cancel", "import", "export", "print", "email")
+_ACTIONS = ("read", "write", "create", "delete", "submit", "cancel", "import", "export", "print", "email", "restore")
 # `submit` et `cancel` n'existent que pour un DocType `submittable` (voir `DocTypeDef.rules_for`). Amender un document annulé
 # est une CRÉATION (droit `create`) : une copie en brouillon, sans droit propre.
 SUBMIT_ACTIONS = ("submit", "cancel")
@@ -484,7 +491,7 @@ SUBMIT_ACTIONS = ("submit", "cancel")
 # `write` : chez xauth, `xsales:customer:write` signifie « Créer/modifier un client ».
 CONVENTION = {
     "read": "read", "write": "write", "create": "write", "delete": "delete", "submit": "submit", "cancel": "cancel",
-    "import": "import", "export": "export", "print": "print", "email": "email",
+    "import": "import", "export": "export", "print": "print", "email": "email", "restore": "restore",
 }
 _CONVENTION_LABEL = {
     "read": "Consulter {label}",
@@ -496,6 +503,7 @@ _CONVENTION_LABEL = {
     "export": "Exporter {label}",
     "print": "Imprimer {label}",
     "email": "Envoyer {label} par e-mail",
+    "restore": "Restaurer {label} depuis la corbeille",
 }
 
 

@@ -23,7 +23,7 @@ from tests.conftest import make_ctx
 from tests.unit.test_print_service import MemoryStore, png
 from xcore_doctype.features.files import files as F
 from xcore_doctype.document import DocumentService, SystemReader
-from xcore_doctype.core.errors import AlreadyExists, DoctypeError, NotFound, PermissionDenied, ValidationFailed
+from xcore_doctype.core.errors import AlreadyExists, DoctypeError, InvalidDefinition, NotFound, PermissionDenied, ValidationFailed
 from xcore_doctype.features.files.file_service import FileService
 from xcore_doctype.core.registry import DocTypeRegistry
 from xcore_doctype.core.schema import parse_definition
@@ -185,6 +185,64 @@ async def test_restoring_needs_create_and_purging_needs_delete(svc):
     with pytest.raises(PermissionDenied):
         await svc.purge_trashed(READER, "Customer", item["id"])
     assert len(await trashed(svc)) == 1
+
+
+INBOX = {
+    "schema_version": 1, "name": "Email", "module": "mail", "naming": "prompt",
+    "fields": [{"fieldname": "subject", "fieldtype": "Text"}],
+    "permissions": {
+        "create": [],  # un courriel vient du serveur, pas d'un clavier
+        "restore": ["mail:email:restore", {"grant": "mail:email:restore_own", "if_owner": True}],
+    },
+}
+MAIL = ["mail:email:read", "mail:email:delete"]
+
+
+@pytest.fixture
+async def inbox(db, tables):
+    reg = DocTypeRegistry()
+    reg.register(parse_definition(INBOX))
+    docs = DocumentService(reg, db, tables, Log())
+    # Personne ne peut créer : le document est posé comme le ferait le plugin, en contexte système.
+    await docs.create(RequestContext.system("acme", "imap"), "Email", {"subject": "s"}, name="m1")
+    await docs.delete(make_ctx("acme", "sam", permissions=MAIL), "Email", "m1")
+    return docs
+
+
+async def test_a_restore_right_of_its_own_brings_back_what_nobody_may_create(inbox):
+    holder = make_ctx("acme", "rosa", permissions=[*MAIL, "mail:email:restore"])
+    [item] = await trashed(inbox, holder, "Email")
+    assert (await inbox.restore(holder, "Email", item["id"]))["name"] == "m1"
+    with pytest.raises(PermissionDenied):  # restaurer n'ouvre pas la création
+        await inbox.create(holder, "Email", {"subject": "faux"}, name="m2")
+
+
+async def test_a_declared_restore_right_replaces_the_create_one(inbox):
+    without = make_ctx("acme", "nina", permissions=[*MAIL, "mail:email:write"])  # le grant de création par convention
+    [item] = await trashed(inbox, without, "Email")
+    with pytest.raises(PermissionDenied):
+        await inbox.restore(without, "Email", item["id"])
+
+
+async def test_a_restore_right_bounded_to_the_owner_is_judged_on_the_original_one(inbox):
+    other = make_ctx("acme", "olga", permissions=[*MAIL, "mail:email:restore_own"])
+    [item] = await trashed(inbox, other, "Email")
+    with pytest.raises(PermissionDenied):
+        await inbox.restore(other, "Email", item["id"])
+
+
+def test_restore_grants_are_declared_only_when_written():
+    declared = parse_definition(INBOX).grant_specs()
+    assert {"mail:email:restore", "mail:email:restore_own"} <= set(declared)
+    assert "mail:email:write" in declared  # `write` reste par convention
+    assert not any(g.endswith(":restore") for g in parse_definition(ORDER).grant_specs())
+
+
+@pytest.mark.parametrize("extra", [{"single": True, "naming": "hash"}, {"source": "x"}])
+def test_restore_is_refused_where_there_is_no_trash(extra):
+    definition = {**INBOX, "permissions": {"restore": ["mail:email:restore"]}, **extra}
+    with pytest.raises(InvalidDefinition, match="restore"):
+        parse_definition(definition)
 
 
 async def test_field_files_stay_until_the_purge(svc):

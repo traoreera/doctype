@@ -1,14 +1,11 @@
 <script setup lang="ts">
 import Button from 'primevue/button'
-import DatePicker from 'primevue/datepicker'
-import InputNumber from 'primevue/inputnumber'
 import InputText from 'primevue/inputtext'
 import Select from 'primevue/select'
 import { computed } from 'vue'
-import { intlLocale, t } from '@/i18n'
+import FilterValue from './FilterValue.vue'
+import { t } from '@/i18n'
 import { defaultOp, opsFor, type FilterRow } from '@/lib/filters'
-import { dateFromUtc, utcFromDate } from '@/lib/datetime'
-import { dateFromIso, datePattern, isoFromDate, optionLabel } from '@/lib/format'
 import { isDecimalType, type FieldMeta } from '@/lib/types'
 
 const props = defineProps<{ fields: FieldMeta[]; rows: FilterRow[] }>()
@@ -34,6 +31,14 @@ function changeField(row: FilterRow, name: string): void {
   if (f) patch(row, { field: name, op: defaultOp(f.fieldtype), value: f.fieldtype === 'Boolean' ? true : null })
 }
 
+/** Passer à « compris entre » (ou en sortir) change la FORME de la valeur : deux bornes au lieu d'une. */
+function changeOp(row: FilterRow, op: string): void {
+  patch(row, (op === 'between') === (row.op === 'between') ? { op } : { op, value: op === 'between' ? [row.op === 'in' ? null : row.value, null] : null })
+}
+
+const bound = (row: FilterRow, i: number): unknown => (Array.isArray(row.value) ? row.value[i] : null)
+const patchBound = (row: FilterRow, i: number, value: unknown): void => patch(row, { value: [0, 1].map((k) => (k === i ? value : bound(row, k))) })
+
 function remove(row: FilterRow): void {
   emit('update:rows', props.rows.filter((r) => r.id !== row.id))
   emit('apply')
@@ -49,7 +54,7 @@ function clear(): void {
   <div class="desk-card filter-bar" data-testid="filter-bar" style="padding: 0.75rem 1rem; margin-bottom: 0.75rem">
     <div v-for="row in rows" :key="row.id" class="filter-row" :data-testid="`filter-${row.field}`">
       <Select :model-value="row.field" :options="choices" option-label="label" option-value="value" size="small" :aria-label="t.list.field" @update:model-value="changeField(row, $event)" />
-      <Select :model-value="row.op" :options="opChoices(fieldOf(row.field))" option-label="label" option-value="value" size="small" :aria-label="t.list.operator" @update:model-value="patch(row, { op: $event })" />
+      <Select :model-value="row.op" :options="opChoices(fieldOf(row.field))" option-label="label" option-value="value" size="small" :aria-label="t.list.operator" @update:model-value="changeOp(row, $event)" />
 
       <template v-if="fieldOf(row.field)">
         <Select
@@ -71,54 +76,19 @@ function clear(): void {
           @update:model-value="patch(row, { value: $event })"
           @keydown.enter="emit('apply')"
         />
-        <Select
-          v-else-if="fieldOf(row.field)!.fieldtype === 'Select'"
-          :model-value="row.value"
-          :options="((fieldOf(row.field)!.options as string[]) ?? []).map((v) => ({ label: optionLabel(fieldOf(row.field)!, v), value: v }))"
-          option-label="label"
-          option-value="value"
-          size="small"
-          :aria-label="t.list.value"
-          @update:model-value="patch(row, { value: $event })"
-        />
-        <InputNumber
-          v-else-if="['Number', 'Rating', 'Int', 'Percent'].includes(fieldOf(row.field)!.fieldtype)"
-          :model-value="typeof row.value === 'number' ? row.value : null"
-          :use-grouping="false"
-          :max-fraction-digits="10"
-          :locale="intlLocale"
-          size="small"
-          :aria-label="t.list.value"
-          @input="patch(row, { value: $event.value ?? null })"
-          @update:model-value="patch(row, { value: $event })"
-          @keydown.enter="emit('apply')"
-        />
-        <DatePicker
-          v-else-if="fieldOf(row.field)!.fieldtype === 'Date'"
-          :model-value="dateFromIso(typeof row.value === 'string' ? row.value : null)"
-          :date-format="datePattern()"
-          size="small"
-          :aria-label="t.list.value"
-          @update:model-value="patch(row, { value: $event instanceof Date ? isoFromDate($event) : null })"
-        />
-        <DatePicker
-          v-else-if="fieldOf(row.field)!.fieldtype === 'Datetime'"
-          :model-value="dateFromUtc(typeof row.value === 'string' ? row.value : null)"
-          :date-format="datePattern()"
-          show-time
-          hour-format="24"
-          size="small"
-          :aria-label="t.list.value"
-          @update:model-value="patch(row, { value: $event instanceof Date ? utcFromDate(new Date(new Date($event).setSeconds(0, 0))) : null })"
-        />
-        <InputText
-          v-else
-          :model-value="typeof row.value === 'string' ? row.value : ''"
-          size="small"
-          :aria-label="t.list.value"
-          @update:model-value="patch(row, { value: $event })"
-          @keydown.enter="emit('apply')"
-        />
+        <template v-else-if="row.op === 'between'">
+          <FilterValue
+            v-for="(label, i) in [t.list.from, t.list.to]"
+            :key="i"
+            :field="fieldOf(row.field)!"
+            :value="bound(row, i)"
+            :label="label"
+            :data-testid="`filter-bound-${i}`"
+            @update:value="patchBound(row, i, $event)"
+            @apply="emit('apply')"
+          />
+        </template>
+        <FilterValue v-else :field="fieldOf(row.field)!" :value="row.value" :label="t.list.value" @update:value="patch(row, { value: $event })" @apply="emit('apply')" />
       </template>
 
       <Button icon="pi pi-times" text severity="secondary" size="small" :aria-label="t.delete" @click="remove(row)" />

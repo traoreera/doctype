@@ -71,7 +71,7 @@ _Entry = Annotated[PermissionEntry, BeforeValidator(_entry_from_str)]
 
 
 class PermissionsDef(BaseModel):
-    """`permissions: {read: [...], write: [...], create: [...], delete: [...], submit: [...], cancel: [...], import: [...], export: [...], print: [...], email: [...]}`.
+    """`permissions: {read: [...], write: [...], create: [...], delete: [...], submit: [...], cancel: [...], import: [...], export: [...], print: [...], email: [...], restore: [...]}`.
 
     Une action absente retombe sur la convention ; `[]` ne l'ouvre à PERSONNE. Les entrées d'une action s'additionnent (OU).
     """
@@ -88,13 +88,14 @@ class PermissionsDef(BaseModel):
     export: list[_Entry] | None = None
     print: list[_Entry] | None = None
     email: list[_Entry] | None = None
+    restore: list[_Entry] | None = None  # sortir de la corbeille ; absente, ce sont les règles de `create` qui jugent (#95)
 
     @model_validator(mode="before")
     @classmethod
     def _reject_row_form(cls, data: Any) -> Any:
         if isinstance(data, list):
             raise ValueError(
-                "`permissions` est un objet {read, write, create, delete, submit, cancel, import, export, print, email} dont chaque clé liste des grants ; "
+                "`permissions` est un objet {read, write, create, delete, submit, cancel, import, export, print, email, restore} dont chaque clé liste des grants ; "
                 "l'ancienne liste de lignes {grant, read, write…} n'existe plus (process/phase1.md §7)"
             )
         return data

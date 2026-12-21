@@ -48,7 +48,7 @@ def _typed(ftype: str, value: Any) -> Any:
     if ftype not in DECIMAL_TYPES or value is None:
         return value
     if isinstance(value, Filter):
-        operand = [Decimal(v) for v in value.value] if value.op == "in" else Decimal(value.value)
+        operand = [Decimal(v) for v in value.value] if value.op in ("in", "between") else Decimal(value.value)
         return Filter(value.op, operand)
     return Decimal(value)
 

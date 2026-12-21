@@ -212,6 +212,8 @@ Un montant est un `Decimal`/`Currency` (avec `decimals:`), jamais un `Number` : 
 | Onglets dans le formulaire | `tab:` sur les sections du `layout` |
 | Vues | `views: { kanban, calendar, gantt, dashboard }` |
 | Droits autres que la convention | `permissions: { read: [...], write: [...], create: [...], delete: [...] }` |
+| Restaurer de la corbeille sans pouvoir créer | `permissions: { create: [], restore: ["mon_module:mon_type:restore"] }` (sans `restore`, ce sont les règles de `create`) |
+| Documents d'un périmètre (boîte, entrepôt, agence) | `match: { field: mailbox, provider: mail.mailboxes }` sur CHAQUE action à borner (`read`, `write`, `create`, `delete`…) ; le plugin fait `self.get_service("doctype_scopes").register(self.ctx.name, "mail.mailboxes", fonction)`, `async def fonction(ctx) -> list[str]`, et `unregister_owner` au déchargement. Liste vide ou fonction en échec : aucun accès |
 | Champ réservé à certains (un salaire, une marge) | `permissions: { read: [...], write: [...] }` sur le CHAMP : voir 2.8 |
 
 **Droits par convention** (sans bloc `permissions`) : `<module>:<doctype>:read`, `…:write` (créer et modifier), `…:delete`, et pour un
@@ -556,7 +558,7 @@ Toutes les routes sont sous `<plugin_prefix>/xcore-doctype` et exigent `Authoriz
 | `GET /print/{doctype}/{nom}`, `…/pdf` | aperçu HTML, PDF |
 
 Filtres : un objet JSON, `{"statut": "En cours"}` pour l'égalité, `{"date": [">=", "2026-01-01"]}` sinon (`=`, `!=`, `<`, `>`, `<=`,
-`>=`, `like`, `in` selon le type du champ : pas d'ordre sur un texte, `like` insensible à la casse, `in` jusqu'à 100 valeurs). Les erreurs ont la forme `{"detail": {"code": "…", "msg": "…", "details": [...]}}` ;
+`>=`, `["between", [de, à]]` bornes comprises, `like`, `in` selon le type du champ : pas d'ordre sur un texte, `like` insensible à la casse, `in` jusqu'à 100 valeurs). Les erreurs ont la forme `{"detail": {"code": "…", "msg": "…", "details": [...]}}` ;
 un document hors de vos droits répond 404, comme s'il n'existait pas. Un champ réservé (2.8) que vous ne lisez pas est absent de `data` ;
 le citer dans un filtre, un tri ou un agrégat répond `403 field_not_readable`, l'écrire `403 field_not_writable`. Chaque route a sa
 jumelle en action IPC (`doc.save`, `doc.list`, `doc.print`…).

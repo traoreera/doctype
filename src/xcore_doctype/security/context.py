@@ -6,7 +6,7 @@ ou action xcore) construit un `RequestContext` immuable et le passe en premier a
 
 from __future__ import annotations
 
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, field, fields
 from typing import Any, Awaitable, Callable, Literal, Mapping
 
 from fastapi import HTTPException, Request
@@ -105,11 +105,13 @@ class ContextSettings:
     tenant_claim: str = "tenant_id"
     require_tenant_claim: bool = True
     cross_tenant_grant: str = "doctype:cross_tenant"
+    # Pas un réglage du manifeste : les périmètres des plugins (#96), posés au chargement, que chaque porte résout.
+    scopes: Any = field(default=None, compare=False)
 
     @classmethod
     def from_plugin_config(cls, config: Mapping[str, Any]) -> "ContextSettings":
         block = dict((config or {}).get("doctype") or {})
-        known = {f.name for f in fields(cls)}
+        known = {f.name for f in fields(cls)} - {"scopes"}
         # Les autres clés du bloc (ex. doctypes_dirs) ne concernent pas ce réglage.
         wanted = {k: v for k, v in block.items() if k in known}
         for key in ("enforce_tenant_binding", "require_tenant_claim"):
@@ -130,6 +132,8 @@ class RequestContext:
     reason: str | None = None  # renseigné uniquement pour source == "system"
     # La langue des libellés renvoyés (`Accept-Language`, deux lettres), ou None : les textes tels que les définitions les écrivent.
     language: str | None = None
+    # Les valeurs des périmètres de plugins pour CET utilisateur (`ScopeProviders.resolve`) ; absent = rien.
+    scopes: Mapping[str, frozenset[str]] = field(default_factory=dict)
 
     # ── Accesseurs ────────────────────────────────────────────
     @property
@@ -227,6 +231,11 @@ def ipc_operator(settings: ContextSettings) -> bool:
     return settings.cross_tenant_grant in _str_set((get_current_principal() or {}).get("permissions"))
 
 
+async def resolve_scopes(settings: ContextSettings, ctx: RequestContext) -> RequestContext:
+    """À la porte de TOUTE requête d'utilisateur : sans cet appel, les droits par périmètre n'accordent rien."""
+    return ctx if settings.scopes is None else await settings.scopes.resolve(ctx)
+
+
 def http_context(settings: ContextSettings) -> Callable[..., Any]:
     """Dépendance FastAPI à placer sur TOUT le routeur du plugin."""
 
@@ -234,7 +243,7 @@ def http_context(settings: ContextSettings) -> Callable[..., Any]:
         try:
             ctx = RequestContext.from_http(request, await _request_principal(request), settings)
             ctx.require_identity()
-            return ctx
+            return await resolve_scopes(settings, ctx)
         except ContextError as e:
             raise HTTPException(status_code=e.status, detail=e.as_detail()) from e
 

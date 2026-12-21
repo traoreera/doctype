@@ -33,7 +33,7 @@ const failure = ref<string | null>(null)
 const busy = ref<string | null>(null)
 
 const label = computed(() => meta.value?.label ?? props.doctype)
-const canRestore = computed(() => !!meta.value && meta.value.rights.create !== 'none')
+const canRestore = computed(() => !!meta.value && (meta.value.rights.restore ?? meta.value.rights.create) !== 'none')
 const canPurge = computed(() => !!meta.value && meta.value.rights.delete !== 'none')
 const titleOf = (i: TrashItem) => i.title || i.name
 
