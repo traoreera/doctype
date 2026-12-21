@@ -75,6 +75,28 @@ class TestFiles:
         assert r.headers["access-control-allow-origin"] == "*"  # scripts importés par le WebView Tauri, sans cookies
         assert r.headers["cache-control"] == "public, max-age=31536000, immutable"
 
+    @pytest.mark.parametrize("name, media", [("app-1a2b3c.js", "text/javascript"), ("index-9f.css", "text/css")])
+    async def test_scripts_and_styles_travel_compressed_with_the_same_headers(self, c, name, media):
+        url = f"{PREFIX}/desk/assets/{name}"
+        plain = await c.get(url, headers={"Accept-Encoding": "identity"})
+        for _ in range(2):  # la seconde sort du cache
+            packed = await c.get(url, headers={"Accept-Encoding": "br, gzip"})
+            assert packed.status_code == 200 and packed.headers["content-encoding"] == "gzip" and packed.text == plain.text
+            assert packed.headers["content-type"].startswith(media)
+        assert "content-encoding" not in plain.headers
+        assert plain.headers["vary"] == packed.headers["vary"] == "Accept-Encoding"  # un cache partagé ne mélange pas les deux formes
+        for h in ("cache-control", "x-content-type-options", "access-control-allow-origin"):
+            assert plain.headers.get(h) == packed.headers.get(h), h
+
+    @pytest.mark.parametrize("accept", ["", "br", "gzip;q=0", "gzip; q=0.0", "xgzip"])
+    async def test_a_client_that_does_not_take_gzip_gets_the_file_as_is(self, c, accept):
+        r = await c.get(f"{PREFIX}/desk/assets/app-1a2b3c.js", headers={"Accept-Encoding": accept})
+        assert r.text == "console.log('desk')" and "content-encoding" not in r.headers
+
+    async def test_only_hashed_scripts_and_styles_are_compressed(self, c):
+        for path in ("assets/inter.woff2", "favicon.svg", ""):
+            assert "content-encoding" not in (await c.get(f"{PREFIX}/desk/{path}", headers={"Accept-Encoding": "gzip"})).headers, path
+
     @pytest.mark.parametrize(
         "path, media",
         [("assets/index-9f.css", "text/css"), ("assets/inter.woff2", "font/woff2"), ("favicon.svg", "image/svg+xml"), ("assets/blob.bin", "application/octet-stream")],

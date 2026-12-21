@@ -17,6 +17,7 @@ et une route ajoutée ici ne peut pas l'hériter par accident (voir `tests/integ
 from __future__ import annotations
 
 import base64
+import gzip
 import hashlib
 import re
 from dataclasses import dataclass, field
@@ -55,6 +56,15 @@ _MEDIA = {
     ".webmanifest": "application/manifest+json; charset=utf-8",
     ".map": "application/json",
 }
+
+
+def _accepts_gzip(header: str) -> bool:
+    """`Accept-Encoding` accepte-t-il gzip ? `gzip;q=0` est un refus."""
+    for part in header.lower().split(","):
+        coding, _, params = part.partition(";")
+        if coding.strip() == "gzip":
+            return re.fullmatch(r"\s*q=0(\.0*)?\s*", params) is None
+    return False
 
 
 @dataclass(frozen=True, slots=True)
@@ -317,7 +327,9 @@ def build_desk_router(
                 headers = script_headers(headers)
             return FileResponse(target, media_type=media, headers=headers)
 
-    def serve(asset_path: str) -> Response:
+    packed: dict[Path, bytes] = {}  # borné : les seuls fichiers de `assets/`, que Vite nomme d'après leur contenu
+
+    def serve(asset_path: str, request: Request | None = None) -> Response:
         target = _safe_file(dist, asset_path)
         if target is None:
             return missing() if dist.is_dir() else not_built()
@@ -332,13 +344,20 @@ def build_desk_router(
         media = _MEDIA.get(target.suffix.lower(), "application/octet-stream")
         if media.startswith("text/javascript"):
             headers = script_headers(headers)
+        if hashed and target.suffix.lower() in (".js", ".css"):
+            headers = {**headers, "Vary": "Accept-Encoding"}
+            if request is not None and _accepts_gzip(request.headers.get("accept-encoding", "")):
+                # Compressé une fois par fichier et par processus : le Desk pèse 3 à 4 fois moins, même sans proxy devant xcore.
+                if target not in packed:
+                    packed[target] = gzip.compress(target.read_bytes(), mtime=0)
+                return Response(packed[target], media_type=media, headers={**headers, "Content-Encoding": "gzip"})
         return FileResponse(target, media_type=media, headers=headers)
 
     if catch_all:
 
         @router.get(base + "/{asset_path:path}")
-        async def desk_file(asset_path: str) -> Response:
-            return serve(asset_path)
+        async def desk_file(asset_path: str, request: Request) -> Response:
+            return serve(asset_path, request)
 
     else:
 
@@ -353,8 +372,8 @@ def build_desk_router(
 
         def build_file(folder: str):
             # Une fermeture, pas un paramètre par défaut : FastAPI ferait de `folder` un paramètre de requête choisi par le client.
-            async def desk_build_file(asset_path: str) -> Response:
-                return serve(f"{folder}/{asset_path}")
+            async def desk_build_file(asset_path: str, request: Request) -> Response:
+                return serve(f"{folder}/{asset_path}", request)
 
             return desk_build_file
 

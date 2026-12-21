@@ -15,10 +15,10 @@ import Skeleton from 'primevue/skeleton'
 import SelectButton from 'primevue/selectbutton'
 import { useConfirm } from 'primevue/useconfirm'
 import type { MenuItem } from 'primevue/menuitem'
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { useLiveDoctype } from '@/composables/useLive'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
-import BlockEditor from '@/components/BlockEditor.vue'
+import type BlockEditorType from '@/components/BlockEditor.vue'
 import BulkActions from '@/components/BulkActions.vue'
 import { useExtensions } from '@/extensions/host'
 import CellValue from '@/components/CellValue.vue'
@@ -30,13 +30,6 @@ import RecordCards from '@/components/RecordCards.vue'
 import ListSidebar from '@/components/ListSidebar.vue'
 import RowTags from '@/components/tags/RowTags.vue'
 import ViewSwitcher from '@/components/ViewSwitcher.vue'
-import CalendarView from '@/components/views/CalendarView.vue'
-import GalleryView from '@/components/views/GalleryView.vue'
-import GanttView from '@/components/views/GanttView.vue'
-import KanbanView from '@/components/views/KanbanView.vue'
-import MatrixView from '@/components/views/MatrixView.vue'
-import ReportView from '@/components/views/ReportView.vue'
-import TreeView from '@/components/views/TreeView.vue'
 import { describeError, useNotify } from '@/composables/useNotify'
 import { t } from '@/i18n'
 import { ApiError } from '@/lib/api'
@@ -55,6 +48,16 @@ import { pickView, readListColumns, readView, writeListColumns, writeView } from
 import { useFiles } from '@/stores/files'
 import { useLinks } from '@/stores/links'
 import { useMeta } from '@/stores/meta'
+
+// Une liste s'ouvre le plus souvent en Liste : les autres vues ne se chargent que si on les choisit.
+const BlockEditor = defineAsyncComponent(() => import('@/components/BlockEditor.vue'))
+const CalendarView = defineAsyncComponent(() => import('@/components/views/CalendarView.vue'))
+const GalleryView = defineAsyncComponent(() => import('@/components/views/GalleryView.vue'))
+const GanttView = defineAsyncComponent(() => import('@/components/views/GanttView.vue'))
+const KanbanView = defineAsyncComponent(() => import('@/components/views/KanbanView.vue'))
+const MatrixView = defineAsyncComponent(() => import('@/components/views/MatrixView.vue'))
+const ReportView = defineAsyncComponent(() => import('@/components/views/ReportView.vue'))
+const TreeView = defineAsyncComponent(() => import('@/components/views/TreeView.vue'))
 
 /**
  * La page d'un type de document : un titre, le choix de la vue (Liste, Rapport, Tableau de bord, et Kanban, Calendrier, Gantt quand le type les
@@ -177,7 +180,7 @@ const selectable = computed(() => !!meta.value && ((['write', 'delete', 'submit'
 
 // Personnaliser le tableau de bord du type : le serveur valide, puis on relit la définition (qui porte le nouveau tableau).
 const dashEditing = ref(false)
-const dashEditor = ref<InstanceType<typeof BlockEditor> | null>(null)
+const dashEditor = ref<InstanceType<typeof BlockEditorType> | null>(null)
 async function saveDashboard(blocks: unknown[], scope: LayoutScope): Promise<void> {
   await api.saveDashboardOverride(props.doctype, { blocks }, scope)
   meta.value = await metaStore.refresh(props.doctype)

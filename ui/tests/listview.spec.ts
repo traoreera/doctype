@@ -5,7 +5,7 @@ import { ExtensionHost, EXTENSIONS } from '@/extensions/host'
 import SelectButton from 'primevue/selectbutton'
 import ConfirmationService from 'primevue/confirmationservice'
 import ToastService from 'primevue/toastservice'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { listProps } from '@/router'
 import { browserHost, type DeskHost } from '@/lib/host'
@@ -16,6 +16,11 @@ import type { DocTypeMeta, SavedView } from '@/lib/types'
 import { CUSTOMER } from './fixtures'
 import { TASK, doc, page } from './views-fixtures'
 import { menuItem, openMore } from './menu'
+
+// Les vues se chargent à la demande : les avoir déjà lues rend leur affichage indépendant de l'ordre des tests et de la charge de la machine.
+beforeAll(async () => {
+  await Promise.all(Object.values(import.meta.glob(['@/components/views/*View.vue', '@/components/BlockEditor.vue'])).map((load) => load()))
+})
 
 beforeEach(() => {
   localStorage.clear()
