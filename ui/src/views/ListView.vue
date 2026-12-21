@@ -15,7 +15,7 @@ import Skeleton from 'primevue/skeleton'
 import SelectButton from 'primevue/selectbutton'
 import { useConfirm } from 'primevue/useconfirm'
 import type { MenuItem } from 'primevue/menuitem'
-import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { useLiveDoctype } from '@/composables/useLive'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import type BlockEditorType from '@/components/BlockEditor.vue'
@@ -43,6 +43,7 @@ import { TAG_FILTER, sameTag, supportsTags, tagFilterLabel, type TagFilter } fro
 import { unitLinks, unitOf } from '@/lib/units'
 import type { ListContext } from '@/extensions/types'
 import { piIcon } from '@/lib/icons'
+import { lazyView } from '@/lib/lazyview'
 import type { DocRecord, DocTypeMeta, FieldMeta, Filters, LayoutScope, SavedView, ViewName } from '@/lib/types'
 import { pickView, readListColumns, readView, writeListColumns, writeView } from '@/lib/viewprefs'
 import { useFiles } from '@/stores/files'
@@ -50,14 +51,14 @@ import { useLinks } from '@/stores/links'
 import { useMeta } from '@/stores/meta'
 
 // Une liste s'ouvre le plus souvent en Liste : les autres vues ne se chargent que si on les choisit.
-const BlockEditor = defineAsyncComponent(() => import('@/components/BlockEditor.vue'))
-const CalendarView = defineAsyncComponent(() => import('@/components/views/CalendarView.vue'))
-const GalleryView = defineAsyncComponent(() => import('@/components/views/GalleryView.vue'))
-const GanttView = defineAsyncComponent(() => import('@/components/views/GanttView.vue'))
-const KanbanView = defineAsyncComponent(() => import('@/components/views/KanbanView.vue'))
-const MatrixView = defineAsyncComponent(() => import('@/components/views/MatrixView.vue'))
-const ReportView = defineAsyncComponent(() => import('@/components/views/ReportView.vue'))
-const TreeView = defineAsyncComponent(() => import('@/components/views/TreeView.vue'))
+const BlockEditor = lazyView(() => import('@/components/BlockEditor.vue'))
+const CalendarView = lazyView(() => import('@/components/views/CalendarView.vue'))
+const GalleryView = lazyView(() => import('@/components/views/GalleryView.vue'))
+const GanttView = lazyView(() => import('@/components/views/GanttView.vue'))
+const KanbanView = lazyView(() => import('@/components/views/KanbanView.vue'))
+const MatrixView = lazyView(() => import('@/components/views/MatrixView.vue'))
+const ReportView = lazyView(() => import('@/components/views/ReportView.vue'))
+const TreeView = lazyView(() => import('@/components/views/TreeView.vue'))
 
 /**
  * La page d'un type de document : un titre, le choix de la vue (Liste, Rapport, Tableau de bord, et Kanban, Calendrier, Gantt quand le type les
@@ -1045,7 +1046,7 @@ function title(r: DocRecord): string {
       />
       <div v-else-if="current === 'dashboard'" data-testid="doctype-dashboard">
         <div v-if="!dashEditing" class="dash-tools">
-          <Button :label="t.editor.start" icon="pi pi-pencil" severity="secondary" text size="small" data-testid="dashboard-edit" @click="dashEditor?.start()" />
+          <Button :label="t.editor.start" icon="pi pi-pencil" severity="secondary" text size="small" data-testid="dashboard-edit" :disabled="!dashEditor" @click="dashEditor?.start()" />
         </div>
         <BlockEditor ref="dashEditor" v-model:editing="dashEditing" :blocks="meta.views?.dashboard ?? []" :doctype="doctype" :layer="meta.views?.dashboard_layer" :shareable="meta.views?.dashboard_shareable" :save="saveDashboard" :reset="resetDashboard" />
       </div>

@@ -88,10 +88,14 @@ class TestFiles:
         for h in ("cache-control", "x-content-type-options", "access-control-allow-origin"):
             assert plain.headers.get(h) == packed.headers.get(h), h
 
-    @pytest.mark.parametrize("accept", ["", "br", "gzip;q=0", "gzip; q=0.0", "xgzip"])
+    @pytest.mark.parametrize("accept", ["", "br", "gzip;q=0", "gzip; q=0.0", "gzip;q=0;foo=bar", "*, gzip;q=0", "gzip;q=x", "xgzip"])
     async def test_a_client_that_does_not_take_gzip_gets_the_file_as_is(self, c, accept):
         r = await c.get(f"{PREFIX}/desk/assets/app-1a2b3c.js", headers={"Accept-Encoding": accept})
         assert r.text == "console.log('desk')" and "content-encoding" not in r.headers
+
+    @pytest.mark.parametrize("accept", ["*", "*;q=1, identity;q=0", "br;q=1, gzip;q=0.5"])
+    async def test_a_wildcard_takes_gzip(self, c, accept):
+        assert (await c.get(f"{PREFIX}/desk/assets/app-1a2b3c.js", headers={"Accept-Encoding": accept})).headers["content-encoding"] == "gzip"
 
     async def test_only_hashed_scripts_and_styles_are_compressed(self, c):
         for path in ("assets/inter.woff2", "favicon.svg", ""):

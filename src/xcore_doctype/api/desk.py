@@ -59,12 +59,16 @@ _MEDIA = {
 
 
 def _accepts_gzip(header: str) -> bool:
-    """`Accept-Encoding` accepte-t-il gzip ? `gzip;q=0` est un refus."""
+    """`Accept-Encoding` accepte-t-il gzip ? `gzip;q=0` est un refus ; `*` vaut pour gzip s'il n'est pas nommé."""
+    quality: dict[str, float] = {}
     for part in header.lower().split(","):
-        coding, _, params = part.partition(";")
-        if coding.strip() == "gzip":
-            return re.fullmatch(r"\s*q=0(\.0*)?\s*", params) is None
-    return False
+        coding, *params = (p.strip() for p in part.split(";"))
+        q = next((p[2:] for p in params if p.startswith("q=")), "1")
+        try:
+            quality[coding] = float(q)
+        except ValueError:
+            quality[coding] = 0.0  # illisible : le fichier tel quel convient toujours
+    return quality.get("gzip", quality.get("*", 0.0)) > 0
 
 
 @dataclass(frozen=True, slots=True)

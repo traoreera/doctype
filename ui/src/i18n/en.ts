@@ -174,6 +174,7 @@ export const en: Messages = {
       noGrant: (action: string) => `“${action}”: pick who may do it.`,
     },
   },
+  lazyFailed: { text: 'This part of the Desk could not be loaded: it may have been updated, or the network is down.', reload: 'Reload the page' },
   formBuilder: {
     title: (label: string) => `Customise · ${label}`,
     menu: 'Customise the form',
