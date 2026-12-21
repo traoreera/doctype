@@ -22,6 +22,8 @@ class Plugin(TrustedBase):
         self.get_service("doctype_registry").unregister_owner(self.ctx.name)
 
     async def mailboxes(self, ctx):
+        if "Tout" in ctx.roles:
+            return ["compta", "atelier"]
         return {"Comptabilité": ["compta"], "Atelier": ["atelier"]}.get(next(iter(ctx.roles), ""), [])
 
     async def handle(self, action, payload):
@@ -50,6 +52,9 @@ async def test_each_door_resolves_the_scope_of_the_caller(tmp_path):
         name = r.json()["name"]
         assert (await h.http("POST", "/doc/Email", token=accountant, json={"data": {"mailbox": "atelier"}})).status_code == 403
 
+        everyone = h.token(sub="eve", roles=["Tout"], permissions=GRANTS)
+        assert (await h.http("POST", "/doc/Email", token=everyone, json={"data": {"mailbox": "atelier"}})).status_code == 201
+        assert (await h.http("GET", "/list/Email", token=everyone)).json()["total"] == 2  # il y a bien un document à ne pas montrer
         r = await h.http("GET", "/list/Email", token=accountant)
         assert r.status_code == 200 and r.json().get("total") == 1, r.text
         assert (await h.http("GET", "/list/Email", token=nobody)).status_code == 403

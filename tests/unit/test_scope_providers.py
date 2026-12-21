@@ -7,6 +7,7 @@ fonction absente, cassée ou trop lente n'accorde rien ; rien n'est demandé pou
 from __future__ import annotations
 
 import asyncio
+import time
 
 import pytest
 
@@ -85,7 +86,27 @@ async def slow(ctx):
     return ["compta"]
 
 
-@pytest.mark.parametrize("answer", [[], None, "compta", boom, slow, [str(i) for i in range(MAX_SCOPE_VALUES + 1)]])
+async def stubborn(ctx):
+    """Avale son annulation, puis répond quand même."""
+    try:
+        await asyncio.sleep(1)
+    except asyncio.CancelledError:
+        await asyncio.sleep(0.3)
+    return ["compta"]
+
+
+async def blocking(ctx):
+    time.sleep(0.1)  # bloque la boucle : aucun délai d'asyncio ne peut l'interrompre
+    return ["compta"]
+
+
+async def test_a_provider_that_swallows_its_cancellation_does_not_hold_the_request():
+    started = time.monotonic()
+    ctx = await providers(stubborn, timeout=0.05).resolve(USER)
+    assert ctx.scopes == {"mail.mailboxes": frozenset()} and time.monotonic() - started < 0.25
+
+
+@pytest.mark.parametrize("answer", [[], None, "compta", ["compta", ""], ["compta", 7], boom, slow, stubborn, blocking, [str(i) for i in range(MAX_SCOPE_VALUES + 1)]])
 async def test_anything_but_a_usable_list_grants_nothing(svc, answer):
     ctx = await providers(answer, timeout=0.05).resolve(USER)
     with pytest.raises(PermissionDenied):

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import re
+import time
 from dataclasses import replace
 from typing import Any, Awaitable, Callable, Iterable
 
@@ -51,13 +52,35 @@ class ScopeProviders:
 
     async def _one(self, ctx: RequestContext, name: str, provider: Provider) -> frozenset[str]:
         try:
-            found = await asyncio.wait_for(provider(ctx), self._timeout)
+            found = await self._in_time(provider(ctx))
             if not isinstance(found, (list, tuple, set, frozenset)):
                 raise TypeError("la fonction doit rendre une liste de chaînes")
-            values = frozenset(v for v in found if isinstance(v, str) and v)
-            if len(values) > MAX_SCOPE_VALUES:
+            if len(found) > MAX_SCOPE_VALUES:  # avant toute lecture : une liste démesurée ne doit rien coûter
                 raise ValueError(f"plus de {MAX_SCOPE_VALUES} valeurs")
-            return values
+            if not all(isinstance(v, str) and v for v in found):
+                raise TypeError("une valeur n'est pas une chaîne non vide")  # tout ou rien : on ne devine pas ce qu'elle voulait dire
+            return frozenset(found)
         except Exception as e:  # noqa: BLE001 - échec fermé
             self._log.error("scope provider failed", provider=name, tenant=ctx.tenant_id, error=repr(e))
             return frozenset()
+
+    async def _in_time(self, call: Awaitable[Iterable[str]]) -> Any:
+        """Le résultat, s'il arrive dans le délai. `asyncio.wait_for` ne suffit pas : il attend la fin d'une fonction qui avale son
+        annulation, et ne voit pas passer le temps d'une fonction qui bloque la boucle."""
+        started = time.monotonic()
+        task = asyncio.ensure_future(call)
+        try:
+            await asyncio.wait({task}, timeout=self._timeout)
+        finally:
+            if not task.done():
+                task.cancel()
+                task.add_done_callback(_forget)
+        if not task.done() or time.monotonic() - started > self._timeout:
+            raise TimeoutError(f"pas de réponse en {self._timeout} s")
+        return task.result()
+
+
+def _forget(task: asyncio.Future[Any]) -> None:
+    """Lit l'erreur d'une fonction abandonnée, sinon asyncio la signale comme jamais lue."""
+    if not task.cancelled():
+        task.exception()

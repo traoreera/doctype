@@ -288,3 +288,10 @@ async def test_reading_everything_does_not_restore_or_purge_someone_else_s(svc):
     with pytest.raises(PermissionDenied):
         await svc.purge_trashed(mixed, "Customer", item["id"])
     assert len(await trashed(svc)) == 1
+
+
+@pytest.mark.parametrize("extra", [{"single": True}, {"source": "x"}])
+def test_a_type_without_trash_never_announces_restoring(extra):
+    """Le droit de créer ne doit pas faire annoncer par `/meta` une restauration que la corbeille refuse (`no_trash`)."""
+    definition = parse_definition({"schema_version": 1, "name": "Thing", "module": "crm", "fields": [{"fieldname": "title", "fieldtype": "Text"}], **extra})
+    assert definition.rules_for("create") and definition.rules_for("restore") == ()

@@ -655,6 +655,8 @@ class DocTypeDef(BaseModel):
         if explicit is not None:
             return tuple(explicit)
         if action == "restore":
+            if self.single or self.istable or self.source is not None:
+                return ()  # ni corbeille ni restauration : `/meta` ne doit pas l'annoncer
             return self.rules_for("create")  # restaurer est une création, tant qu'un droit à part n'est pas déclaré (#95)
         if self.module is None:
             return ()
