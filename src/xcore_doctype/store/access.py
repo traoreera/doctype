@@ -16,6 +16,10 @@ _HINT = (
     "`type: sqlite+aio` avec une URL `sqlite+aiosqlite://...` (ou `postgresql+aio` avec "
     "`postgresql+asyncpg://...`). Le type `sqlite`/`postgresql` seul est l'adaptateur synchrone."
 )
+_ISOLATE_DB = (
+    "tenancy.isolate_db est actif : mettez-le à false dans integration.yaml. L'isolation d'xcore-doctype est la colonne "
+    "tenant_id (D3) ; la session isolée d'xcore n'expose pas la connexion dont le moteur a besoin pour créer ses tables."
+)
 
 
 async def ensure_async_database(db: Any) -> str:
@@ -28,6 +32,8 @@ async def ensure_async_database(db: Any) -> str:
         raise ConfigurationError("aucune base `db` configurée. " + _HINT)
     try:
         async with db.session() as session:
+            if type(session).__name__ == "_TenantAwareSession":  # xcore ≥ 2.11 : ni connexion ni DDL, le moteur ne peut pas y travailler
+                raise ConfigurationError(_ISOLATE_DB)
             if not isinstance(session, AsyncSession):
                 raise ConfigurationError(f"session de type {type(session).__name__}. " + _HINT)
             await session.execute(text("SELECT 1"))

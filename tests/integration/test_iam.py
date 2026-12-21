@@ -36,7 +36,7 @@ async def test_the_permission_catalog_is_a_real_list_with_filters_sorting_and_ag
             "iam:member:read", "iam:member:write", "iam:member:delete", "iam:permission:read",
             "iam:role:read", "iam:role:write", "iam:role:delete", "iam:profile:write", "iam:profile:delete",
         }
-        expected.update(f"iam:{doctype}:{action}" for doctype in ("member", "permission", "role", "user_profile") for action in ("import", "export", "print", "email"))
+        expected.update(f"iam:{doctype}:{action}" for doctype in ("member", "permission", "role", "user_profile", "invitation") for action in ("import", "export", "print", "email"))
         assert {i["name"] for i in iam["items"]} == expected
         one = (await api(h, "GET", "/doc/Permission/iam:role:write", adm)).json()
         assert one["data"]["plugin"] == "iam" and one["data"]["tenant_grantable"] is False and one["name"] == "iam:role:write"
@@ -93,9 +93,9 @@ async def test_an_organisation_owner_manages_roles_and_the_platform_roles_are_re
         theirs = {r["data"]["role_name"]: r for r in listed.json()["items"]}
         refused = await api(h, "PUT", f"/doc/Role/{theirs['user']['name']}", hers, json={"version": theirs["user"]["version"], "data": {"role_name": "user", "description": "piraté", "scope": "Plateforme"}})
         assert refused.status_code == 422 and "administrateur de la plateforme" in refused.text
-        seen = {i["name"] for i in (await api(h, "GET", "/list/Permission", hers, params={"filters": '{"plugin": "iam"}'})).json()["items"]}
+        seen = {i["name"] for i in (await api(h, "GET", "/list/Permission", hers, params={"filters": '{"plugin": "iam"}', "limit": 50})).json()["items"]}
         expected_delegable = {"iam:member:read", "iam:profile:write", "iam:profile:delete"}
-        expected_delegable.update(f"iam:{doctype}:{action}" for doctype in ("member", "permission", "role", "user_profile") for action in ("import", "export", "print", "email"))
+        expected_delegable.update(f"iam:{doctype}:{action}" for doctype in ("member", "permission", "role", "user_profile", "invitation") for action in ("import", "export", "print", "email"))
         assert seen == expected_delegable  # seuls les grants délégables apparaissent au propriétaire
 
 

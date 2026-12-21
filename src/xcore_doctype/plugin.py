@@ -17,7 +17,6 @@ from typing import Any, Awaitable, Callable
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import APIRouter
-from xcore.kernel.tenancy.services import TenantAwareDB
 from xcore.sdk import AutoDispatchMixin, TrustedBase, action, error, ok
 
 from xcore_doctype import __version__
@@ -211,15 +210,6 @@ class Plugin(_MetaActions, _DocActions, _TagActions, _ShareActions, _ViewActions
 
         db = self.get_service("db")
         dialect = await ensure_async_database(db)  # D11 : échoue ici, clairement, sinon
-        if dialect == "postgresql" and isinstance(db, TenantAwareDB):
-            # Mesuré (tests/integration/test_postgres.py) : les routes HTTP ne posent jamais le tenant
-            # dans la ContextVar, donc TenantAwareDB y isole sur « default » ; le chemin IPC isole sur
-            # le vrai tenant. Avec des schémas de tenant existants, HTTP et IPC divergent.
-            self.logger.warning(
-                "tenancy.isolate_db est actif sur PostgreSQL : mettez-le à false. "
-                "L'isolation d'xcore-doctype est la colonne tenant_id (D3) ; le search_path d'xcore "
-                "ne s'applique pas de façon cohérente aux routes HTTP du plugin."
-            )
 
         dirs = block.get("doctypes_dirs", [])
         if not isinstance(dirs, list) or not all(isinstance(d, str) for d in dirs):
