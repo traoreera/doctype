@@ -198,7 +198,7 @@ class TestWhatWasAlreadyDone:
         docs = [[{"src_row": "0", "src_doc": "S", "q": "0.100"}], [{"src_row": "0", "src_doc": "S", "q": "0.200"}]]
         assert already_done(docs, child_lines, "S") == {0: Decimal("0.300")}
 
-    @pytest.mark.parametrize("bad", ["", "abc", "-1", "1.5", None, 3])
+    @pytest.mark.parametrize("bad", ["", "abc", "-1", "1.5", None, 3, "²", "٠", "9" * 5000], ids=lambda bad: repr(bad)[:7])
     def test_a_forged_reference_is_ignored_not_fatal(self, bad):
         """Elle est refusée à l'ÉCRITURE ; ici, elle ne doit pas empêcher de servir un brouillon."""
         docs = [[{"src_row": bad, "src_doc": "SO-1", "qty": 5.0}]]
