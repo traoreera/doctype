@@ -27,6 +27,7 @@ from .api.files import build_file_library_router, build_files_router, build_pref
 from xcore_doctype.features.apikeys import ApiKeyService
 from .api.http import build_router
 from .api.jobs import build_jobs_router
+from .api.notification_rules import build_notification_rules_router
 from .api.backups import build_backups_router
 from .api.print import build_print_router
 from xcore_doctype.security.context import (
@@ -59,7 +60,9 @@ from xcore_doctype.features.workflows.flows import FlowLauncher, NoFlows
 from xcore_doctype.features.notifications.realtime import NoRealtime, Realtime, RealtimeNotifier
 from xcore_doctype.features.notifications.notifier import DEFAULT_ACTION as NOTIFY_ACTION, DEFAULT_PLUGIN as NOTIFY_PLUGIN, NoNotifier, Notifier, XauthNotifier
 from xcore_doctype.security.user_permissions import make_user_permission_hooks
-from xcore_doctype.features.notifications.notification_rules import RULE_HOOK, ExtensionMailer, Mailer, NoMailer, NotificationRules, make_rule_hook
+from xcore_doctype.features.notifications.notification_rules import (
+    EMAIL_SWITCHED_OFF, RULE_HOOK, RULE_NAME_HOOK, ExtensionMailer, Mailer, NoMailer, NotificationRules, make_rule_hook, make_rule_name_hook,
+)
 from xcore_doctype.features.auto_assignments import AutoAssignments, RULE_HOOK as ASSIGNMENT_RULE_HOOK, make_assignment_rule_hook
 from xcore_doctype.features.automations import Automations
 from xcore_doctype.features.recurring_documents import RecurringDocuments, RULE_HOOK as RECURRENCE_RULE_HOOK, RUN_HOOK as RECURRENCE_RUN_HOOK, make_recurring_rule_hook, make_recurring_run_hook
@@ -82,6 +85,7 @@ from .api.actions.printing import _PrintActions
 from .api.actions.overrides import _OverrideActions
 from .api.actions.flow_nodes import _FlowNodeActions
 from .api.actions.backups import _BackupActions
+from .api.actions.notification_rules import _NotificationRuleActions
 from .api.actions.misc import _MiscActions
 from xcore_doctype.api.actions._base import (
     CHANNELS_SERVICE,
@@ -98,7 +102,7 @@ from xcore_doctype.api.actions._base import (
 )
 
 
-class Plugin(_MetaActions, _DocActions, _TagActions, _ShareActions, _ViewActions, _TrashActions, _PrintActions, _OverrideActions, _FlowNodeActions, _BackupActions, _MiscActions, AutoDispatchMixin, TrustedBase):
+class Plugin(_MetaActions, _DocActions, _TagActions, _ShareActions, _ViewActions, _TrashActions, _PrintActions, _OverrideActions, _FlowNodeActions, _BackupActions, _NotificationRuleActions, _MiscActions, AutoDispatchMixin, TrustedBase):
     registry: DocTypeRegistry | None = None
     hook_registry: HookRegistry | None = None
     grant_catalog: GrantCatalog | None = None
@@ -200,7 +204,7 @@ class Plugin(_MetaActions, _DocActions, _TagActions, _ShareActions, _ViewActions
             raise ConfigurationError("doctype.notifications.email doit être un booléen")
         if desk_url is not None and (not isinstance(desk_url, str) or not desk_url.startswith(("https://", "http://"))):
             raise ConfigurationError("doctype.notifications.desk_url doit être une adresse http(s)")
-        mailer: Mailer = NoMailer()
+        mailer: Mailer = NoMailer() if email else NoMailer(EMAIL_SWITCHED_OFF)
         if email:
             try:
                 service = self.get_service("ext.email")
@@ -290,6 +294,8 @@ class Plugin(_MetaActions, _DocActions, _TagActions, _ShareActions, _ViewActions
                                   **self._rule_delivery(block.get("notifications")))
         self.documents.notifications = rules
         hook_registry.register(RULE_HOOK, make_rule_hook(self.documents, self.channels), owner=self.ctx.name)
+        hook_registry.register(RULE_NAME_HOOK, make_rule_name_hook(self.documents), owner=self.ctx.name)
+        root.include_router(build_notification_rules_router(rules, self._settings))  # ce que le formulaire propose, et l'essai d'une règle
         self.auto_assignments = AutoAssignments(self.documents, self.request_collaboration, logger=self.logger)
         self.documents.assignments = self.auto_assignments
         hook_registry.register(ASSIGNMENT_RULE_HOOK, make_assignment_rule_hook(self.documents, self.request_collaboration), owner=self.ctx.name)

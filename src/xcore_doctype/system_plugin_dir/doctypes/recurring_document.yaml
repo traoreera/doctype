@@ -8,7 +8,7 @@ title_field: rule_name
 fields:
   - { fieldname: rule_name, label: Nom de la règle, fieldtype: Text, required: true, in_list_view: true }
   - { fieldname: enabled, label: Active, fieldtype: Boolean, default: true, in_list_view: true }
-  - { fieldname: document_type, label: Type à créer, fieldtype: Text, required: true, in_list_view: true }
+  - { fieldname: document_type, label: Type à créer, fieldtype: Text, picker: doctype, required: true, in_list_view: true }
   - { fieldname: frequency, label: Fréquence, fieldtype: Select, options: [daily, weekly, monthly], default: monthly, required: true, in_list_view: true }
   - { fieldname: interval, label: Intervalle, fieldtype: Int, default: 1, required: true }
   - { fieldname: start_date, label: Date de départ, fieldtype: Date, default: today, required: true }

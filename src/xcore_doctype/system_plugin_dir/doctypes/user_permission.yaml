@@ -8,10 +8,10 @@ label: Permission utilisateur
 module: system
 icon: lock
 fields:
-  - { fieldname: member, label: Membre, fieldtype: Text, required: true, in_list_view: true, description: "L'e-mail du membre (ou son identifiant)" }
-  - { fieldname: allow, label: Type de document, fieldtype: Text, required: true, in_list_view: true, description: "Ex. : Warehouse. Le nom du type, tel que l'affiche l'adresse de sa liste" }
+  - { fieldname: member, label: Membre, fieldtype: Text, picker: member, required: true, in_list_view: true }
+  - { fieldname: allow, label: Type de document, fieldtype: Text, picker: doctype, required: true, in_list_view: true }
   - { fieldname: for_value, label: Valeur permise, fieldtype: Text, required: true, in_list_view: true, description: "Le nom d'un document de ce type" }
-  - { fieldname: applies_to, label: Seulement pour le type, fieldtype: Text, in_list_view: true, description: "Facultatif : la restriction ne vaut que pour ce type (le type lui-même, ou un type qui le cite)" }
+  - { fieldname: applies_to, label: Seulement pour le type, fieldtype: Text, picker: doctype, in_list_view: true, description: "Facultatif : la restriction ne vaut que pour ce type (le type lui-même, ou un type qui le cite)" }
   # Rempli par le hook à partir de `member` : c'est lui que le moteur compare à l'utilisateur qui demande.
   - { fieldname: user, label: Identifiant, fieldtype: Text, read_only_depends_on: "true" }
 layout:
