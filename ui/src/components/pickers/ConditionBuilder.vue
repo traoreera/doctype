@@ -7,6 +7,7 @@ import { computed, ref, watch } from 'vue'
 import FieldInput from '@/components/FieldInput.vue'
 import type { PickerProps } from './props'
 import { useTargetMeta } from './useTargetMeta'
+import { useUnfinishedInput } from '@/composables/useUnfinishedInput'
 import { t } from '@/i18n'
 import {
   MAX_CONDITION, conditionLength, isDateField, operatorsFor, readCondition, rowFits, takesList, takesNoValue, usableInCondition, writeCondition, writeRow,
@@ -19,7 +20,8 @@ import type { FieldMeta } from '@/lib/types'
 /**
  * Une condition en lignes : [champ] [comparaison] [valeur], « toutes » ou « au moins une ». La valeur du champ reste le TEXTE du serveur
  * (`lib/conditions`), écrit à chaque choix. Une condition que les lignes ne savent pas dire à l'identique s'affiche telle quelle et se
- * modifie à la main : elle n'est jamais reformulée d'office.
+ * modifie à la main : elle n'est jamais reformulée d'office. Une ligne commencée sans valeur ne s'écrit pas : la fiche refuse alors
+ * d'enregistrer, car la condition écrite viserait plus de documents que ce que l'écran montre.
  */
 const props = defineProps<PickerProps>()
 const emit = defineEmits<{ 'update:modelValue': [value: string | null] }>()
@@ -37,37 +39,42 @@ const mode = ref<ConditionMode>('all')
 const lines = ref<Line[]>([])
 /** Le texte n'a pas la forme de lignes : il ne se modifie qu'à la main. */
 const unreadable = ref(false)
+/** Il l'a, mais une valeur ne se montrerait pas telle qu'elle est écrite (`statut == 5`, `pct < 150`) : le texte, lui, le dit. */
+const odd = ref(false)
 /** L'utilisateur a choisi d'écrire lui-même. */
 const byHand = ref(false)
 
+/** La ligne a une valeur, que le contrôle du champ sait montrer : elle compte. */
+const complete = (l: ConditionRow): boolean => writeRow(l) !== null && rowFits(l, fieldOf(l.field))
+/** Jugé sur le texte RELU, jamais sur ce qui se tape : « 1: », en route vers « 1:30 », n'est pas une condition écrite à la main. */
+function judge(rows: ConditionRow[] | undefined): void {
+  odd.value = !!meta.value && !!rows && !rows.every(complete)
+}
 /** Ce que ces lignes viennent d'écrire : son retour par `modelValue` ne les relit pas (une ligne encore incomplète disparaîtrait). */
 let written: string | null | undefined
-watch(
-  text,
-  (now) => {
-    if (written !== undefined && (written ?? '') === now) return
-    written = undefined
-    const got = readCondition(now)
-    unreadable.value = got === null
-    mode.value = got?.mode ?? 'all'
-    lines.value = (got?.rows ?? []).map((r) => ({ ...r, key: ++seq }))
-  },
-  { immediate: true },
-)
-/** Une ligne dont la valeur n'est pas de la nature du champ (`statut == 5`) ne se montrerait pas : le texte, lui, dit ce qui est écrit. */
-const odd = computed(() => !!meta.value && lines.value.some((l) => writeRow(l) !== null && !rowFits(l, fieldOf(l.field))))
+function read(now: string): void {
+  written = undefined
+  const got = readCondition(now)
+  unreadable.value = got === null
+  mode.value = got?.mode ?? 'all'
+  lines.value = (got?.rows ?? []).map((r) => ({ ...r, key: ++seq }))
+  judge(got?.rows)
+}
+watch(text, (now) => (written !== undefined && (written ?? '') === now ? undefined : read(now)), { immediate: true })
+watch(meta, () => judge(readCondition(text.value)?.rows))
 const manual = computed(() => byHand.value || unreadable.value || odd.value)
 
 function push(): void {
-  written = writeCondition({ mode: mode.value, rows: lines.value })
+  written = writeCondition({ mode: mode.value, rows: lines.value.filter(complete) })
   emit('update:modelValue', written)
 }
 function change(key: number, patch: Partial<ConditionRow>): void {
   lines.value = lines.value.map((l) => (l.key === key ? { ...l, ...patch } : l))
   push()
 }
-/** Un autre champ : sa première comparaison, sans valeur (celle d'avant n'est peut-être pas de la même nature). */
+/** Un autre champ : sa première comparaison, sans valeur (celle d'avant n'est peut-être pas de la même nature). Revalider le même ne change rien. */
 function changeField(key: number, name: string): void {
+  if (lines.value.find((l) => l.key === key)?.field === name) return
   const f = fieldOf(name)
   change(key, { field: name, op: f ? operatorsFor(f)[0]! : '==', value: null })
 }
@@ -93,6 +100,17 @@ function type(value: string | undefined): void {
   emit('update:modelValue', value || null)
 }
 
+/** Ce qui se voit en lignes et ne compte pas encore. Une condition écrite à la main n'en a jamais : le serveur seul la juge. */
+const unfinished = computed(() => !!props.target && !failed.value && !manual.value && lines.value.some((l) => !!l.field && !complete(l)))
+useUnfinishedInput(
+  () => props.field.fieldname,
+  () => (unfinished.value ? t.pickers.condition.unfinished : null),
+  // Un autre document est à l'écran, peut-être avec le même texte : ses lignes à lui, sans celle qu'on avait commencée.
+  () => lines.value.every(complete) || read(text.value),
+)
+
+/** Un montant exact est un texte pour le serveur, qui refuse de le comparer : son absence de la liste se dit. */
+const hasAmounts = computed(() => !!meta.value && pickableFields(meta.value, ['Decimal', 'Currency']).length > 0)
 const offered = computed(() => (meta.value ? pickableFields(meta.value).filter(usableInCondition) : []))
 /** Les champs d'une ligne : ceux qu'on propose, et le sien s'il n'en est pas (masqué, réservé, ou d'un autre type). */
 function fieldChoices(line: Line): { value: string; label: string }[] {
@@ -227,9 +245,10 @@ const labelOf = computed(() => props.field.label ?? props.field.fieldname)
           </div>
           <Button icon="pi pi-times" text rounded size="small" severity="secondary" class="condition-remove" :aria-label="t.pickers.condition.remove(i + 1)" :title="t.pickers.condition.remove(i + 1)" @click="remove(line.key)" />
           <small v-if="line.field && !usable(line)" class="picker-note warn" data-testid="condition-unknown">{{ t.pickers.field.unknown }}</small>
-          <small v-else-if="writeRow(line) === null" class="picker-note" data-testid="condition-incomplete">{{ t.pickers.condition.incomplete }}</small>
+          <small v-else-if="!complete(line)" class="picker-note" data-testid="condition-incomplete">{{ t.pickers.condition.incomplete }}</small>
         </li>
       </ul>
+      <small v-if="hasAmounts && lines.length" class="picker-note" data-testid="condition-amounts">{{ t.pickers.condition.amounts }}</small>
       <div class="picker-actions">
         <Button :label="t.pickers.condition.add" icon="pi pi-plus" text size="small" data-testid="condition-add" @click="add" />
         <Button :label="t.pickers.condition.byHand" icon="pi pi-pencil" text size="small" severity="secondary" data-testid="condition-by-hand" @click="byHand = true" />

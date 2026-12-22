@@ -1,5 +1,6 @@
-import { computed, ref, shallowRef } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { provideUnfinishedInputs } from '@/composables/useUnfinishedInput'
 import { useVisit } from '@/composables/useVisit'
 import { isDirty, recordValues, startValues, type Values } from '@/lib/form'
 import type { DocRecord, DocTypeMeta } from '@/lib/types'
@@ -35,6 +36,13 @@ export function useFormState(props: FormProps) {
   /** Quelqu'un d'autre a enregistré ce document pendant que j'y tapais (temps réel) : je garde ma saisie et je choisis de relire. */
   const changedElsewhere = ref(false)
   const errors = ref<Record<string, string>>({})
+  /** Par champ, une saisie commencée que `values` ne dit pas encore : on n'enregistre pas tant qu'il en reste. */
+  const { messages: unfinished, loads } = provideUnfinishedInputs()
+  // Finie ou abandonnée sans que la valeur du champ ait bougé : son erreur n'a plus lieu d'être.
+  watch(unfinished, (now, before) => {
+    const done = Object.keys(before).filter((k) => !now[k] && errors.value[k] === before[k])
+    if (done.length) errors.value = Object.fromEntries(Object.entries(errors.value).filter(([k]) => !done.includes(k)))
+  })
   const collapsed = ref<Record<number, boolean>>({})
   /** L'onglet choisi par l'utilisateur (`null` : le premier). */
   const pickedTab = ref<string | null>(null)
@@ -48,7 +56,7 @@ export function useFormState(props: FormProps) {
   const isNew = computed(() => props.name === null)
   const original = computed<Values>(() => saved.value ?? (meta.value ? startValues(meta.value, route.query) : {}))
   /** Un nouveau document n'est « modifié » qu'une fois qu'on a touché à quelque chose. */
-  const touched = computed(() => !!meta.value && isDirty(meta.value, values.value, original.value))
+  const touched = computed(() => !!meta.value && (isDirty(meta.value, values.value, original.value) || Object.keys(unfinished.value).length > 0))
 
   /**
    * `keepTab` : le document affiché revient du serveur (enregistrement, soumission, relecture) ; l'onglet ouvert reste celui de l'utilisateur.
@@ -83,6 +91,8 @@ export function useFormState(props: FormProps) {
       const title = tf && typeof rec.data[tf] === 'string' ? (rec.data[tf] as string) : ''
       if (!props.embedded) recents.touch(m.name, rec.name, title)
     }
+    unfinished.value = {}
+    loads.value++
     errors.value = {}
     banner.value = null
     changedElsewhere.value = false
@@ -116,7 +126,7 @@ export function useFormState(props: FormProps) {
   }
 
   return {
-    props, meta, record, values, saved, loading, saving, loadError, banner, changedElsewhere, errors, collapsed, pickedTab, newName, copiedFrom, mappedFrom,
+    props, meta, record, values, saved, loading, saving, loadError, banner, changedElsewhere, errors, unfinished, collapsed, pickedTab, newName, copiedFrom, mappedFrom,
     isNew, original, touched, init, anchor, follow, arrive,
   }
 }

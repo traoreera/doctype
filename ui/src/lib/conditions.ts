@@ -7,6 +7,9 @@
  * liste de nombres, une faute…) rend `null` : l'écran montre alors le texte tel quel, sans jamais le reformuler.
  * Vecteurs partagés avec pytest : `tests/vectors/condition_rows.json`.
  */
+import { MAX_DURATION } from './duration'
+import { COLOR, isValidDatetime, isValidPercent, isValidTime } from './fieldrules'
+import { dateFromIso, isoFromDate } from './format'
 import type { FieldMeta, FieldType } from './types'
 
 /** `set` : `champ` seul (vrai si rempli, coché, différent de zéro) ; `unset` : `not champ` ; `null` / `notnull` : comparaison à `null`. */
@@ -245,11 +248,36 @@ export function operatorsFor(f: FieldMeta): ConditionOp[] {
   return ['==', '!=', 'set', 'unset']
 }
 
-/** Cette ligne peut-elle se montrer pour ce champ ? Une valeur d'une autre nature (`statut == 5`), ou une liste ailleurs que sur un Select, reste écrite à la main. */
+const isWhole = (v: number, low: number, high: number): boolean => Number.isInteger(v) && v >= low && v <= high
+/** Les décimales que garde le champ de nombre (`FieldInput`) : au-delà, il arrondirait en silence. */
+const isShown = (v: number): boolean => Number(v.toFixed(10)) === v
+
+function numberFits(v: number, f: FieldMeta): boolean {
+  if (f.fieldtype === 'Int') return Number.isInteger(v)
+  if (f.fieldtype === 'Duration') return isWhole(v, 0, MAX_DURATION)
+  if (f.fieldtype === 'Rating') return isWhole(v, 1, f.stars ?? 5)
+  return isShown(v) && (f.fieldtype !== 'Percent' || isValidPercent(v))
+}
+function textFits(v: string, f: FieldMeta): boolean {
+  if (f.fieldtype === 'Date') {
+    const day = dateFromIso(v)
+    return !!day && isoFromDate(day) === v
+  }
+  if (f.fieldtype === 'Datetime') return isValidDatetime(v)
+  if (f.fieldtype === 'Time') return isValidTime(v)
+  if (f.fieldtype === 'Color') return COLOR.test(v)
+  return f.fieldtype === 'Select' || !/[\r\n]/.test(v) // la valeur se saisit sur une ligne : un retour n'y tiendrait pas
+}
+
+/**
+ * Cette ligne peut-elle se montrer pour ce champ ? Il faut que son contrôle rende EXACTEMENT la valeur écrite : `pct < 150` s'y lirait 100,
+ * une date d'une autre forme s'y lirait vide. Une valeur d'une autre nature (`statut == 5`), ou une liste ailleurs que sur un Select, non plus.
+ */
 export function rowFits(row: ConditionRow, f: FieldMeta | undefined): boolean {
   if (takesNoValue(row.op)) return true
   if (takesList(row.op)) return f?.fieldtype === 'Select'
   if (!f || !usableInCondition(f)) return true // un champ inconnu se montre comme tel, sa valeur avec lui
   if (f.fieldtype === 'Boolean') return typeof row.value === 'boolean'
-  return typeof row.value === (NUMBERS.includes(f.fieldtype) ? 'number' : 'string')
+  if (NUMBERS.includes(f.fieldtype)) return typeof row.value === 'number' && numberFits(row.value, f)
+  return typeof row.value === 'string' && textFits(row.value, f)
 }

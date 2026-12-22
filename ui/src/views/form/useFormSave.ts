@@ -14,7 +14,7 @@ import type { FormState } from './useFormState'
 
 /** Enregistrer : créer ou modifier, et ce que chaque refus du serveur demande à l'utilisateur. `onSaved` : un document existant vient d'être modifié. */
 export function useFormSave(page: FormState, { states, writable }: FormRights, { revealFirstError, showRefusal }: FormErrors, { askReload }: FormLoading, onSaved: (rec: DocRecord) => void) {
-  const { meta, record, values, saving, banner, errors, newName, isNew, init, anchor, follow } = page
+  const { meta, record, values, saving, banner, errors, unfinished, newName, isNew, init, anchor, follow } = page
   const { api, license } = useServices()
   const host = useHost()
   const confirm = useConfirm()
@@ -31,7 +31,7 @@ export function useFormSave(page: FormState, { states, writable }: FormRights, {
     if (!m || saving.value || !writable.value) return
     const isPrompt = m.naming === 'prompt'
     banner.value = null
-    const found = validate(m, values.value, states.value)
+    const found = { ...validate(m, values.value, states.value), ...unfinished.value }
     if (isNew.value && isPrompt && !newName.value.trim()) found.name = t.form.required
     if (Object.keys(found).length) {
       errors.value = found

@@ -142,6 +142,9 @@ it('un champ texte choisit son aide à la saisie, et le champ du type quand elle
   select('dev-picker')!.vm.$emit('update:modelValue', 'field')
   expect(panel.emitted('patch')!.at(-1)).toEqual([{ picker: 'field', picker_from: '', picker_types: [] }])
   await panel.setProps({ field: { fieldname: 'watched', fieldtype: 'Text', picker: 'field' } } as never)
+  const before = panel.emitted('patch')!.length
+  select('dev-picker')!.vm.$emit('update:modelValue', 'field') // revalider la même aide garde le champ du type et les types proposés
+  expect(panel.emitted('patch')).toHaveLength(before)
   select('dev-picker-from')!.vm.$emit('update:modelValue', 'kind')
   expect(panel.emitted('patch')!.at(-1)).toEqual([{ picker_from: 'kind' }])
   await panel.setProps({ field: { fieldname: 'n', fieldtype: 'Int' } } as never)

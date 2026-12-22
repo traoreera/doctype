@@ -15,7 +15,7 @@ export interface ErrorLine {
 
 /** Les erreurs : on amène l'utilisateur AU premier champ à corriger, et le bandeau les liste. `formId` préfixe les identifiants des champs. */
 export function useFormErrors(page: FormState, { fieldOf, tabs, currentTab }: FormLayout, formId: string) {
-  const { meta, errors, banner, pickedTab } = page
+  const { meta, errors, unfinished, banner, pickedTab } = page
 
   /** Le libellé d'une erreur : « Objet » pour un champ, « Lignes › Quantité (ligne 2) » pour une cellule. */
   function errorLabel(key: string): string {
@@ -69,7 +69,13 @@ export function useFormErrors(page: FormState, { fieldOf, tabs, currentTab }: Fo
     void revealFirstError()
   }
 
-  return { errorLines, focusField, revealFirstError, showRefusal }
+  /** Ce qui n'est pas fini se dit sous son champ, sans enregistrer (« Essayer la règle » s'arrête aux mêmes lignes). */
+  function showUnfinished(): void {
+    errors.value = { ...errors.value, ...unfinished.value }
+    void revealFirstError()
+  }
+
+  return { errorLines, focusField, revealFirstError, showRefusal, showUnfinished }
 }
 
 export type FormErrors = ReturnType<typeof useFormErrors>

@@ -2061,6 +2061,8 @@ export const fr = {
       value: 'Valeur',
       values: 'Choisir des valeurs',
       incomplete: 'Donnez une valeur : cette ligne ne compte pas encore.',
+      unfinished: 'Une ligne n’a pas de valeur : donnez-la, ou retirez la ligne.',
+      amounts: 'Les montants ne peuvent pas servir de condition : ils ne sont pas dans la liste.',
       byHand: 'Écrire à la main',
       back: 'Revenir aux choix',
       handHint: 'Exemple : status == \'Ouvert\' and priority == \'Haute\'',
