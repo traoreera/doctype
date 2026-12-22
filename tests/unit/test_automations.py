@@ -263,7 +263,7 @@ async def test_the_load_refuses_exactly_what_the_write_refuses(env, kind, value,
 ])
 def test_the_refusal_of_a_value_gives_the_reason_of_its_field(kind, value, reason):
     refusal = load_refusal(one_field(VALUES[kind][0], value, kind=kind.split()[0]))
-    assert refusal and "'it'" in refusal and reason in refusal and refusal.count("Value error") == 1  # celui de la définition, pas un second devant la raison
+    assert refusal and "'it'" in refusal and reason in refusal and "Value error" not in refusal  # le préfixe anglais de pydantic ne précède plus nos phrases
 
 
 @pytest.mark.parametrize("kind, extra, value, works", [
