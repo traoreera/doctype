@@ -215,6 +215,7 @@ Un montant est un `Decimal`/`Currency` (avec `decimals:`), jamais un `Number` : 
 | Numérotation sans trou | `naming: { series: "FA-{YYYY}-{#####}" }` (ou `prompt`, `{field: code}`, `hash`) |
 | Champ visible/obligatoire/en lecture seule selon une condition | `depends_on`, `mandatory_depends_on`, `read_only_depends_on` (`"statut == 'Rendu'"`) |
 | Lien vers un autre type | `fieldtype: Link, options: Client` (+ `link_filters`, `target_status`) |
+| Aider à remplir un champ texte qui attend un nom technique | `picker: doctype` (un type), `field` / `condition` / `template` avec `picker_from: <champ du type>`, `member`, `channel`, `report` : le Desk propose un choix, la valeur reste un texte que vos hooks jugent |
 | Lignes (un tableau dans le document) | `fieldtype: Table, options: Ligne Facture` + un DocType `istable: true` |
 | Valeur copiée d'un document lié | `fetch_from: client.adresse` |
 | Calcul | `compute: "qty * rate"`, `"total + taxes - remise"`, `"sum(items.amount)"` |
@@ -673,7 +674,7 @@ concerné, s'il y en a un), `rule` (le nom de la règle). **Jamais le contenu du
 Deux façons de recevoir :
 
 - **`listen_all=True`** : tout ce qui fait sonner la cloche (assignations, @mentions, partages, règles au canal « Cloche »), juste après elle ;
-- **une règle qui nomme le canal** : dans Paramètres › Général › Règles de notification, le champ « Canal d'un plugin » (`whatsapp`) ;
+- **une règle qui nomme le canal** : dans Paramètres › Général › Règles de notification, le champ « Autre canal » (`whatsapp`), dans « Options » ;
   le canal « Canal du plugin seul » n'envoie QUE là (ni cloche, ni e-mail). Un nom qu'aucun plugin chargé ne fournit est refusé à
   l'enregistrement de la règle, avec la liste de ceux qui existent ; un plugin déchargé depuis est journalisé, la cloche part quand même.
   Un canal qui écoute tout ET que la règle nomme la reçoit une seule fois.
