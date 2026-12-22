@@ -2,6 +2,7 @@ import type { MenuItem } from 'primevue/menuitem'
 import { useConfirm } from 'primevue/useconfirm'
 import { computed, reactive, ref, type Ref } from 'vue'
 import { useNotify } from '@/composables/useNotify'
+import type { Visit } from '@/composables/useVisit'
 import { t } from '@/i18n'
 import { useServices } from '@/lib/services'
 import type { DocTypeMeta, SavedView } from '@/lib/types'
@@ -10,7 +11,7 @@ import type { ListFilters } from './useListFilters'
 import type { ListPage } from './useListPage'
 
 /** Vues sauvegardées (phase C) : une configuration de liste (filtres, tri, colonnes), privée à l'utilisateur. La rejouer, l'enregistrer, la supprimer. */
-export function useSavedViews(doctype: () => string, meta: Readonly<Ref<DocTypeMeta | null>>, { filters, page, columns }: { filters: ListFilters; page: ListPage; columns: ListColumns }) {
+export function useSavedViews(doctype: () => string, meta: Readonly<Ref<DocTypeMeta | null>>, { filters, page, columns, visit }: { filters: ListFilters; page: ListPage; columns: ListColumns; visit: Visit }) {
   const { api } = useServices()
   const confirm = useConfirm()
   const notify = useNotify()
@@ -29,6 +30,7 @@ export function useSavedViews(doctype: () => string, meta: Readonly<Ref<DocTypeM
     all.value = []
     active.value = null
     showSave.value = false
+    saveBusy.value = false // un enregistrement encore en vol appartient à la page qu'on quitte
   }
 
   async function load(): Promise<void> {
@@ -65,6 +67,7 @@ export function useSavedViews(doctype: () => string, meta: Readonly<Ref<DocTypeM
     const name = saveName.value.trim()
     if (!m || !name) return
     saveBusy.value = true
+    const here = visit.anchor()
     try {
       const target = active.value ?? name
       const saved = await api.saveView(doctype(), target, {
@@ -74,20 +77,24 @@ export function useSavedViews(doctype: () => string, meta: Readonly<Ref<DocTypeM
         is_default: saveDefault.value,
         previous: active.value && active.value !== target ? active.value : undefined,
       })
-      active.value = saved.name
-      await load()
-      showSave.value = false
       notify.success(t.list.viewSaved)
+      if (!here()) return // enregistrée, mais la liste montre déjà un autre type : cette vue n'est pas la sienne
+      active.value = saved.name
+      showSave.value = false
+      await load()
     } catch (e) {
       notify.error(e)
     } finally {
-      saveBusy.value = false
+      if (here()) saveBusy.value = false
     }
   }
 
   function removeActive(): void {
     const name = active.value
     if (!name) return
+    // Retenus en posant la question, jamais au moment de la réponse : une vue du même nom peut exister sur le type ouvert depuis.
+    const target = doctype()
+    const here = visit.anchor()
     confirm.require({
       header: t.delete,
       message: t.list.confirmDeleteView(name),
@@ -98,11 +105,12 @@ export function useSavedViews(doctype: () => string, meta: Readonly<Ref<DocTypeM
       rejectProps: { severity: 'secondary', text: true },
       accept: async () => {
         try {
-          await api.removeView(doctype(), name)
+          await api.removeView(target, name)
+          notify.success(t.list.viewDeleted)
+          if (!here()) return
           active.value = null
           columns.picked = null
           await load()
-          notify.success(t.list.viewDeleted)
         } catch (e) {
           notify.error(e)
         }

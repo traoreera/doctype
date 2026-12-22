@@ -3,7 +3,7 @@ import Button from 'primevue/button'
 import Message from 'primevue/message'
 import Paginator from 'primevue/paginator'
 import Skeleton from 'primevue/skeleton'
-import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import BulkActions from '@/components/BulkActions.vue'
 import ImportDialog from '@/components/ImportDialog.vue'
@@ -12,6 +12,7 @@ import PrintDialog from '@/components/PrintDialog.vue'
 import RecordCards from '@/components/RecordCards.vue'
 import ViewSwitcher from '@/components/ViewSwitcher.vue'
 import { useLiveDoctype } from '@/composables/useLive'
+import { useVisit } from '@/composables/useVisit'
 import { useExtensions } from '@/extensions/host'
 import { t } from '@/i18n'
 import { parseFiltersParam } from '@/lib/filters'
@@ -65,15 +66,20 @@ const router = useRouter()
 const route = useRoute()
 
 const meta = shallowRef<DocTypeMeta | null>(null)
+// Ce composant sert TOUS les types (la route change, l'instance reste) : ce qui répond après une autre ouverture, ou après que la page a été
+// quittée, n'écrit plus rien ici. Sans cela la définition du type d'avant reviendrait, et la recherche tapée depuis s'effacerait.
+const visit = useVisit()
 async function refreshMeta(): Promise<void> {
-  meta.value = await metaStore.refresh(props.doctype)
+  const here = visit.anchor()
+  const fresh = await metaStore.refresh(props.doctype)
+  if (here()) meta.value = fresh
 }
 
 const columns = useListColumns(doctypeName, meta)
 const filters = useListFilters(meta, commit)
 const tags = useListTags(meta)
 const page = useListPage(doctypeName, meta, { filters, columns, tags })
-const saved = useSavedViews(doctypeName, meta, { filters, page, columns })
+const saved = useSavedViews(doctypeName, meta, { filters, page, columns, visit })
 const sidebar = useListSidebar(meta, tags)
 const compact = useCompact()
 
@@ -114,13 +120,8 @@ async function afterBulk(): Promise<void> {
 }
 
 // ── Ouvrir un type ──────────────────────────────────────────
-// Ce composant sert TOUS les types (la route change, l'instance reste) : une ouverture dépassée par une autre, ou dont la page a été quittée,
-// n'écrit plus rien ici. Sans cela elle remettrait la définition du type d'avant, et effacerait la recherche tapée depuis.
-let opening = 0
-onBeforeUnmount(() => opening++)
-
 async function open(): Promise<void> {
-  const mine = ++opening
+  const here = visit.restart()
   meta.value = null
   page.restart()
   filters.reset()
@@ -131,10 +132,10 @@ async function open(): Promise<void> {
   try {
     m = await metaStore.get(props.doctype)
   } catch (e) {
-    if (mine === opening) page.fail(e)
+    if (here()) page.fail(e)
     return
   }
-  if (mine !== opening) return
+  if (!here()) return
   meta.value = m
   page.resetSort()
   if (m.single) {
@@ -147,11 +148,12 @@ async function open(): Promise<void> {
   filters.startFrom(m, parseFiltersParam(props.filters))
   filters.apply()
   void tags.look(m) // en même temps que la première page, pas avant elle
-  // Une vue par défaut s'ouvre d'elle-même, SAUF si l'adresse impose déjà une vue ou des filtres (l'adresse est explicite).
+  // Une vue par défaut s'ouvre d'elle-même, SAUF si l'adresse impose déjà une vue ou des filtres (l'adresse est explicite), ou si l'utilisateur
+  // a cherché ou filtré pendant qu'on la lisait : elle effacerait ce qu'il vient de taper.
   await saved.load()
-  if (mine !== opening) return
+  if (!here()) return
   const preferred = saved.all.find((v) => v.is_default)
-  if (preferred && !props.view && !props.filters) saved.apply(preferred)
+  if (preferred && !props.view && !props.filters && !filters.any && !filters.filterRows.length) saved.apply(preferred)
   else columns.recall() // pas de vue par défaut : les colonnes que CET appareil avait choisies pour ce type
   if (showsRows()) await page.load()
   else page.loading = false
@@ -282,7 +284,11 @@ const { contextHint, contextMenu, contextItems, printing, printVisible, openCont
         @page="page.onPage"
         @row-menu="openRowMenu"
         @context-menu="openContextMenu"
-      />
+      >
+        <template #empty>
+          <ListEmpty :doctype="doctype" :label="label" :filters="filters" :page="page" :can-create="canCreate" />
+        </template>
+      </GalleryView>
       <ListDashboard v-else-if="current === 'dashboard'" :doctype="doctype" :meta="meta" :refresh="refreshMeta" />
       <KanbanView v-else-if="current === 'kanban'" :doctype="doctype" :meta="meta" :filters="filters.applied" @updated="refreshMeta" />
       <CalendarView v-else-if="current === 'calendar'" :doctype="doctype" :meta="meta" :filters="filters.applied" />

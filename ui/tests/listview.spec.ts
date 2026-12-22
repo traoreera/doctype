@@ -83,6 +83,16 @@ async function open(path: string, metas: Record<string, DocTypeMeta> = { Task: T
   return { w, router: real, list, aggregate }
 }
 
+/** Ouvre le menu des vues sauvegardées et clique l'entrée qui porte ce texte. */
+async function pickInViewsMenu(w: Awaited<ReturnType<typeof open>>['w'], text: string): Promise<void> {
+  await w.find('[data-testid="views-menu"]').trigger('click')
+  await flushPromises()
+  const item = [...document.querySelectorAll('[role="menuitem"]')].filter((el) => el.textContent?.includes(text)).at(-1)
+  expect(item).toBeTruthy()
+  ;(item!.querySelector('a') ?? item!).dispatchEvent(new MouseEvent('click', { bubbles: true }))
+  await flushPromises()
+}
+
 describe('choisir ses colonnes', () => {
   /** Les en-têtes de la table, dans l'ordre, sans les colonnes que la liste pose d'elle-même. */
   const headers = (w: ReturnType<typeof mount>): string[] =>
@@ -183,6 +193,22 @@ describe('la page d’un type : le choix de la vue', () => {
     expect(w.find('[data-testid="view-gallery"]').attributes('aria-checked')).toBe('true')
     expect(w.find('[data-testid="gallery-card-t1"]').exists()).toBe(true)
     expect(w.find('[data-testid="gallery-open-t1"]').exists()).toBe(true)
+  })
+
+  it('une galerie vide dit la même chose que la liste : un filtre cache les documents, ou il n’y en a aucun', async () => {
+    const meta: DocTypeMeta = { ...TASK, image_field: 'photo', views: { ...TASK.views!, available: ['list', 'gallery'] } }
+    const empty = async (query: string) => {
+      const { w } = await open(`/app/Task?view=gallery${query}`, { Task: meta }, { list: vi.fn(async () => page([], 0)) })
+      const said = { text: w.find('[data-testid="gallery-empty"]').text(), create: w.find('[data-testid="create-first"]').exists() }
+      w.unmount()
+      document.body.innerHTML = ''
+      return said
+    }
+    const filtered = await empty('&filters=' + encodeURIComponent(JSON.stringify({ state: 'Fait' })))
+    expect(filtered).toEqual({ text: 'Aucun document ne correspond à ces filtres', create: false })
+    const bare = await empty('')
+    expect(bare.text).toContain('Aucun Tâche pour le moment')
+    expect(bare.create).toBe(true)
   })
 
   it('l’adresse choisit la vue, et chaque vue se montre', async () => {
@@ -421,6 +447,131 @@ describe('la page d’un type : une ouverture dépassée ne touche plus la page'
     await flushPromises()
     expect(document.body.textContent).toContain('Enregistrer la vue actuelle') // le menu est bien ouvert
     expect(document.body.textContent).not.toContain('La lente')
+  })
+
+  it('les vues du type quitté, lues pendant que le suivant s’ouvre encore, n’apparaissent pas dans son menu', async () => {
+    const views = deferred<SavedView[]>()
+    const listViews = vi.fn((d: string) => (d === 'Task' ? views.promise : new Promise<SavedView[]>(() => {})))
+    const { held, meta } = heldMeta()
+    const { w, router } = await visit('/app/Task', {}, { meta, listViews })
+    await router.push('/app/Slow')
+    await flushPromises()
+    views.resolve([{ name: 'De Task', label: 'De Task', kind: 'list', config: {}, is_default: false, owner: 'me', creation: '', modified: '' }])
+    await flushPromises()
+    held.resolve(SLOW)
+    await flushPromises()
+    await w.find('[data-testid="views-menu"]').trigger('click')
+    await flushPromises()
+    expect(document.body.textContent).toContain('Enregistrer la vue actuelle') // le menu est bien ouvert
+    expect(document.body.textContent).not.toContain('De Task')
+  })
+
+  /** Ouvre « Enregistrer la vue actuelle », la nomme, envoie. */
+  async function saveCurrentView(w: Awaited<ReturnType<typeof visit>>['w'], name: string) {
+    await pickInViewsMenu(w, 'Enregistrer la vue actuelle')
+    const input = document.querySelector('[data-testid="view-name"]') as HTMLInputElement
+    input.value = name
+    input.dispatchEvent(new Event('input'))
+    await flushPromises()
+    ;(document.querySelector('[data-testid="save-view"]') as HTMLElement).click()
+    await flushPromises()
+  }
+
+  it('une vue enregistrée en retard ne devient pas la vue active du type ouvert depuis, et n’y ferme rien', async () => {
+    for (const [there, back] of [['/app/Order'], ['/app/Order', '/app/Task']]) {
+      const reply = deferred<SavedView>()
+      const listViews = vi.fn(async () => [] as SavedView[])
+      const saveView = vi.fn((): Promise<SavedView> => new Promise(() => {})).mockImplementationOnce(() => reply.promise)
+      const { w, router } = await visit('/app/Task', { Task: TASK, Order: ORDER }, { saveView, listViews })
+      await saveCurrentView(w, 'Mes tâches')
+      await router.push(there!)
+      if (back) {
+        await flushPromises()
+        await router.push(back)
+      }
+      await flushPromises()
+      // La page suivante enregistre déjà la sienne : l'envoi du premier type ne l'en empêche pas, et sa réponse n'arrête pas l'attente.
+      await saveCurrentView(w, 'Une autre')
+      expect(saveView).toHaveBeenCalledTimes(2)
+      listViews.mockClear()
+      reply.resolve({ name: 'Mes tâches', label: 'Mes tâches', kind: 'list', config: {}, is_default: false, owner: 'me', creation: '', modified: '' })
+      await flushPromises()
+      expect(w.find('[data-testid="views-menu"]').text()).not.toContain('Mes tâches')
+      expect(w.findComponent({ name: 'SaveViewDialog' }).findComponent({ name: 'Dialog' }).props('visible')).toBe(true)
+      expect(document.querySelector('[data-testid="save-view"]')!.classList).toContain('p-button-loading')
+      expect(listViews).not.toHaveBeenCalled()
+      w.unmount()
+      document.body.innerHTML = ''
+    }
+  })
+
+  it('supprimer une vue vise le type où on l’a demandé, et ne touche pas la page ouverte depuis', async () => {
+    const { ConfirmationEventBus } = await import('primevue')
+    const questions: { accept?: () => void }[] = []
+    const on = (o: { accept?: () => void }) => questions.push(o)
+    ConfirmationEventBus.on('confirm', on as never)
+    // Le même nom des deux côtés : c'est là que se tromper de type détruit quelque chose.
+    const mine: SavedView = { name: 'À moi', label: 'À moi', kind: 'list', config: {}, is_default: true, owner: 'me', creation: '', modified: '' }
+    const removeView = vi.fn(async () => {})
+    const { w, router } = await visit('/app/Task', { Task: TASK, Order: ORDER }, { listViews: vi.fn(async () => [mine]), removeView })
+    await pickInViewsMenu(w, 'Supprimer cette vue')
+    expect(questions).toHaveLength(1)
+    await router.push('/app/Order')
+    await flushPromises()
+    questions[0]!.accept!()
+    await flushPromises()
+    ConfirmationEventBus.off('confirm', on as never)
+    expect(removeView.mock.calls).toEqual([['Task', 'À moi']])
+    expect(w.find('[data-testid="views-menu"]').text()).toContain('À moi') // celle d'Order, toujours active
+  })
+
+  it('une définition relue en retard (tableau de bord enregistré) ne remplace pas celle du type ouvert depuis', async () => {
+    const again = deferred<DocTypeMeta>()
+    let reads = 0
+    const meta = vi.fn((n: string) => (n === 'Task' ? (++reads === 1 ? Promise.resolve(TASK) : again.promise) : Promise.resolve(ORDER)))
+    const { w, router } = await visit('/app/Task?view=dashboard', {}, { meta, doctypes: async () => [] })
+    const board = w.findComponent({ name: 'ListDashboard' })
+    void (board.props('refresh') as () => Promise<void>)()
+    await flushPromises()
+    await router.push('/app/Order')
+    await flushPromises()
+    again.resolve({ ...TASK, label: 'Tâche relue' })
+    await flushPromises()
+    expect(w.find('[data-testid="list-title"]').text()).toBe(ORDER.label)
+    expect(w.find('[data-testid="status-filter"]').exists()).toBe(true) // Order est soumettable, Task non
+  })
+
+  it('une vue par défaut qui arrive tard n’efface pas ce qu’on a déjà cherché ou filtré', async () => {
+    const byDefault: SavedView = { name: 'Faites', label: 'Faites', kind: 'list', config: { filters: { state: 'Fait' } }, is_default: true, owner: 'me', creation: '', modified: '' }
+    const early = async () => {
+      const views = deferred<SavedView[]>()
+      const ctx = await visit('/app/Task', { Task: TASK }, { listViews: vi.fn(() => views.promise) })
+      return { ...ctx, arrive: async () => { views.resolve([byDefault]); await flushPromises() } }
+    }
+    const typed = await early()
+    await typed.w.find('[data-testid="quick-search"]').setValue('dupont')
+    await typed.arrive()
+    expect((typed.w.find('[data-testid="quick-search"]').element as HTMLInputElement).value).toBe('dupont')
+    expect(typed.w.find('[data-testid="filter-state"]').exists()).toBe(false)
+    expect(typed.w.find('[data-testid="views-menu"]').text()).not.toContain('Faites') // elle reste offerte, pas appliquée
+    typed.w.unmount()
+    document.body.innerHTML = ''
+
+    const filtering = await early() // une ligne de filtre à peine posée : l'utilisateur est en train de la remplir
+    await filtering.w.find('[data-testid="toggle-filters"]').trigger('click')
+    await filtering.w.find('[data-testid="add-filter"]').trigger('click')
+    const rows = () => filtering.w.findAll('[data-testid^="filter-row"], .filter-row').length
+    const before = rows()
+    expect(before).toBeGreaterThan(0)
+    await filtering.arrive()
+    expect(rows()).toBe(before)
+    expect(filtering.w.find('[data-testid="views-menu"]').text()).not.toContain('Faites')
+    filtering.w.unmount()
+    document.body.innerHTML = ''
+
+    const idle = await early() // rien de réglé : elle s'applique
+    await idle.arrive()
+    expect(idle.w.find('[data-testid="views-menu"]').text()).toContain('Faites')
   })
 
   it('un réglage dont la définition arrive après qu’on a quitté la liste n’emmène pas aux Paramètres', async () => {

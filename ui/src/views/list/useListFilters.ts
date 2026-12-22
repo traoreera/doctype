@@ -41,6 +41,12 @@ export function useListFilters(meta: Readonly<Ref<DocTypeMeta | null>>, commit: 
   // Seules les lignes complètes filtrent vraiment : « Filtres · 1 » ne doit pas s'afficher pour une ligne encore vide.
   const activeFilters = computed(() => (meta.value ? Object.keys(buildFilters(filterRows.value, meta.value.fields)).length : 0))
 
+  /**
+   * Quelque chose restreint la liste, quoi que ce soit (même une recherche tapée à l'instant, pas encore en vigueur) : ce qu'on dit d'une page
+   * vide, et la question « l'utilisateur a-t-il déjà réglé quelque chose ? » se décident ici, une fois.
+   */
+  const any = computed(() => !!quick.value || activeFilters.value > 0 || status.value !== null || tagFilter.value !== null)
+
   // ── Filtres en vigueur ──────────────────────────────────────
   function built(): Filters {
     const m = meta.value
@@ -121,7 +127,7 @@ export function useListFilters(meta: Readonly<Ref<DocTypeMeta | null>>, commit: 
   }
 
   return reactive({
-    quick, filterRows, showFilters, status, applied, tagFilter, activeTag, flowStates, statusChoices, activeFilters,
+    quick, filterRows, showFilters, status, applied, tagFilter, activeTag, flowStates, statusChoices, activeFilters, any,
     apply, reset, startFrom, commit, pickStatus, pickTag, clearTag, pickValue, drill,
   })
 }
