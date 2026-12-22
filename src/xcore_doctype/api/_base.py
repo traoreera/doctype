@@ -30,9 +30,18 @@ def guard_sync(fn: Callable[[], T]) -> T:
         _raise(e)
 
 
+def read_json(raw: str) -> Any:
+    """Le JSON d'un paramètre de requête, ou `ValueError`. Des milliers de crochets débordent la pile de `json` (`RecursionError`) : pour
+    l'appelant c'est la même faute, un paramètre qui ne se lit pas."""
+    try:
+        return json.loads(raw)
+    except RecursionError:
+        raise ValueError("JSON imbriqué trop profondément") from None
+
+
 def parse_filters(filters: str | None) -> Any:
     """Le paramètre `filters` d'une lecture : du JSON, ou rien. Son CONTENU (champs, opérateurs) est jugé par le service."""
     try:
-        return json.loads(filters) if filters else None
+        return read_json(filters) if filters else None
     except ValueError:
         raise HTTPException(status_code=422, detail={"code": "validation_failed", "msg": "filters n'est pas du JSON valide"}) from None

@@ -2,14 +2,12 @@
 
 from __future__ import annotations
 
-import json
-
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from xcore_doctype.features.reports import ReportService
 from xcore_doctype.security.context import ContextSettings, RequestContext, http_context
 from ..document import DocumentService
-from ._base import guard
+from ._base import guard, read_json
 
 
 def build_reports_router(documents: DocumentService, settings: ContextSettings) -> APIRouter:
@@ -30,7 +28,7 @@ def build_reports_router(documents: DocumentService, settings: ContextSettings) 
         ctx: RequestContext = Depends(ctx_dep),
     ):
         try:
-            parsed = json.loads(filters) if filters else {}
+            parsed = read_json(filters) if filters else {}
         except ValueError:
             raise HTTPException(status_code=422, detail={"code": "report_filter", "message": "filters doit être un objet JSON"}) from None
         if not isinstance(parsed, dict):
