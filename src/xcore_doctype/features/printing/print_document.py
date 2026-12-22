@@ -106,20 +106,21 @@ def table_css() -> str:
 # Les propriétés de style permises, et la forme de leur valeur. Une couleur est une couleur, une taille une
 # taille BORNÉE : jamais un `url(`, une `expression(`, un `position` choisi par l'auteur.
 # Un nom de couleur CSS (`red`, `navy`) est un mot : sans parenthèse ni deux-points, il ne cache rien.
-_COLOR = r"#[0-9a-f]{3}|#[0-9a-f]{6}|rgba?\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*(,\s*(0|1|0?\.\d{1,3})\s*)?\)|[a-z]{3,20}"
-_LEN = r"\d{1,4}(\.\d{1,3})?(mm|px|%)"
+# `[0-9]` et non `\d`, qui en Python admet tout chiffre Unicode (« ٤٠mm ») : le Desk (`printdoc.ts`) ne les prend pas.
+_COLOR = r"#[0-9a-f]{3}|#[0-9a-f]{6}|rgba?\(\s*[0-9]{1,3}\s*,\s*[0-9]{1,3}\s*,\s*[0-9]{1,3}\s*(,\s*(0|1|0?\.[0-9]{1,3})\s*)?\)|[a-z]{3,20}"
+_LEN = r"[0-9]{1,4}(\.[0-9]{1,3})?(mm|px|%)"
 STYLES: dict[str, re.Pattern[str]] = {
     "color": re.compile(rf"^({_COLOR})$"),
     "background-color": re.compile(rf"^({_COLOR})$"),
-    "font-size": re.compile(r"^\d{1,2}(\.\d{1,2})?(pt|px)$"),
-    "line-height": re.compile(r"^[0-4](\.\d{1,2})?$"),
+    "font-size": re.compile(r"^[0-9]{1,2}(\.[0-9]{1,2})?(pt|px)$"),
+    "line-height": re.compile(r"^[0-4](\.[0-9]{1,2})?$"),
     "text-align": re.compile(r"^(left|right|center|justify)$"),
     "vertical-align": re.compile(r"^(top|middle|bottom)$"),
     "width": re.compile(rf"^({_LEN})$"),
     "min-width": re.compile(rf"^({_LEN})$"),
     "height": re.compile(rf"^({_LEN})$"),
-    "left": re.compile(r"^-?\d{1,3}(\.\d{1,2})?mm$"),
-    "top": re.compile(r"^-?\d{1,3}(\.\d{1,2})?mm$"),
+    "left": re.compile(r"^-?[0-9]{1,3}(\.[0-9]{1,2})?mm$"),
+    "top": re.compile(r"^-?[0-9]{1,3}(\.[0-9]{1,2})?mm$"),
     # Une zone de signature, un tableau court : ne pas le couper entre deux pages. Le seul mot permis est `avoid`.
     "page-break-inside": re.compile(r"^avoid$"),
 }
@@ -286,6 +287,9 @@ def parse(content: str, block_adapter: TypeAdapter[Any] | None = None) -> Parsed
         b.feed(content)
         b.close()
     except _TooDeep:
+        return Parsed(Node("#root"), b.problems, [])
+    except ValueError:  # `html` convertit `&#999…;` par `int()`, qui lève au-delà de 4300 chiffres : rien d'autre ne lève ici
+        b._fault("une référence de caractère (&#…;) est démesurée")
         return Parsed(Node("#root"), b.problems, [])
     if b.count > MAX_NODES:
         b._fault(f"le document compte plus de {MAX_NODES} balises")

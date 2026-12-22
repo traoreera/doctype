@@ -40,7 +40,7 @@ TABLE = "Table"
 MAX_DATA_FIELDS = 200
 MAX_DATA_COLUMNS = 40
 MAX_DATA_ROWS = 5000  # un grand livre annuel tient ; au-delà c'est un export, pas une impression
-SOURCE_NAME = re.compile(r"^([a-z][a-z0-9_]{0,39})\.([a-z][a-z0-9_]{0,59})$")
+SOURCE_NAME = re.compile(r"([a-z][a-z0-9_]{0,39})\.([a-z][a-z0-9_]{0,59})")  # par `fullmatch` : `$` admet un retour à la ligne final
 
 _FieldName = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]{0,62}$")]
 _Label = Annotated[str, StringConstraints(min_length=1, max_length=140)]
@@ -117,7 +117,7 @@ def compile_source(raw: object, *, owner: str, source: str = "<état>") -> Print
     except ValidationError as e:
         lines = [f"  - {'.'.join(str(p) for p in err['loc']) or '(racine)'}: {err['msg']}" for err in e.errors(include_url=False, include_input=False)]
         raise InvalidDefinition(f"{source}: schéma d'état invalide\n" + "\n".join(lines)) from e
-    found = SOURCE_NAME.match(schema.name)
+    found = SOURCE_NAME.fullmatch(schema.name)
     if found is None:
         raise InvalidDefinition(f"{source}: le nom d'un état est `<plugin>.<état>` en minuscules (ex. accounts.balance), pas {schema.name!r}")
     if found.group(1) != owner:

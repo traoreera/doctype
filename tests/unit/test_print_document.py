@@ -127,6 +127,18 @@ class TestTheClosedSubset:
         assert problems_of(bad)
         assert problems_of(bad.replace("\n", "")) == []
 
+    @pytest.mark.parametrize("html_text", ["<p>&#" + "9" * 5000 + ";</p>", "<p>&#" + "9" * 5000, '<span data-value="&#' + "9" * 5000 + ';">x</span>'],
+                             ids=["texte", "fin du texte", "attribut"])
+    def test_an_endless_character_reference_is_a_fault_not_a_crash(self, html_text):
+        """`html` la convertit par `int()`, qui lève au-delà de 4300 chiffres : le refus montrait son message, en anglais."""
+        assert D.parse(html_text).problems == ["une référence de caractère (&#…;) est démesurée"]
+        with pytest.raises(InvalidDefinition, match="référence de caractère"):
+            doc(html_text)
+
+    def test_an_ordinary_character_reference_still_reads(self):
+        parsed = D.parse("<p>&#233;&#xe9;&eacute;&#00000000000233;</p>")
+        assert not parsed.problems and "".join(parsed.root.children[0].children) == "éééé"
+
     def test_a_bottomless_document_is_refused_not_a_crash(self):
         """`<p>` × 3000 : la profondeur était notée en faute, mais l'arbre se construisait quand même et le parcours débordait la pile."""
         parsed = D.parse("<p>" * 3000)
