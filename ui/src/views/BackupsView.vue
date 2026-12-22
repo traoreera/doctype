@@ -209,7 +209,7 @@ async function restore(): Promise<void> {
     // autre organisation par défaut, et le message du serveur nomme laquelle.
     const report = await api.restoreBackup({ content, passphrase: restorePassphrase.value, allow_foreign: allowForeign.value })
     restoreOpen.value = false
-    notify.success(t.backups.restored(report.documents, report.files))
+    notify.success([t.backups.restored(report.documents, report.files), t.backups.leftOut(report.left_out?.api_keys ?? 0, report.left_out?.jobs ?? 0)].filter(Boolean).join(' '))
     await meta.loadSummaries(true)
     await load()
   } catch (e) {

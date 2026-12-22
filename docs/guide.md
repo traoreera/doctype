@@ -45,6 +45,18 @@ Elle écrit :
 Puis elle affiche un diagnostic (`xcore-doctype doctor` le refait à tout moment) : base synchrone, `xcore.setup(app)` manquant,
 tenancy incohérente, plugin `auth` absent, manifeste qui ferme encore les extensions…
 
+#### Mettre à jour
+
+```bash
+pip install -U xcore-doctype
+xcore-doctype upgrade ./app      # serveur arrêté
+```
+
+`upgrade` sauvegarde toute l'instance dans `sauvegardes/<date>/`, repose les plugins du paquet, ajoute à vos manifestes ce que la version demande
+(vos valeurs et vos commentaires restent), puis vérifie. Si quelque chose ne va pas : `xcore-doctype rollback sauvegardes/<date> --yes`.
+`xcore-doctype backup ./app` fait la sauvegarde seule ; elle contient vos comptes et vos secrets, gardez-en une copie ailleurs.
+Le détail : `process/mise-a-jour.md`.
+
 ### 1.3 `integration.yaml` (l'hôte xcore)
 
 Les points qui comptent pour xcore-doctype :
@@ -805,7 +817,7 @@ await self.call_plugin("xpulse", "xpulse.broadcast", {       # à toute l'organi
 ```
 
 L'appel exige que le manifeste d'xpulse autorise le module (`allowed_callers: ["*"]`, livré depuis le 5 nov.) ; un xpulse installé
-avant garde son manifeste et répond `ipc_denied` : `xcore-doctype install` le signale, ajoutez la ligne à votre copie.
+avant garde son manifeste et répond `ipc_denied` : `xcore-doctype upgrade` l'ajoute à votre copie.
 
 `event_type` : `[a-z0-9_.:-]`, 64 caractères, préfixé du nom du plugin par convention (`doc.changed` et `bell.changed` sont refusés :
 ils appartiennent au moteur). `data` : un objet JSON de 8 Ko au plus, sans les clés d'enveloppe (`user_id`, `tenant_id`, `event_type`,
@@ -818,7 +830,7 @@ Par HTTP, qui administre une organisation (grants `xpulse:tenant:publish|broadca
 (`POST <prefix>/xpulse/tenant/publish` `{user_id, text}`, jamais sur un canal de diffusion) ou à tous (`/tenant/broadcast`). Le premier lit
 l'annuaire d'xauth : `xpulse` doit figurer dans les `allowed_callers` d'`auth`, sinon 503. Un xpulse déjà installé garde son `plugin.yaml` :
 ajoutez-y `default_roles: [tenant_admin]` sous ces deux grants pour que les propriétaires d'organisation les reçoivent
-(`xcore-doctype install` et `doctor` signalent les deux oublis, sans toucher à vos fichiers).
+(`xcore-doctype upgrade` les ajoute ; `install` et `doctor` les signalent).
 
 **Sans `event_type`, le Desk affiche le texte lui-même** : une alerte à l'écran (« Message pour vous », « Message à toute
 l'organisation »), sans extension à écrire. Elle n'est gardée nulle part : pour ce qui doit rester, faites sonner la cloche. Avec un

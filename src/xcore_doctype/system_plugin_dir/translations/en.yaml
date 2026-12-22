@@ -75,6 +75,7 @@ messages:
   "Taille (octets)": "Size (bytes)"
   Identifiant de stockage: Storage id
   Nom de stockage: Storage name
+  Morceaux: Parts
   Espace de stockage: Storage namespace
   Erreur: Error
   Nom: Name

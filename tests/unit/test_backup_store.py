@@ -47,6 +47,11 @@ async def _seed(q: Query) -> None:
     await q.put_trash(stored, deleted_by="alice", files=["a" * 32])
 
 
+def _key(tables) -> dict[str, Any]:
+    return {"tenant_id": SOURCE, "id": "k" * 32, "key_hash": "e" * 64, "prefix": "xdtk_ab12cd", "owner": "alice", "label": "Site",
+            "creation": datetime(2026, 1, 1, tzinfo=UTC), "last_used": None, "revoked_at": None}
+
+
 async def _dump_all(q: Query) -> dict[str, Any]:
     data: dict[str, Any] = {"documents": await q.dump_documents_by_doctype()}
     for name in BACKUP_TABLES:
@@ -79,6 +84,7 @@ async def store(db, tables):
     async with db.session() as session:
         q = Query(session, make_ctx(SOURCE, user="alice"), tables)
         await _seed(q)
+        await session.execute(tables.api_keys.insert(), [_key(tables)])
         await session.commit()
     yield db, tables
 
@@ -145,3 +151,36 @@ async def test_unknown_table_is_refused(store):
             await q.restore_table("nope", [])
         with pytest.raises(KeyError):
             await q.table_count("nope")
+
+
+def test_every_table_of_the_engine_is_backed_up(tables):
+    """Les clés d'API avaient été oubliées, alors que la documentation les annonçait. Une table nouvelle se range ici, ou ce test échoue."""
+    known = {table.name for name, table in vars_of(tables).items() if name in BACKUP_TABLES or name == "documents"}
+    assert known == set(tables.metadata.tables)
+
+
+def vars_of(tables) -> dict[str, Any]:
+    return {name: getattr(tables, name) for name in tables.__dataclass_fields__ if name != "metadata"}
+
+
+async def test_a_restore_agrees_with_what_the_organisation_already_has(store):
+    """Un administrateur y est déjà entré (sa langue), une tâche de nuit y a pris sa période, un compteur a servi."""
+    db, tables = store
+    async with db.session() as session:
+        dumped = await _dump_all(Query(session, make_ctx(SOURCE, user="alice"), tables))
+    async with db.session() as session:
+        dest = Query(session, make_ctx(DEST, user="bob"), tables)
+        await dest.put_override("form", "Customer", owner="bob", config={"label": "Autre"})
+        await dest.put_override("language_user", "language@bob", owner="bob", config={"language": "en"})
+        for _ in range(5):
+            await dest.next_number("Customer", "C-{####}")
+        await dest.next_number("Order", "O-{####}")
+        await _restore_all(dest, dumped)
+        await _restore_all(dest, {**dumped, "documents": {}, "versions": []})  # rejouée : rien de plus
+    async with db.session() as session:
+        dest = Query(session, make_ctx(DEST, user="bob"), tables)
+        back = await _dump_all(dest)
+        assert {(r["kind"], r["target"]): r["config"] for r in back["overrides"]} == {
+            ("form", "Customer"): {"label": "Client"}, ("language_user", "language@bob"): {"language": "en"}}
+        assert {r["doctype"]: r["last_number"] for r in back["naming"]} == {"Customer": 5, "Order": 1}  # jamais un numéro déjà donné
+        assert len(back["tags"]) == len(back["api_keys"]) == 1

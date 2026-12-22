@@ -586,7 +586,7 @@ def test_diagnose_warns_when_auth_does_not_let_xpulse_read_the_directory(tmp_pat
     shipped = (platform_plugins_dir() / "xpulse" / "plugin.yaml").read_text(encoding="utf-8")
 
     def said(auth: str) -> bool:
-        return any("Ajoutez xpulse" in m and "503" in m for m in _host_with_xpulse(tmp_path, shipped, auth))
+        return any("upgrade" in m and "503" in m for m in _host_with_xpulse(tmp_path, shipped, auth))
 
     assert said("name: auth\n") and said('allowed_callers: ["xcore-doctype", "iam"]\n')
     assert not said('allowed_callers: ["xcore-doctype", "xpulse"]\n') and not said('allowed_callers: ["*"]\n')

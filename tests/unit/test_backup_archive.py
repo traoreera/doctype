@@ -10,6 +10,7 @@ from __future__ import annotations
 import io
 import json
 import zipfile
+from datetime import UTC, datetime
 
 import pytest
 
@@ -245,3 +246,60 @@ async def test_la_construction_et_la_restauration_passent_par_la_porte_hors_bouc
         await archive.restore_archive(q, LocalBlobStore(tmp_path / "z"), DEST, plain, allow_foreign=True)
         await session.commit()
     assert "_read_archive" in seen
+
+
+async def test_from_another_organisation_neither_keys_nor_pending_jobs_come_along(source):
+    """Les clés d'ACME ouvriraient GLOBEX, et ses e-mails en attente partiraient deux fois. Chez elle, tout revient."""
+    db, tables, store, _ = source
+    now = datetime(2026, 1, 1, tzinfo=UTC)
+    job = {"tenant_id": SOURCE, "key": None, "active_key": None, "payload": {}, "attempts": 0, "max_attempts": 5, "message": None, "owner": "alice",
+           "creation": now, "next_attempt_at": now, "started_at": None, "finished_at": None, "locked_until": None, "locked_by": None}
+    async with db.session() as session:
+        await session.execute(tables.jobs.insert(), [
+            {**job, "id": f"{i}" * 32, "name": name, "status": status} for i, (name, status) in enumerate(
+                [("mail.send", "pending"), ("mail.send", "running"), ("mail.send", "done"), ("system.backup_now", "running")])])
+        await session.execute(tables.api_keys.insert(), [{
+            "tenant_id": SOURCE, "id": "k" * 32, "key_hash": "e" * 64, "prefix": "xdtk_ab", "owner": "alice", "label": "Site", "creation": now,
+            "last_used": None, "revoked_at": None}])
+        await Query(session, make_ctx(SOURCE, user="alice"), tables).insert("Backup Policy", "nuit", {"secret": "x"})
+        await Query(session, make_ctx(SOURCE, user="alice"), tables).next_number("Backup", "BK-{####}")
+    plain = await _build(db, tables, store)
+    async with db.session() as session:
+        q = Query(session, make_ctx(DEST), tables)
+        await q.insert("Backup", "bk-essai", {"status": "Échec"})  # un essai de sauvegarde n'empêche pas de restaurer
+        report = await archive.restore_archive(q, store, DEST, plain, allow_foreign=True)
+        assert report.left_out == {"api_keys": 1, "jobs": 2}
+        assert [(r["name"], r["status"]) for r in await q.dump_table("jobs")] == [("mail.send", "done")]
+        assert not await q.dump_table("api_keys") and not await q.dump_table("naming")
+    async with db.session() as session:  # la même organisation, sur une base neuve
+        for table in reversed(tables.metadata.sorted_tables):
+            await session.execute(table.delete())
+        q = Query(session, make_ctx(SOURCE), tables)
+        report = await archive.restore_archive(q, store, SOURCE, plain)
+        assert not report.left_out and len(await q.dump_table("api_keys")) == 1
+        assert sorted(r["status"] for r in await q.dump_table("jobs")) == ["done", "pending", "running"]
+
+
+async def test_an_archive_keeps_the_order_of_the_keys_and_an_older_one_still_opens(source):
+    db, tables, store, _ = source
+    async with db.session() as session:
+        await Query(session, make_ctx(SOURCE, user="alice"), tables).insert("Note", "n", {"zoé": 1, "alpha": {"b": 1, "a": 2}})
+    plain = await _build(db, tables, store)
+    with zipfile.ZipFile(io.BytesIO(plain)) as zf:
+        assert '"data":{"zoé":1,"alpha":{"b":1,"a":2}}' in zf.read("documents/Note.jsonl").decode() or db.engine.dialect.name == "postgresql"
+        entries = {n: zf.read(n) for n in zf.namelist()}
+    old = json.loads(entries["manifest.json"]) | {"format": "xdtbk/1"}
+    del old["tables"]["api_keys"]
+    entries["manifest.json"] = json.dumps(old).encode()
+    assert archive._read_archive(_rezip(entries)).manifest.format == "xdtbk/1"
+    entries["manifest.json"] = json.dumps(old | {"tables": {**old["tables"], "files": 7}}).encode()
+    with pytest.raises(archive.ArchiveError, match="files"):  # tronquée : dit avant d'écrire
+        archive._read_archive(_rezip(entries))
+
+
+def _rezip(entries: dict[str, bytes]) -> bytes:
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as zf:
+        for name, content in entries.items():
+            zf.writestr(name, content)
+    return out.getvalue()

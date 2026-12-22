@@ -32,7 +32,8 @@ from xcore_doctype.store.q_backup import BACKUP_TABLES
 
 from . import offload
 
-FORMAT = "xdtbk/1"
+FORMAT = "xdtbk/2"  # /2 : les clés d'API. Un moteur plus ancien les ignorerait en silence, il refuse donc l'archive
+READABLE = frozenset({"xdtbk/1", FORMAT})
 MANIFEST = "manifest.json"
 DOCUMENTS_DIR = "documents"
 SYSTEM_DIR = "system"
@@ -40,6 +41,10 @@ BLOBS_DIR = "blobs"
 
 # Les types de la sauvegarde elle-même : leurs archives ne sont pas dans l'archive (voir le docstring).
 EXCLUDED_DOCTYPES = frozenset({"Backup", "Backup Policy"})
+
+# Leurs tâches non plus : reprise, la sauvegarde « en cours » au moment de la copie se relancerait, sans la phrase qu'elle n'a plus.
+EXCLUDED_JOBS = frozenset({"system.backup", "system.backup_now"})
+_ACTIVE_JOBS = frozenset({"pending", "running"})
 
 # Un nom de fichier de zip n'a pas besoin d'être le DocType : chaque ligne porte déjà son `doctype`. On le rend lisible et sûr.
 _SAFE_NAME = re.compile(r"[^A-Za-z0-9._-]+")
@@ -68,7 +73,8 @@ def _blob_path(namespace: str, stored_name: str) -> str:
 
 
 def _jsonl(rows: list[dict[str, Any]]) -> str:
-    return "".join(json.dumps(row, ensure_ascii=False, sort_keys=True, separators=(",", ":")) + "\n" for row in rows)
+    # Les clés gardent l'ordre de la base : une reprise rend ce qui était écrit, pas un équivalent.
+    return "".join(json.dumps(row, ensure_ascii=False, separators=(",", ":")) + "\n" for row in rows)
 
 
 def _read_jsonl(raw: bytes) -> list[dict[str, Any]]:
@@ -123,7 +129,7 @@ class Manifest:
         if not isinstance(data, dict):
             raise ArchiveError("manifest.json invalide")
         known = data.get("format")
-        if known != FORMAT:
+        if known not in READABLE:
             raise ArchiveError(f"format d'archive inconnu : {known!r} (attendu {FORMAT!r})")
         return cls(
             created=_text(data, "created"),
@@ -132,6 +138,7 @@ class Manifest:
             documents=_counts(data, "documents"),
             tables=_counts(data, "tables"),
             blobs=_int(data, "blobs"),
+            format=known,
         )
 
 
@@ -167,9 +174,12 @@ class RestoreReport:
     documents: int
     files: int
     tables: dict[str, int]
+    left_out: dict[str, int] = field(default_factory=dict)  # ce qu'on n'a PAS repris d'une autre organisation, et combien
 
     def as_dict(self) -> dict[str, Any]:
-        return {"tenant": self.tenant, "documents": self.documents, "files": self.files, "tables": dict(self.tables)}
+        return {
+            "tenant": self.tenant, "documents": self.documents, "files": self.files, "tables": dict(self.tables), "left_out": dict(self.left_out),
+        }
 
 
 # ── Construction ─────────────────────────────────────────────
@@ -180,10 +190,11 @@ async def build_archive(q: Any, store: Any, tenant: str, *, engine_version: str,
     documents = {doctype: rows for doctype, rows in grouped.items() if doctype not in EXCLUDED_DOCTYPES}
     system: dict[str, list[dict[str, Any]]] = {name: await q.dump_table(name) for name in BACKUP_TABLES}
     # Une archive élaguée passe par une suppression directe, sans corbeille ni historique ; une ligne `Backup` supprimée par l'API,
-    # elle, en laisserait. Les deux tables sont filtrées par TYPE, sinon l'archive d'une organisation porterait des lignes qui
+    # elle, en laisserait. Les tables sont filtrées par TYPE, sinon l'archive d'une organisation porterait des lignes qui
     # parlent de documents qu'elle ne contient pas.
-    for name in ("versions", "trash"):
-        system[name] = [row for row in system[name] if row.get("doctype") not in EXCLUDED_DOCTYPES]
+    for name, rows in system.items():
+        system[name] = [row for row in rows if row.get("doctype") not in EXCLUDED_DOCTYPES]
+    system["jobs"] = [row for row in system["jobs"] if row["name"] not in EXCLUDED_JOBS]
     files_rows = system.get("files", [])
     blobs: dict[tuple[str, str], bytes] = {}
     for row in files_rows:
@@ -290,6 +301,10 @@ def _read_archive(archive: bytes) -> _Bundle:
             for name in BACKUP_TABLES
             if f"{SYSTEM_DIR}/{name}.jsonl" in names
         }
+        # Une table annoncée et absente, ou plus courte : l'archive est tronquée, on le dit avant d'écrire quoi que ce soit.
+        for name, count in manifest.tables.items():
+            if name in BACKUP_TABLES and len(system.get(name, [])) != count:
+                raise ArchiveError(f"manifest.json : la table {name} ne correspond pas au contenu")
         files_rows = system.get("files", [])
         blob_bytes: dict[tuple[str, str], bytes] = {}
         for row in files_rows:
@@ -305,7 +320,7 @@ def _read_archive(archive: bytes) -> _Bundle:
 
 
 async def restore_archive(
-    q: Any, store: Any, tenant: str, archive: bytes, *, allow_foreign: bool = False
+    q: Any, store: Any, tenant: str, archive: bytes, *, allow_foreign: bool = False, saved: list[tuple[str, str, str]] | None = None
 ) -> RestoreReport:
     """Réinsère une organisation VIERGE depuis un zip en clair, blobs compris. Refuse une cible qui a déjà des documents.
 
@@ -317,6 +332,9 @@ async def restore_archive(
     La reprise dans une autre organisation reste POSSIBLE (cloner, migrer) : elle se demande, elle ne s'obtient pas par
     défaut. Nommer l'organisation d'origine dans le refus ne divulgue rien : qui tient l'archive ET sa phrase lit déjà son
     manifeste.
+
+    D'une autre organisation, on ne reprend ni les clés d'API (celles de l'une ouvriraient l'autre) ni les tâches encore à faire (elles
+    partiraient deux fois : un e-mail, un paiement). `saved` reçoit chaque fichier écrit : à défaire si la suite échoue.
     """
     bundle = await offload.in_thread(_read_archive, archive)
     if bundle.manifest.tenant != tenant and not allow_foreign:
@@ -327,7 +345,13 @@ async def restore_archive(
     documents, system, blob_bytes = bundle.documents, dict(bundle.system), bundle.blob_bytes
     files_rows = system.get("files", [])
 
-    if await q.table_count("documents") > 0:
+    left_out: dict[str, int] = {}
+    if bundle.manifest.tenant != tenant:
+        kept = [row for row in system.get("jobs", []) if row.get("status") not in _ACTIVE_JOBS]
+        left_out = {"api_keys": len(system.pop("api_keys", [])), "jobs": len(system.get("jobs", [])) - len(kept)}
+        system["jobs"] = kept
+
+    if await q.documents_besides(EXCLUDED_DOCTYPES) > 0:
         raise ArchiveError("l'organisation contient déjà des documents : la restauration remplit une organisation vierge")
 
     # 1. Les blobs, puis les lignes `files` qui les citent (aucune ligne ne pointe dans le vide).
@@ -337,7 +361,12 @@ async def restore_archive(
         for row in files_rows:
             content = blob_bytes[(row["namespace"], row["stored_name"])]
             namespace = FILE_NAMESPACE.format(tenant=tenant, doctype=row["doctype"])
-            blob = await store.save(content, row.get("filename") or "fichier", namespace)
+            try:
+                blob = await store.save(content, row.get("filename") or "fichier", namespace)
+            except Exception as error:
+                raise ArchiveError(f"le stockage de cette installation refuse le fichier {row.get('filename')!r} : {error}") from error
+            if saved is not None:
+                saved.append((str(blob.file_id), namespace, str(blob.stored_name)))
             row = dict(row)
             row["namespace"] = namespace
             row["blob_id"] = str(blob.file_id)
@@ -359,7 +388,7 @@ async def restore_archive(
         table_rows = system.get(name, [])
         if table_rows:
             tables[name] = await q.restore_table(name, table_rows)
-    return RestoreReport(tenant=tenant, documents=document_count, files=files_written, tables=tables)
+    return RestoreReport(tenant=tenant, documents=document_count, files=files_written, tables=tables, left_out={k: n for k, n in left_out.items() if n})
 
 
 def _read_documents(zf: zipfile.ZipFile, names: set[str]) -> dict[str, list[dict[str, Any]]]:

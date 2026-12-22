@@ -18,9 +18,10 @@ Un export par organisation contient :
 | Jobs, planifications | `xdt_job`, `xdt_job_schedule` | `system/*.jsonl` |
 | Overrides de présentation, modèles d'impression | `xdt_layout_override`, tables print | `system/*.jsonl` |
 | Clés API | `xdt_api_key` | `system/xdt_api_key.jsonl` — **empreintes seules**, jamais de secret |
+| (jamais) lignes `Backup`, `Backup Policy` et leurs tâches | | exclues : elles désigneraient des archives qui ne sont pas embarquées |
 | Blobs référencés | filesystem / `ext.storage` | `blobs/<namespace>/<stored_name>` |
 
-Le `manifest.json` en tête d'archive porte : `format: "xdtbk/1"`, date, tenant, version du
+Le `manifest.json` en tête d'archive porte : `format: "xdtbk/2"` (`/1`, sans les clés d'API, se lit encore), date, tenant, version du
 moteur, liste des tables et nombre de lignes — de quoi valider avant toute restauration.
 
 ## 2. Format `.xdtbk`
@@ -115,7 +116,9 @@ scellée au repos, survit à tout.
 ## 6. Restauration — insertion directe
 
 `restore.py` réinsère les lignes **telles quelles** dans `xdt_document` et les tables système
-(UPSERT par `(tenant_id, doctype, name)`), puis matérialise les blobs. Pas de passage par
+puis matérialise les blobs. Une organisation « vierge » n'est
+jamais tout à fait nue (son administrateur a choisi sa langue, une tâche de nuit a pris sa période) : pour les habillages et les vues
+l'archive l'emporte, un compteur garde le plus grand numéro, ailleurs la ligne déjà là reste ; les documents, eux, s'insèrent sans conciliation. Pas de passage par
 `DocumentService` :
 
 - la restauration fidèle prime — hooks, validations et calculs de l'époque ne sont pas rejoués ;
@@ -131,7 +134,8 @@ décider (`skip` / `overwrite` / `rename`) — hors du premier jet.
 peuplait donc l'organisation **en silence** avec les documents d'ACME. Le manifeste porte son `tenant` ; il est
 maintenant comparé, et une archive étrangère est refusée (`ForeignArchive` → 422 `backup_foreign_tenant`) à moins
 d'un `allow_foreign` explicite — reprendre une autre organisation reste possible (cloner, migrer), mais se
-demande. Le refus NOMME l'organisation d'origine : qui tient l'archive et sa phrase lit déjà son manifeste, donc
+demande. Ni ses clés d'API (elles ouvriraient l'autre organisation) ni ses tâches encore à faire (elles partiraient deux fois) ne sont reprises : la
+réponse les compte dans `left_out` et le Desk le dit. Le refus NOMME l'organisation d'origine : qui tient l'archive et sa phrase lit déjà son manifeste, donc
 rien n'est divulgué. Une reprise étrangère acceptée est journalisée. Le Desk n'envoie `allow_foreign` qu'APRÈS un
 refus du serveur, en montrant sa raison.
 
@@ -144,10 +148,17 @@ refus du serveur, en montrant sa raison.
    reste une option d'« import intelligent » plus tard, pas la voie de reprise.
 3. **`Backup`/`Backup Policy` dans `system_plugin_dir`** : le plugin `system` porte déjà les
    réglages globaux — la sauvegarde est un réglage d'organisation, même famille.
-4. **`.xdtbk` dans le BlobStore** : `namespace="backups/<tenant>"` — local ou S3/Supabase via
-   `ext.storage`, sans code de transport supplémentaire ; rétention `keep_last` = suppression
-   de blobs via `delete`. Si l'hôte utilise `ext.storage`, sa configuration doit inclure `.xdtbk`
-   dans `allowed_extensions` : sinon l'upload échoue et aucune archive téléchargeable n'est créée.
+4. **L'archive scellée se range en morceaux de 8 Mo, chacun dans un vrai `.zip`** (`namespace="backups/<tenant>"`, champ `parts` de `Backup`).
+   Le stockage est celui de l'hôte, avec ses règles : l'extension livrée refuse par défaut `.xdtbk` et tout fichier de plus de 10 Mo. Vu sur
+   une vraie installation le 22 décembre 2026 : AUCUNE sauvegarde n'aboutissait. Rien à régler désormais. À la main : ouvrir les `.zip` dans
+   l'ordre et mettre leurs contenus bout à bout redonne le `.xdtbk`.
+
+## 7 bis. Ce que cette archive ne contient PAS
+
+Elle porte ce que le MOTEUR tient pour une organisation. Les comptes, mots de passe et rôles (xauth), les automatisations déployées (xflow) et
+les licences (xlicense) vivent dans leurs propres tables. Et les documents citent leurs auteurs par l'identifiant de leur compte : reprise dans
+une installation neuve, dont les comptes sont nouveaux, l'archive rend toutes les données mais plus les « mes documents ». Pour un sinistre, la
+bonne sauvegarde est celle de l'INSTANCE (`xcore-doctype backup`, `process/mise-a-jour.md`) ; celle-ci sert à cloner, migrer, revenir en arrière.
 
 ## 8. Phasage
 

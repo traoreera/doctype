@@ -1957,6 +1957,9 @@ export const fr = {
     restoreRun: 'Restaurer',
     restoring: 'Restauration en cours…',
     restored: (documents: number, files: number) => `${documents} document(s) et ${files} fichier(s) restaurés`,
+    /** D'une AUTRE organisation, ni ses clés d'API ni ses tâches en attente ne sont reprises. */
+    leftOut: (keys: number, jobs: number) =>
+      [keys ? `${keys} clé(s) d’API` : '', jobs ? `${jobs} tâche(s) en attente` : ''].filter(Boolean).join(' et ').replace(/^(.+)$/, 'Non repris, car l’archive vient d’une autre organisation : $1.'),
     restoreConfirm: 'Je comprends que le contenu actuel est remplacé.',
     cancel: 'Annuler',
     emptyArchive: 'Cette sauvegarde n’a pas de fichier (la sauvegarde a échoué).',
