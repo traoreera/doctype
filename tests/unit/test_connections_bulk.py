@@ -73,6 +73,21 @@ class TestConnections:
         finally:
             event.remove(env.svc._db.engine.sync_engine, "before_cursor_execute", listen)
 
+    async def test_the_types_in_use_are_those_of_the_organisation_alone(self, env):
+        assert await self.in_use(env, ALICE) == set()
+        await env.make("Visit")
+        await env.make("Place", label="Paris")
+        async with env.svc._db.session() as session:
+            for doctype in ("Aaa", "Note", "Zzz"):  # avant, entre et après les nôtres
+                await Query(session, GLOBEX, env.svc._tables).insert(doctype, "x", {})
+        assert await self.in_use(env, ALICE) == {"Place", "Visit"}
+        assert await self.in_use(env, GLOBEX) == {"Aaa", "Note", "Zzz"}
+
+    @staticmethod
+    async def in_use(env, ctx):
+        async with env.svc._db.session() as session:
+            return await Query(session, ctx, env.svc._tables)._types_in_use()
+
     async def test_labels_are_the_ones_the_desk_shows(self, env):
         place = await env.make("Place", label="Paris")
         await env.make("Visit", place=place["name"])

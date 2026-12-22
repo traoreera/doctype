@@ -99,7 +99,17 @@ Trois index servent tout le monde, sans déclaration :
 - `ix_xdt_document_recent`, l'ordre exact de la liste du Desk. L'ancien ne le donnait pas : PostgreSQL triait tout le type pour 20 lignes.
 - `ix_xdt_document_links` (PostgreSQL) : « qui cite ce document ? », jusque dans les lignes des tables. L'index GIN qui existait portait sur
   la même colonne, mais aucune requête ne pouvait le lire ; il se payait pourtant à chaque écriture.
-- Sous SQLite, les citations par un champ passent par un index déclaré ; celles d'une LIGNE de table parcourent toujours le type.
+- Sous SQLite, les citations par un champ passent par un index déclaré ; celles d'une LIGNE de table
+  parcourent le type, mais ne décodent que les documents où le nom apparaît.
+
+- **Rien ne se pose pendant le démarrage** : vu sur une vraie base, un index en cours de pose tenait SQLite pendant la migration d'un autre
+  plugin, qui ne se chargeait pas. Le gardien attend `xcore.plugins.booted`, ou 30 s de calme quand le moteur seul se recharge.
+
+**Les documents liés** (`Query._citations_by_type`). Un compte de l'ERP est cité par 356 champs. Une requête par champ relisait autant de fois
+les documents, et sous SQLite décodait à chaque fois leur JSON : plusieurs secondes sur la vraie base de 15 000 documents. Désormais :
+les types sans document se sautent (`_types_in_use`, un saut d'index par type), les champs d'un type se lisent ENSEMBLE, et SQLite écarte
+d'abord les documents dont le texte ne contient pas le nom (`_mentions`, pour un nom que le JSON écrit tel quel). La suppression, l'annulation
+et le renommage passent par la même recherche.
 
 ## 4. Pièges, tous couverts par un test
 
