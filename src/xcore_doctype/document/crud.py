@@ -8,6 +8,7 @@ from dataclasses import replace
 from typing import Any, Mapping
 
 
+from xcore_doctype.features.error_texts import localize_detail
 from xcore_doctype.core.builder import NO_RULES, CompiledDocType, FormRules
 from xcore_doctype.security.context import RequestContext
 from xcore_doctype.core.errors import (
@@ -339,7 +340,7 @@ class _Crud:
                 self._log.error("bulk operation failed", op=action, doctype=doctype, name=name, error=repr(e))
                 results.append({"name": name, "ok": False, "code": "internal_error", "message": "Erreur interne"})
         done = sum(1 for r in results if r["ok"])
-        return {"results": results, "done": done, "failed": len(results) - done}
+        return {"results": localize_detail(self.translations, ctx.language, results), "done": done, "failed": len(results) - done}
 
     @staticmethod
     def _bulk_patch(compiled: CompiledDocType, data: Any, rules: FormRules = NO_RULES) -> dict[str, Any]:

@@ -22,6 +22,7 @@ from datetime import date
 from typing import Any
 from urllib.parse import quote
 
+from xcore_doctype.features.error_texts import localize_detail
 from xcore_doctype.features import aggregation
 from xcore_doctype.security.context import RequestContext
 from xcore_doctype.security.directory import Directory, NoDirectory, Person, member_id
@@ -243,7 +244,7 @@ class CollaborationService:
             if who != ctx.owner_id:  # UNE notification pour le lot, pas une par document
                 n = f"{done} documents" if done > 1 else "1 document"
                 await self._notifier.notify(ctx.tenant_id, [who], title=f"{await self._author(ctx)} vous a assigné {n} ({self._label(doctype)})", message=_text(description, "description", limit=500, required=False), link="#/tasks", kind="ASSIGNMENT")
-        return {"results": results, "done": done, "failed": len(results) - done}
+        return {"results": localize_detail(self._docs.translations, ctx.language, results), "done": done, "failed": len(results) - done}
 
     # ── Étiquettes ────────────────────────────────────────────
     def _taggable(self, ctx: RequestContext, doctype: str, *, single: bool = False) -> Any:
@@ -359,7 +360,7 @@ class CollaborationService:
             except DoctypeError as e:
                 results.append({"name": name, "ok": False, "code": e.code, "message": e.message})
         done = sum(1 for r in results if r["ok"])
-        return {"results": results, "done": done, "failed": len(results) - done}
+        return {"results": localize_detail(self._docs.translations, ctx.language, results), "done": done, "failed": len(results) - done}
 
     # ── Partage (permissions.py) ──────────────────────────────
     def _shareable(self, ctx: RequestContext, doctype: str) -> Any:

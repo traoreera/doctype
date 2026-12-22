@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any, Awaitable, Callable
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from xcore.sdk import AutoDispatchMixin, TrustedBase, error, ok
 
 from xcore_doctype import __version__
@@ -69,6 +69,7 @@ from xcore_doctype.features.automations import Automations
 from xcore_doctype.features.recurring_documents import RecurringDocuments, RULE_HOOK as RECURRENCE_RULE_HOOK, RUN_HOOK as RECURRENCE_RUN_HOOK, make_recurring_rule_hook, make_recurring_run_hook
 from xcore_doctype.features.email_reports import EmailReports, RULE_HOOK as EMAIL_REPORT_RULE_HOOK, TASK_NAME as EMAIL_REPORT_TASK, make_email_report_hook
 from xcore_doctype.features.preferences import Preferences
+from xcore_doctype.features.error_texts import localized_errors
 from xcore_doctype.features.translations import default_language
 from xcore_doctype.document.hooks import ActionHooks, HookRegistry, HookSettings
 from xcore_doctype.core.registry import DocTypeChannel, DocTypeRegistry
@@ -284,9 +285,12 @@ class Plugin(_MetaActions, _DocActions, _TagActions, _ShareActions, _ViewActions
         self._developer = desk.developer_mode
         desk_extensions = DeskExtensions(desk.extensions, self.logger)  # D28 : ce que les plugins livrent au Desk, filtré par l'opérateur
         # Deux routeurs frères : l'API exige une identité sur chaque route, le Desk est public (fichiers statiques seulement).
+        # Ce qu'une route de l'API refuse part dans la langue de la requête. Le Desk et les fichiers publics, hors de `api`, n'ont rien à dire.
+        spoken = [Depends(localized_errors(self.documents.translations))]
+        api = APIRouter(dependencies=spoken)
         root = APIRouter()
-        root.include_router(build_router(self.documents, self._settings, developer=desk.developer_mode, desk_extensions=desk_extensions))
-        root.include_router(build_files_router(tenant_files, self._settings))  # téléverser, liens signés : une identité est exigée
+        api.include_router(build_router(self.documents, self._settings, developer=desk.developer_mode, desk_extensions=desk_extensions))
+        api.include_router(build_files_router(tenant_files, self._settings))  # téléverser, liens signés : une identité est exigée
         self.documents.realtime = self._realtime(block.get("realtime"))
         self.documents.flows = self._flows(block.get("flows"))  # ce qui suit une transition (`flow:` dans le workflow), chez xflow
         directory = self._directory(block.get("directory"))
@@ -302,7 +306,7 @@ class Plugin(_MetaActions, _DocActions, _TagActions, _ShareActions, _ViewActions
         self.documents.notifications = rules
         hook_registry.register(RULE_HOOK, make_rule_hook(self.documents, self.channels), owner=self.ctx.name)
         hook_registry.register(RULE_NAME_HOOK, make_rule_name_hook(self.documents), owner=self.ctx.name)
-        root.include_router(build_notification_rules_router(rules, self._settings))  # ce que le formulaire propose, et l'essai d'une règle
+        api.include_router(build_notification_rules_router(rules, self._settings))  # ce que le formulaire propose, et l'essai d'une règle
         self.auto_assignments = AutoAssignments(self.documents, self.request_collaboration, logger=self.logger)
         self.documents.assignments = self.auto_assignments
         hook_registry.register(ASSIGNMENT_RULE_HOOK, make_assignment_rule_hook(self.documents, self.request_collaboration), owner=self.ctx.name)
@@ -319,17 +323,18 @@ class Plugin(_MetaActions, _DocActions, _TagActions, _ShareActions, _ViewActions
         for hook_name, hook in make_user_permission_hooks(self.documents, directory).items():
             hook_registry.register(hook_name, hook, owner=self.ctx.name)
         self.collaboration = collab
-        root.include_router(build_collab_router(self.request_collaboration, self._settings))  # commentaires, assignations, pièces jointes
+        api.include_router(build_collab_router(self.request_collaboration, self._settings))  # commentaires, assignations, pièces jointes
         self.file_library = FileLibrary(self.documents, collab)
         self.request_file_library = TenantServiceProxy(self.file_library, self.documents)
-        root.include_router(build_file_library_router(self.request_file_library, self._settings))  # l'écran « Fichiers » : lister, détacher
-        root.include_router(build_preferences_router(Preferences(self.documents, file_service), self._settings))  # nom, logo, couleur de l'organisation
+        api.include_router(build_file_library_router(self.request_file_library, self._settings))  # l'écran « Fichiers » : lister, détacher
+        api.include_router(build_preferences_router(Preferences(self.documents, file_service), self._settings))  # nom, logo, couleur de l'organisation
         self.printer = PrintService(self.documents, file_service)
         # Les sauvegardes (process/sauvegarde.md) : les archives vivent dans le MÊME stockage que les fichiers, sous `backups/<tenant>`.
         self.backups = BackupService(self.documents, store, version=__version__, timezone=_timezone(block.get("timezone", "UTC")), logger=self.logger)
-        root.include_router(build_backups_router(self.backups, self._settings))
+        api.include_router(build_backups_router(self.backups, self._settings))
         self.request_printer = TenantServiceProxy(self.printer, self.documents)
-        root.include_router(build_print_router(self.request_printer, self._settings))  # imprimer : aperçu HTML et PDF (process/impression.md)
+        api.include_router(build_print_router(self.request_printer, self._settings))  # imprimer : aperçu HTML et PDF (process/impression.md)
+        root.include_router(api)
         root.include_router(build_public_files_router(file_service))  # servir : la signature de l'URL fait foi (pas de jeton dans une balise <img>)
         if desk.enabled:
             # Par référence FAIBLE : le routeur public survit à l'instance (FastAPI et xcore le gardent un temps), et une méthode liée
@@ -349,6 +354,7 @@ class Plugin(_MetaActions, _DocActions, _TagActions, _ShareActions, _ViewActions
             registry, self.logger, unique_check=self.documents.ensure_unique_clean, desk=desk_extensions,
             translations=self.documents.translations, flows=self.documents.flow_catalog,
         )
+        self.documents.translations.load_dir(self.ctx.name, Path(__file__).resolve().parent / "translations")  # les messages du moteur
         for i, d in enumerate(translation_dirs):
             self.documents.translations.load_dir(f"operator.{i}", Path(d).expanduser())
         # ...et lisent les documents d'un tenant en contexte système, pour vérifier ou rapporter (lecture seule).
@@ -382,14 +388,14 @@ class Plugin(_MetaActions, _DocActions, _TagActions, _ShareActions, _ViewActions
         # ligne `Backup` en « Échec », et réessayer produirait une seconde archive au lieu de reprendre la première.
         self.backups.jobs = self.jobs  # le service de tâches naît après le service de sauvegarde (motif de `documents.jobs`)
         self.jobs.register("system", "backup_now", self.backups.queued, max_attempts=1, timeout=3600.0)
-        root.include_router(build_jobs_router(self.jobs, self._settings))
+        root.include_router(build_jobs_router(self.jobs, self._settings), dependencies=spoken)
         # Clés d'API (apikeys.py) : la gestion en routes `/api-keys`, et le résolveur qui fait d'un `Bearer xdtk_…` un principal
         # sur TOUTES les routes HTTP (le `http_context` de chaque routeur passe par lui).
         self.api_keys = ApiKeyService(db, self._tables, caller=self.ctx.caller, plugin_name=self.ctx.name)
         register_api_key_resolver(self.api_keys.principal)
         # xcore 2.11 résout le principal au middleware, avant les routes : sans ce relais une clé serait refusée en 401.
         self._api_key_auth = install_api_key_auth_backend(self.api_keys.principal_by_token)
-        root.include_router(build_apikeys_router(self.api_keys, self._settings))
+        root.include_router(build_apikeys_router(self.api_keys, self._settings), dependencies=spoken)
         if jobs_block.get("enabled", True) is not False:
             self.jobs.start()  # c'est aussi la REPRISE : ce qu'un arrêt a laissé en cours repart ici
         # ...et y déclarent un canal de notification (WhatsApp…) : ce que la cloche reçoit, et ce que les règles leur adressent.

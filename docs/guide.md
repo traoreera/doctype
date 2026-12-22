@@ -324,8 +324,39 @@ xcore-doctype i18n ./app/* --lang fr                                        # to
 
 Un texte identique dans les deux langues se dit en l'écrivant (`Code: Code`). **La langue affichée** est celle que la personne a choisie
 (« Mon profil »), sinon celle de l'organisation (Paramètres › Général), sinon celle de l'installation (`doctype.language`, §1.5). Une
-organisation corrige aussi un libellé pour elle seule, à l'écran (Paramètres › Traductions). Les messages d'erreur du serveur sont en
-français seulement.
+organisation corrige aussi un libellé pour elle seule, à l'écran (Paramètres › Traductions). Les messages d'erreur ont
+leur propre catalogue, ci-dessous.
+
+#### Traduire ses messages d'erreur (`translations/errors/<langue>.yaml`)
+
+Un refus s'écrit dans le code, en français, sans fonction de traduction : `raise DocumentValidationError(f"{doctype} « {name} » introuvable")`.
+Le serveur traduit la phrase **finie** quand elle sort de l'API, dans la langue de la requête (`Accept-Language`). Le catalogue donne la
+phrase du code, chaque valeur insérée remplacée par un trou numéroté dans l'ordre :
+
+```yaml
+# translations/errors/en.yaml
+Titre obligatoire: Title required
+"{1} « {2} » introuvable": "{1:t} “{2}” not found"
+```
+
+`{2}` recopie la valeur, c'est une donnée. `{1:t}` la traduit aussi : le libellé d'un type ou d'un champ, un morceau de phrase qui a sa
+propre entrée, ou une liste de ceux-ci. Entre deux phrases qui conviennent, celle qui a le plus de texte fixe gagne. Une phrase sans entrée
+part en français. Le `code` de l'erreur ne change jamais : c'est lui qu'un programme lit. Une entrée fautive arrête le chargement.
+
+```bash
+xcore-doctype i18n ./mon_module --lang en --errors ./mon_module/src            # les phrases du code sans traduction, avec leur ligne
+xcore-doctype i18n ./mon_module --lang en --errors ./mon_module/src --stub     # un catalogue à compléter
+```
+
+Les écritures du Desk passent par l'API du moteur : rien d'autre à faire. Pour les **routes à vous**, branchez la même sortie :
+
+```python
+registry = self.get_service("doctype_registry")
+router = APIRouter(dependencies=[Depends(registry.localized_errors())])   # ce que vos routes refusent
+registry.translate_error("Titre obligatoire", "en")                       # une phrase que vous renvoyez vous-même
+```
+
+Un appel IPC rend toujours le message d'origine : c'est un autre plugin qui le lit.
 
 ### 2.5 Un gabarit d'impression (`print/standard.yaml`)
 
