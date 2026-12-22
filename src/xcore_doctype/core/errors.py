@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any
 
 
@@ -137,3 +138,8 @@ class InvalidDefinition(Exception):
 
 class ConfigurationError(Exception):
     """Déploiement inutilisable : levée au `on_load`, le plugin ne se charge pas."""
+
+
+def said(error: Mapping[str, Any]) -> str:
+    """Le message d'une faute de pydantic, sans le préfixe qu'il colle devant les nôtres (`raise ValueError("nombre attendu")`)."""
+    return str(error["msg"]).removeprefix("Value error, ")

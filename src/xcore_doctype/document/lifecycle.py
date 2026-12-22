@@ -350,7 +350,7 @@ class _Lifecycle:
         current, scope = await self._load_for_change(ctx, compiled, name, action)  # type: ignore[arg-type]
         source, target, hook = _TRANSITIONS[action]
         if current.docstatus != source:
-            raise InvalidDocStatus(f"{doctype} {name!r} est {STATUS_WORDS[current.docstatus]}")
+            raise InvalidDocStatus(f"{doctype} {name!r} : ce document est {STATUS_WORDS[current.docstatus]}")
         if current.version != version:
             raise VersionConflict(f"{doctype} {name!r} a été modifié (version attendue {version})")
         self._require_hooks(compiled)

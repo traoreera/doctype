@@ -21,6 +21,10 @@ Accès refusé: Access denied
 "{1} de {2} dépasse {3}": "{3} is exceeded by {1} of {2}"
 "Valeurs refusées : {1}": "Refused values: {1:t}"
 aucune ligne: no row
+"{1} {2} est verrouillé": "{1:t} {2} is locked"
+"{1}: champ inconnu {2}": "{1}: unknown field {2}"
+"Compte {1}": "Compte {1}"
+" ou ": " or "
 "ligne {1}": "row {1}"
 """
 
@@ -49,6 +53,13 @@ def tr(tmp_path):
     ("Accès refusé ; Client « A » introuvable\nAccès refusé", "Access denied; Client “A” not found\nAccess denied"),  # des refus joints par le code
     ("Client « A » introuvable ; Client « B » introuvable", "Client “A” not found; Client “B” not found"),
     ("Valeurs refusées : Client « A » introuvable ; Client « B » introuvable", "Refused values: Client “A” not found; Client “B” not found"),
+    ("Facture de vente FA-1 est verrouillé", "Sales Invoice FA-1 is locked"),  # une espace entre deux trous : le plus long libellé connu
+    ("- Client « A » introuvable\n- fields.2: aucune ligne", "- Client “A” not found\n- fields.2: no row"),
+    ("Schéma : a ; blocs.1: champ inconnu x", "Schéma : a; blocs.1: unknown field x"),  # un trou de tête n'avale pas ce qui précède
+    ("Valeurs refusées : « Emprunt » ou Facture de vente (Emprunt)", "Refused values: “Loan” or Sales Invoice (Loan)"),
+    ("Aucune ligne", "No row"),
+    ("Accès refusé.", "Access denied."),
+    ("Compte de créances", "Compte de créances"),  # trop générale : écrite en face d'elle-même, pas appliquée
     ("Bénin : Accès refusé", "Bénin: Access denied"),
     ("Bénin : autre ; suite", "Bénin : autre ; suite"),  # rien de traduit : rien ne bouge, pas même la ponctuation
     ("Accès refusé, demain", "Accès refusé, demain"),  # une virgule ne coupe pas une phrase entière
@@ -62,7 +73,7 @@ def test_a_finished_sentence_is_translated(tr, said, read):
 def test_what_a_user_typed_costs_nothing(tr):
     """La recherche est linéaire : une valeur faite pour égarer une expression régulière ne retient pas le serveur."""
     began = time.perf_counter()
-    for text in ("Valeurs refusées : " + " ; ".join("ligne « " * 5 for _ in range(90)), "« " * 1900 + "introuvable", " ; " * 1300, "x" * 10**6):
+    for text in ("Valeurs refusées : " + " ; ".join("ligne « " * 5 for _ in range(90)), "« " * 1900 + "introuvable", " ; " * 1300, "x" * 10**6, "a : " * 900, "a\n" * 1900, "a ; b, " * 550, "Valeurs refusées : " + "a ou " * 700):
         tr.error("en", text)
     assert time.perf_counter() - began < 1
 

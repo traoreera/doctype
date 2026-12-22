@@ -246,6 +246,12 @@ class TestCustomFields:
         with pytest.raises(ValidationFailed, match=why):
             await svc.save_form_override(WRITER, "Order", {"added": [spec]})
 
+    async def test_a_faulty_added_field_is_refused_with_its_cause(self, db, tables):
+        svc = service(registry(), db, tables)
+        with pytest.raises(ValidationFailed) as refused:
+            await svc.save_form_override(WRITER, "Order", {"added": [{"fieldname": "custom_s", "fieldtype": "Select"}]})
+        assert refused.value.code == "invalid_custom_field" and "custom_s" in str(refused.value)
+
     async def test_the_organisation_places_its_added_field_in_its_layout(self, db, tables):
         """Le Form Builder du Desk range un champ ajouté où on le dépose : la disposition de l'organisation peut le citer, comme un champ du
         type. Sans ça, il finissait toujours dans le dernier bloc, quoi qu'on fasse."""

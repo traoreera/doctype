@@ -12,7 +12,7 @@ from datetime import datetime, timezone, tzinfo
 from typing import Annotated, Any, Literal, Mapping, Sequence
 from pydantic import BaseModel, ConfigDict, Field as PydanticField, PrivateAttr, StringConstraints, TypeAdapter, ValidationError, model_validator
 from xcore_doctype.features.printing import print_document
-from xcore_doctype.core.errors import InvalidDefinition
+from xcore_doctype.core.errors import InvalidDefinition, said
 from xcore_doctype.features.notifications.notification_rules import SPECIALS, template_problems
 from xcore_doctype.core.schema import DECIMAL_TYPES, FILE_TYPES, PARENT_PREFIX, DocTypeDef
 
@@ -392,7 +392,7 @@ def parse_template(raw: object, *, source: str = "<gabarit>") -> PrintTemplate:
     try:
         return PrintTemplate.model_validate(dict(raw))
     except ValidationError as e:
-        lines = [f"  - {'.'.join(str(p) for p in err['loc']) or '(racine)'}: {err['msg']}" for err in e.errors()]
+        lines = [f"  - {'.'.join(str(p) for p in err['loc']) or '(racine)'}: {said(err)}" for err in e.errors()]
         raise InvalidDefinition(f"{source}: gabarit d'impression invalide\n" + "\n".join(lines)) from e
 
 

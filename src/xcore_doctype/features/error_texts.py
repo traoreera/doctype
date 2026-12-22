@@ -9,7 +9,9 @@ HTTP, d'après `<plugin>/translations/errors/<langue>.yaml` :
 - la clé est le texte du code, chaque valeur insérée remplacée par un trou numéroté dans l'ordre ;
 - la traduction place les trous où elle veut, ou les omet. `{2}` recopie la valeur telle quelle : c'est une donnée. `{1:t}` la traduit
   aussi : un morceau de phrase (une autre entrée du catalogue), le libellé d'un type ou d'un champ, ou une liste de ceux-ci ;
-- la phrase la plus précise gagne (le plus de texte fixe) ; sans entrée, le texte reste tel quel. Le `code` de l'erreur ne change jamais.
+- la phrase la plus précise gagne (le plus de texte fixe) ; sans entrée, le texte reste tel quel. Une phrase trop générale pour être
+  reconnue sans risque (« Compte {1} ») s'écrit en face d'elle-même : elle est vue, et n'est pas appliquée. Le `code` ne change jamais ;
+- un message qui en réunit plusieurs (« ; », une ligne chacun) se traduit phrase par phrase.
 
 La recherche est linéaire (des `str.find` successifs, jamais d'expression régulière) : une valeur vient d'un utilisateur.
 """
@@ -30,9 +32,12 @@ if TYPE_CHECKING:
     from xcore_doctype.features.translations import Translations
 
 HOLE = re.compile(r"\{(\d{1,2})(:t)?\}")
-JOINTS = ("\n", " ; ", "; ", " | ")
-SEPARATORS = (*JOINTS, ", ")
+JOINTS = ("\n", " ; ", "; ", " | ")  # ce qui sépare des phrases entières
+LISTED = (*JOINTS, ", ", " ou ", " et ", " — ", " : ")  # ce qui sépare les morceaux d'un trou `{n:t}`
+QUOTES = (("« ", " »", "“", "”"), ("“", "”", "“", "”"), ("'", "'", "'", "'"), ("(", ")", "(", ")"))
 MAX_MESSAGE = 4000  # au-delà, le message part tel quel
+MAX_LABEL_WORDS = 8
+MAX_PIECES = 60  # au-delà, une liste reste telle quelle : chaque morceau parcourt tout le catalogue
 MAX_DEPTH = 4  # un morceau traduit peut en contenir un autre
 MAX_TEXT = 2000
 
@@ -40,7 +45,7 @@ MAX_TEXT = 2000
 class Phrase:
     """Une entrée du catalogue, découpée une fois : les textes fixes de la clé, et la traduction en morceaux."""
 
-    __slots__ = ("literals", "parts", "weight")
+    __slots__ = ("literals", "parts", "spoken", "weight")
 
     def __init__(self, source: str, target: str) -> None:
         holes = HOLE.findall(source)
@@ -60,9 +65,12 @@ class Phrase:
             self.parts += [target[at:m.start()], (int(m[1]) - 1, bool(m[2]))]
             at = m.end()
         self.parts.append(target[at:])
+        said = {part[0] for part in self.parts if not isinstance(part, str) and part[1]}
+        self.spoken = [i in said for i in range(len(holes))]  # les trous que la traduction traduit aussi
 
     def match(self, text: str) -> list[str] | None:
-        """Les valeurs des trous, ou None. Chaque texte fixe se prend au plus tôt, le dernier à la fin."""
+        """Les valeurs des trous, ou None. Chaque texte fixe se prend au plus tôt, le dernier à la fin. Un trou qui ouvre la phrase, ou une
+        donnée, ne traverse pas une jointure : ce serait avaler la phrase d'avant."""
         first, last = self.literals[0], self.literals[-1]
         if len(text) < self.weight or not text.startswith(first) or not text.endswith(last):
             return None
@@ -73,15 +81,40 @@ class Phrase:
                 return None
             values.append(text[at:found])
             at = found + len(literal)
-        return [*values, text[at:end]] if at <= end else None
+        if at > end:
+            return None
+        values.append(text[at:end])
+        if not first.strip() and any(j in values[0] for j in (*JOINTS, " : ")):
+            return None
+        return None if any("\n" in v or " ; " in v for v, spoken in zip(values, self.spoken) if not spoken) else values
+
+    def resplit(self, values: list[str], known: Callable[[str], object]) -> list[str]:
+        """Deux trous que seule une espace sépare (« {type} {nom} ») : le premier prend le plus long libellé connu (« Facture de vente »)."""
+        for i, literal in enumerate(self.literals[1:-1]):
+            if literal != " " or not self.spoken[i]:
+                continue
+            words = f"{values[i]} {values[i + 1]}".split(" ")
+            for n in range(min(len(words) - 1, MAX_LABEL_WORDS), 0, -1):
+                if known(" ".join(words[:n])) is not None:
+                    values[i], values[i + 1] = " ".join(words[:n]), " ".join(words[n:])
+                    break
+        return values
 
 
 class Phrasebook:
     """Les phrases d'une langue, les plus précises d'abord ; les phrases sans trou se lisent directement."""
 
     def __init__(self, entries: Mapping[str, str]) -> None:
-        self.exact = {k: v for k, v in entries.items() if not HOLE.search(k)}
-        self.phrases = sorted((Phrase(k, v) for k, v in entries.items() if k not in self.exact), key=lambda p: -p.weight)
+        self.exact: dict[str, str] = {}
+        phrases: list[Phrase] = []
+        for source, target in entries.items():
+            # Un morceau se cherche sans ses espaces du bord (`_fragment` les remet).
+            for key, value in {source: target, source.strip(): target.strip()}.items():
+                if not HOLE.search(key):
+                    self.exact.setdefault(key, value)
+                elif key != value:
+                    phrases.append(Phrase(key, value))
+        self.phrases = sorted(phrases, key=lambda p: -p.weight)
 
     def find(self, text: str) -> str | tuple[Phrase, list[str]] | None:
         if (hit := self.exact.get(text)) is not None:
@@ -115,62 +148,93 @@ def read_errors(path: Path) -> dict[str, str]:
 
 
 def translate(book: Phrasebook | None, text: str, label: Callable[[str], str | None], depth: int = 0) -> str | None:
-    """La traduction de `text`, ou None s'il n'en a pas. `label` traduit un libellé de type ou de champ."""
+    """La traduction de `text`, UNE phrase, ou None s'il n'en a pas. `label` traduit un libellé de type ou de champ."""
     if book is None or not text.strip() or len(text) > MAX_MESSAGE or depth > MAX_DEPTH:
         return None
-    found = book.find(text)
-    if found is None or isinstance(found, str):
-        return found
-    phrase, values = found
-    return "".join(
-        part if isinstance(part, str) else _fragment(book, values[part[0]], label, depth + 1) if part[1] else values[part[0]]
-        for part in phrase.parts
-    )
-
-
-def _joined(book: Phrasebook, text: str, label: Callable[[str], str | None], depth: int = 0) -> str | None:
-    """Des phrases entières que le code a jointes. Avant la phrase unique : « Compte « A » introuvable ; Compte « B » introuvable » lui
-    ressemble, avec « A » introuvable ; Compte « B » pour valeur. Un seul morceau sans traduction, et ce n'en est pas une suite."""
-    for separator in JOINTS:
-        if separator in text and len(text) <= MAX_MESSAGE:
-            spoken = []
-            for piece in text.split(separator):
-                if (said := translate(book, piece, label, depth)) is None:
-                    break
-                spoken.append(said)
-            else:
-                return _join(separator, spoken)
-    return None
+    found, capital = book.find(text), False
+    if found is None and text[:1].isupper():  # « Les taxes » en tête d'une phrase, « les taxes » au catalogue
+        found, capital = book.find(text[:1].lower() + text[1:]), True
+    if found is None and text.endswith("."):  # le point que le code ajoute à la phrase
+        return None if (said := translate(book, text[:-1], label, depth + 1)) is None else f"{said}."
+    if found is None:
+        return None
+    if isinstance(found, str):
+        out = found
+    else:
+        phrase, values = found
+        values = phrase.resplit(values, lambda t: label(t) or book.exact.get(t))
+        out = "".join(
+            part if isinstance(part, str) else _fragment(book, values[part[0]], label, depth + 1) if part[1] else values[part[0]]
+            for part in phrase.parts
+        )
+    return out[:1].upper() + out[1:] if capital else out
 
 
 def _join(separator: str, pieces: list[str]) -> str:
     return separator.replace(" ;", ";").replace(" :", ":").join(pieces)
 
 
-def say(book: Phrasebook | None, text: str, label: Callable[[str], str | None]) -> str:
-    """Le message entier : des phrases jointes, une phrase, ou une suite dont une partie seulement se traduit. Sans traduction, tel quel."""
-    if book is None or len(text) > MAX_MESSAGE:
+def say(book: Phrasebook | None, text: str, label: Callable[[str], str | None], depth: int = 0) -> str:
+    """Le message entier : une phrase, ou plusieurs que le code a jointes. Ce qui n'a pas de traduction reste tel quel."""
+    if book is None or len(text) > MAX_MESSAGE or depth > MAX_DEPTH * 2 or any(text.count(j) > MAX_PIECES for j in JOINTS):
         return text
-    if (whole := _joined(book, text, label) or translate(book, text, label)) is not None:
-        return whole
-    for separator in (*JOINTS, " : "):  # « Burkina Faso : ce qui reste à faire »
+    # Une jointure d'abord : « Compte « A » introuvable ; Compte « B » introuvable » ressemble à UNE phrase, avec un drôle de nom. Mais une
+    # phrase contient parfois « ; » : elle passe avant si l'un des morceaux, seul, ne dit rien.
+    if (hit := book.exact.get(text)) is not None:
+        return hit
+    whole: str | None = None
+    for separator in JOINTS:
         if separator in text:
             pieces = text.split(separator)
-            spoken = [say(book, piece, label) for piece in pieces]
-            return text if spoken == pieces else _join(separator, spoken)
+            spoken = [say(book, piece, label, depth + 1) for piece in pieces]
+            if all(a != b or not a.strip() for a, b in zip(spoken, pieces)):
+                return _join(separator, spoken)
+            whole = translate(book, text, label)
+            return whole if whole is not None else text if spoken == pieces else _join(separator, spoken)
+    if (whole := translate(book, text, label)) is not None:
+        return whole
+    for mark in ("  - ", "- "):  # une ligne d'une liste de fautes
+        if text.startswith(mark):
+            return mark + say(book, text[len(mark):], label, depth + 1)
+    head, colon, tail = text.partition(" : ") if " : " in text else text.partition(": ")
+    if colon and (said := say(book, tail, label, depth + 1)) != tail:  # « Burkina Faso : ce qui reste à faire », « fields.3: la faute »
+        return f"{translate(book, head, label) or label(head) or head}: {said}"
     return text
 
 
 def _fragment(book: Phrasebook, text: str, label: Callable[[str], str | None], depth: int) -> str:
     """Un trou `{n:t}`. Le libellé AVANT les phrases : « Compte : Client » est un nom, pas une phrase à trous."""
     bare = text.strip()
-    if not bare:
+    if not bare or depth > MAX_DEPTH + 2 or any(bare.count(j) > MAX_PIECES for j in LISTED):
         return text
-    hit = book.exact.get(bare) or label(bare) or _joined(book, bare, label, depth) or translate(book, bare, label, depth)
+
+    def inner(piece: str) -> str:
+        return _fragment(book, piece, label, depth + 1)
+
+    hit = book.exact.get(bare) or label(bare)
     if hit is None:
-        for separator in SEPARATORS:
-            if separator in bare and depth <= MAX_DEPTH:
-                hit = _join(separator, [_fragment(book, piece, label, depth + 1) for piece in bare.split(separator)])
+        for separator in JOINTS:
+            if separator in bare:
+                pieces = bare.split(separator)
+                spoken = [inner(p) for p in pieces]
+                if all(a != b for a, b in zip(spoken, pieces)):
+                    hit = _join(separator, spoken)
+                break
+    hit = hit or translate(book, bare, label, depth)
+    for opening, closing, left, right in QUOTES:
+        if hit is None and bare.startswith(opening) and bare.endswith(closing) and closing not in bare[len(opening):-len(closing)]:
+            hit = left + inner(bare[len(opening):-len(closing)]) + right
+    for separator in LISTED:
+        if hit is None and separator in bare:
+            spoken = [inner(piece) for piece in bare.split(separator)]
+            if spoken != bare.split(separator) or separator not in (" ou ", " et "):
+                hit = _join(book.exact.get(separator, separator), spoken)
+    if hit is None and " " in bare:  # « Facture de vente FA-1 », « Facture de vente (Client) » : le libellé, puis ce qui le suit
+        words = bare.split(" ")
+        for n in range(min(len(words) - 1, MAX_LABEL_WORDS), 0, -1):
+            if (known := label(" ".join(words[:n]))) is not None:
+                rest = " ".join(words[n:])
+                hit = f"{known} {inner(rest) if rest.startswith('(') else rest}"
                 break
     return text if hit is None else text.replace(bare, hit, 1)
 

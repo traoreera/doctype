@@ -44,7 +44,7 @@ from xcore_doctype.features.dashboards import (
     SpacerBlock,
     WorkspaceBlock,
 )
-from xcore_doctype.core.errors import InvalidDefinition
+from xcore_doctype.core.errors import InvalidDefinition, said
 
 __all__ = [
     "ChartBlock", "ExtensionBlock", "HeaderBlock", "LinksCardBlock", "NumberCardBlock", "ParagraphBlock", "QuickListBlock", "ShortcutBlock", "SpacerBlock",
@@ -109,7 +109,7 @@ def _validated(model: type[BaseModel], raw: object, source: str, what: str) -> A
         lines = []
         for err in e.errors(include_url=False, include_input=False):
             where = ".".join(str(p) for p in err["loc"]) or "(racine)"
-            lines.append(f"  - {where}: {err['msg']}")
+            lines.append(f"  - {where}: {said(err)}")
         raise InvalidDefinition(f"{source}: {what} invalide\n" + "\n".join(lines)) from e
 
 
@@ -136,7 +136,7 @@ def parse_workspace(raw: object, *, source: str = "<espace>") -> WorkspaceDef:
         lines = []
         for err in e.errors(include_url=False, include_input=False):
             where = ".".join(str(p) for p in err["loc"]) or "(racine)"
-            lines.append(f"  - {where}: {err['msg']}")
+            lines.append(f"  - {where}: {said(err)}")
         raise InvalidDefinition(f"{source}: espace de travail invalide\n" + "\n".join(lines)) from e
 
 

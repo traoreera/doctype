@@ -182,7 +182,7 @@ class _Writes:
         if found.docstatus != expected_status:
             if locked:
                 raise DocumentLocked(f"{doctype} {name!r} est {STATUS_WORDS[found.docstatus]} : il n'est plus modifiable")
-            raise InvalidDocStatus(f"{doctype} {name!r} est {STATUS_WORDS[found.docstatus]}")
+            raise InvalidDocStatus(f"{doctype} {name!r} : ce document est {STATUS_WORDS[found.docstatus]}")
         raise VersionConflict(f"{doctype} {name!r} a été modifié (version attendue {expected_version})")
 
     async def delete(self, doctype: str, name: str, *, scope: Scope) -> bool:

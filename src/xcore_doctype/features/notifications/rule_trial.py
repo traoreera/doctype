@@ -24,7 +24,7 @@ if TYPE_CHECKING:
 async def choices(rules: NotificationRules, ctx: RequestContext) -> dict[str, Any]:
     """Ce que ce serveur sait envoyer, et si l'appelant a le droit de le régler. Une identité suffit : rien ici n'est un secret."""
     ctx.require_identity()
-    reason = rules.email_unavailable
+    reason = rules.email_unavailable and rules._docs.translations.error(ctx.language, rules.email_unavailable)
     return {
         "channels": [{"name": c["name"], "label": c["label"]} for c in (rules._channels.describe() if rules._channels is not None else [])],
         "email": {"available": reason is None, "reason": reason},
@@ -53,14 +53,14 @@ async def try_rule(rules: NotificationRules, ctx: RequestContext, data: Any, *, 
     out: dict[str, Any] = {
         "document": None, "matches": None, "reason": None, "recipients": [], "subject": "", "message": "", "link": None,
         "bell": bell and rules.bell_rings,
-        "email": {"asked": mail, "available": rules.email_unavailable is None, "reason": rules.email_unavailable},
+        "email": {"asked": mail, "available": rules.email_unavailable is None, "reason": rules.email_unavailable and documents.translations.error(ctx.language, rules.email_unavailable)},
         "channel": rule.get("plugin_channel") or None, "sent": False,
     }
     why = [] if rule.get("enabled") else ["La règle est désactivée : rien ne part tant qu'elle n'est pas active."]
     doc = await _document(documents, ctx, rule["document_type"], name)
     if doc is None:
         why.append(f"Aucun document « {target.label} » pour essayer la règle : créez-en un, puis recommencez.")
-        return {**out, "reason": " ".join(why)}
+        return {**out, "reason": " ".join(documents.translations.error(ctx.language, w) for w in why)}
 
     event = _simulated(rule, doc, ctx)
     out["document"] = {"doctype": doc["doctype"], "name": doc["name"]}
@@ -97,7 +97,7 @@ async def try_rule(rules: NotificationRules, ctx: RequestContext, data: Any, *, 
         out["sent"] = await _send_to_me(rules, ctx, rules._render(rule, event, members, [str(ctx.user_id)], target), event, mail=mail)
         if not out["sent"]:
             why.append("L'essai n'a pas pu vous être envoyé.")
-    out["reason"] = " ".join(why) or None
+    out["reason"] = " ".join(documents.translations.error(ctx.language, w) for w in why) or None
     return out
 
 

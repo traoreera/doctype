@@ -31,7 +31,7 @@ from typing import Annotated, Any, Literal, Mapping
 from pydantic import BaseModel, ConfigDict, StringConstraints, ValidationError
 from pydantic import Field as PydanticField
 
-from xcore_doctype.core.errors import InvalidDefinition
+from xcore_doctype.core.errors import InvalidDefinition, said
 from xcore_doctype.core.schema import DocTypeDef, parse_definition
 
 # Ce qu'un état peut porter. Fermé : chaque type ajouté ici doit avoir un rendu dans `printing._cell`.
@@ -115,7 +115,7 @@ def compile_source(raw: object, *, owner: str, source: str = "<état>") -> Print
     try:
         schema = DataSchema.model_validate(dict(raw))
     except ValidationError as e:
-        lines = [f"  - {'.'.join(str(p) for p in err['loc']) or '(racine)'}: {err['msg']}" for err in e.errors(include_url=False, include_input=False)]
+        lines = [f"  - {'.'.join(str(p) for p in err['loc']) or '(racine)'}: {said(err)}" for err in e.errors(include_url=False, include_input=False)]
         raise InvalidDefinition(f"{source}: schéma d'état invalide\n" + "\n".join(lines)) from e
     found = SOURCE_NAME.fullmatch(schema.name)
     if found is None:

@@ -36,6 +36,7 @@ from html.parser import HTMLParser
 from typing import Any, Callable, Iterator, Literal, get_args
 
 from pydantic import TypeAdapter, ValidationError
+from xcore_doctype.core.errors import said
 
 # Bornes : un gabarit reste un gabarit. 200 000 caractères tiennent dans un habillage (256 Kio).
 MAX_CONTENT = 200_000
@@ -421,7 +422,7 @@ def _embedded(raw: str, adapter: TypeAdapter[Any] | None, fault: Callable[[str],
     try:
         return adapter.validate_python(data)
     except ValidationError as e:
-        fault("bloc incorporé invalide : " + "; ".join(f"{'.'.join(str(p) for p in err['loc'])}: {err['msg']}" for err in e.errors()[:3]))
+        fault("bloc incorporé invalide : " + "; ".join(f"{'.'.join(str(p) for p in err['loc'])}: {said(err)}" for err in e.errors()[:3]))
         return None
 
 

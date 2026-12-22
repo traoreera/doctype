@@ -341,7 +341,9 @@ Titre obligatoire: Title required
 
 `{2}` recopie la valeur, c'est une donnée. `{1:t}` la traduit aussi : le libellé d'un type ou d'un champ, un morceau de phrase qui a sa
 propre entrée, ou une liste de ceux-ci. Entre deux phrases qui conviennent, celle qui a le plus de texte fixe gagne. Une phrase sans entrée
-part en français. Le `code` de l'erreur ne change jamais : c'est lui qu'un programme lit. Une entrée fautive arrête le chargement.
+part en français. Écrivez une phrase entière dans une f-string : un `.format()` à trous nommés ne se reconnaît pas, un mot seul que le code
+insère (`"soumis"`) a besoin de sa propre entrée, et une phrase presque sans texte fixe (« Compte {1} ») s'écrit en face d'elle-même, sinon elle
+traduirait à moitié d'autres messages. Le `code` de l'erreur ne change jamais : c'est lui qu'un programme lit. Une entrée fautive arrête le chargement.
 
 ```bash
 xcore-doctype i18n ./mon_module --lang en --errors ./mon_module/src            # les phrases du code sans traduction, avec leur ligne

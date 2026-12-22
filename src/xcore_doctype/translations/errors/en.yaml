@@ -1,6 +1,8 @@
 # Les messages d'erreur en anglais : phrase du code (valeurs insérées = {1}, {2}…) → traduction ({1:t} : la valeur se traduit aussi).
 ' (`!=` ne se dit pas sur une ligne : il faudrait « aucune ligne », pas « au moins une »)': ' (`!=` cannot be used on a row: it would have to mean “no row”, not “at least one”)'
+' et ': ' and '
 ' et {1} autres': ' and {1} others'
+' ou ': ' or '
 500 caractères au plus: 500 characters at most
 </{1}> ferme une balise qui n'est pas ouverte: </{1}> closes a tag that is not open
 '<div> : seulement un bloc incorporé (data-block) ou un saut de page (data-page-break)': '<div>: only an embedded block (data-block) or a page break (data-page-break)'
@@ -194,6 +196,7 @@ Première page seulement: First page only
   Scheduled date: {2}
 
   Rows attached: {3} of {4}'
+Rapport plugin inconnu: Unknown plugin report
 Rapport {1} introuvable: Report {1} not found
 Restaurer {label} depuis la corbeille: Restore {label} from the trash
 Réservé à qui peut modifier tous les documents du type: Reserved for those who can edit every document of this type
@@ -278,6 +281,7 @@ abandonnée après {1} essais interrompus: abandoned after {1} interrupted attem
 adresse e-mail attendue: expected an e-mail address
 adresse web attendue (http:// ou https://): expected a web address (http:// or https://)
 'allow_rename: n''a pas de sens avec {1} (le nom n''est pas libre)': 'allow_rename: makes no sense with {1} (the name is not free)'
+annulé: cancelled
 appel de plugin indisponible: plugin call unavailable
 archive illisible (zip invalide): the archive cannot be read (invalid zip)
 archive invalide: invalid archive
@@ -288,8 +292,10 @@ au moins une zone (left, center ou right): at least one zone (left, center or ri
 au plus {1} décimale{2}: at most {1} decimal{2}
 au plus {1} nœuds par organisation: at most {1} nodes per organisation
 au plus {1} onglets ({2}): at most {1} tabs ({2})
+aucun: none
 'aucun : aucun plugin chargé n''en déclare': 'none: no loaded plugin declares one'
 aucun nœud de l'organisation pour cette action: no node of the organisation for this action
+aucune: none
 'automations.{1}.on: événements sans doublons': 'automations.{1}.on: events must not be repeated'
 'automations.{1}.set: champ inconnu {2}': 'automations.{1}.set: unknown field {2}'
 'automations.{1}.set: type {2} refusé pour {3}': 'automations.{1}.set: type {2} refused for {3}'
@@ -310,6 +316,7 @@ aucun nœud de l'organisation pour cette action: no node of the organisation for
 balise </{1}> sans ouverture: tag </{1}> without an opening tag
 balise <{1}/> mal formée: malformed tag <{1}/>
 balise <{1}> jamais fermée: tag <{1}> never closed
+balise interdite <{1}>: tag not allowed <{1}>
 balise tronquée ou « < » brut: truncated tag or raw “<”
 'blob manquant dans l''archive : {1}/{2}': 'blob missing from the archive: {1}/{2}'
 'bloc incorporé : data-block est imbriqué trop profondément': 'embedded block: data-block is nested too deeply'
@@ -319,6 +326,7 @@ balise tronquée ou « < » brut: truncated tag or raw “<”
 'bloc qui vise un DocType inconnu : {1}': 'block that targets an unknown DocType: {1}'
 'bloc qui vise {1} : c''est un DocType enfant': 'block that targets {1}: it is a child DocType'
 'bloc qui vise {1} : c''est un DocType enfant (ses lignes n''ont pas de liste)': 'block that targets {1}: it is a child DocType (its rows have no list)'
+brouillon: draft
 'bucket inconnu {1} (permis : {2})': 'unknown bucket {1} (allowed: {2})'
 'c''est un DocType de lignes (ses lignes se compilent avec chaque parent) : étendez le parent': 'it is a row DocType (its rows are compiled with each parent): extend the parent'
 c'est un DocType virtuel (ses documents vivent chez sa source): it is a virtual DocType (its documents live in its source)
@@ -327,8 +335,10 @@ ce n'est pas une archive .xdtbk: this is not an .xdtbk archive
 ce plugin l'étend déjà (une extension par DocType): this plugin already extends it (one extension per DocType)
 ? 'cette archive est celle de l''organisation {1}, pas de {2} : confirmez la reprise d''une archive d''une autre organisation pour la restaurer ici'
 : 'this archive belongs to organisation {1}, not {2}: to restore it here, confirm that you want to use an archive from another organisation'
+champ: field
 champ Select, Link, Boolean, Date, ou docstatus / owner / creation / modified: Select, Link, Boolean or Date field, or docstatus / owner / creation / modified
 'champ ajouté invalide : {1}': 'invalid added field: {1:t}'
+champ inconnu {1}: unknown field {1}
 'champ obligatoire manquant : {1}': 'missing required field: {1}'
 'champ(s) inconnu(s) : {1}': 'unknown field(s): {1}'
 ? 'champs Link invalides :
@@ -345,6 +355,7 @@ clés textuelles attendues: expected text keys
 'code-barres Code 39 attendu : chiffres, majuscules et - . espace $ / + %': 'expected a Code 39 barcode: digits, capital letters and - . space $ / + %'
 'code-barres {1} attendu : {2} chiffres': 'expected a barcode of type {1}: {2} digits'
 'columns: la somme des largeurs dépasse 100 %': 'columns: the widths add up to more than 100%'
+commentaire interdit: comments are not allowed
 commentaire introuvable: comment not found
 condition trop imbriquée (maximum {1} niveaux): condition nested too deeply (maximum {1} levels)
 condition trop longue (maximum {1} caractères): condition too long (maximum {1} characters)
@@ -409,7 +420,9 @@ déclaration interdite: declaration not allowed
 décrire un nœud d'automatisation demande le droit de déployer des automatisations: describing an automation node requires the permission to deploy automations
 définition invalide: invalid definition
 délai dépassé: timed out
+en lecture: can view
 en écriture: can edit
+enfant: child
 'ensure : donnez la clé du document, `unique=<champ>` OU `name=`': 'ensure: give the key of the document, `unique=<field>` OR `name=`'
 'ensure : la clé {1} doit être renseignée': 'ensure: the key {1} must be filled in'
 ? 'ensure : {1}.{2} n''est pas un champ `unique: true` — sans contrainte en base, deux tâches simultanées créeraient deux documents'
@@ -417,6 +430,7 @@ en écriture: can edit
 entier attendu: expected an integer
 entier trop grand (±{1} au plus): integer too large (at most ±{1})
 espace {1} introuvable: workspace {1} not found
+est désactivé dans cette organisation: is disabled in this organisation
 'every : de {1} à {2} secondes': 'every: {1} to {2} seconds'
 'fichier absent du stockage : {1} ({2}) — la sauvegarde serait incomplète': 'file missing from storage: {1} ({2}) — the backup would be incomplete'
 'fieldname dupliqué : {1}': 'duplicate fieldname: {1}'
@@ -437,6 +451,7 @@ espace {1} introuvable: workspace {1} not found
 'fields.{1}.read_only: un habillage ne le verrouille pas ({2})': 'fields.{1}.read_only: a customisation does not lock it ({2:t})'
 'fields.{1}.{2}: du texte non vide': 'fields.{1}.{2}: non-empty text'
 'fields.{1}: `{2}` n''est pas permis dans une extension (il changerait ce que fait le DocType de son propriétaire)': 'fields.{1}: `{2}` is not allowed in an extension (it would change how its owner''s DocType behaves)'
+'fields.{1}: champ inconnu': 'fields.{1}: unknown field'
 'fields.{1}: clés inconnues {2}': 'fields.{1}: unknown keys {2}'
 'fields.{1}: doit être un objet': 'fields.{1}: must be an object'
 'fields.{1}: le nom d''un champ ajouté commence par {2} (le plugin qui l''apporte)': 'fields.{1}: the name of an added field starts with {2} (the plugin that brings it)'
@@ -453,11 +468,15 @@ filtre invalide sur {1}: invalid filter on {1}
 filtres JSON appliqués à la recherche: JSON filters applied to the search
 fin de condition attendue: expected the end of the condition
 fin de la condition: end of the condition
+flottant: a float
 fonction inconnue {1}: unknown function {1}
 'format d''archive inconnu : {1} (attendu {2})': 'unknown archive format: {1} (expected {2})'
+gabarit d'impression: print template
 'gabarit d''impression : le corps doit être un objet': 'print template: the body must be an object'
 'gabarit d''impression invalide : {1}': 'invalid print template: {1:t}'
+gabarit en brouillon: draft template
 gabarit fabriqué de {1}: generated template of {1:t}
+habillage d'automate: workflow customisation
 'habillage d''automate : `states` et `added` sont des listes': 'workflow customisation: `states` and `added` are lists'
 'habillage d''automate : `transitions` doit être un objet {action: retouches}': 'workflow customisation: `transitions` must be an object {action: tweaks}'
 'habillage d''automate : clé inconnue {1} (seuls {2})': 'workflow customisation: unknown key {1} (only {2})'
@@ -465,9 +484,11 @@ gabarit fabriqué de {1}: generated template of {1:t}
 'habillage d''automate : {1} transitions retouchées au plus': 'workflow customisation: {1} tweaked transitions at most'
 'habillage d''automate : {1} états et {2} transitions ajoutés au plus': 'workflow customisation: {1} states and {2} transitions added at most'
 'habillage d''automate invalide : {1}': 'invalid workflow customisation: {1:t}'
+habillage d'espace: workspace customisation
 'habillage d''espace : `name` et `schema_version` viennent de la cible, pas du corps': 'workspace customisation: `name` and `schema_version` come from the target, not from the body'
 'habillage d''espace : le corps doit être un objet': 'workspace customisation: the body must be an object'
 'habillage d''espace invalide : {1}': 'invalid workspace customisation: {1:t}'
+habillage d'impression: print customisation
 habillage de formulaire: form customisation
 'habillage de formulaire : `added` doit être une liste': 'form customisation: `added` must be a list'
 'habillage de formulaire : `fields` doit être un objet': 'form customisation: `fields` must be an object'
@@ -505,6 +526,7 @@ identifiant de fichier attendu (téléversez le fichier d'abord): expected a fil
 'image_field: champ inconnu {1}': 'image_field: unknown field {1}'
 'image_field: {1} est un {2}, il faut une Image': 'image_field: {1} is of type {2}, it must be an Image'
 inconnu (enregistrez-le avant celui-ci): is unknown (register it before this one)
+instruction interdite: instructions are not allowed
 is_default doit être un booléen: is_default must be a boolean
 'istable: {1} est un champ Table, les tables imbriquées ne sont pas prises en charge': 'istable: {1} is a Table field, nested tables are not supported'
 'istable: {1} est un champ {2} : les fichiers ne sont pas pris en charge dans les lignes d''une table': 'istable: {1} is a field of type {2}: files are not supported in the rows of a table'
@@ -531,6 +553,7 @@ la colonne: the column
 la contribution d'espace: the workspace contribution
 la ligne {1} n'existe pas dans {2} {3}: line {1} does not exist in {2:t} {3}
 la règle ne désigne personne: the rule names nobody
+la règle écarte l'auteur du document: the rule leaves out the document's author
 la source de ce DocType a répondu de travers: the source of this DocType gave an unusable answer
 la source de ce DocType est indisponible: the source of this DocType is unavailable
 la source de ce DocType ne répond pas: the source of this DocType is not responding
@@ -543,6 +566,7 @@ la traduction cite le trou {{1}}, que la clé n'a pas: the translation cites hol
 label doit être un texte de 1 à 140 caractères: label must be text of 1 to 140 characters
 'langue inconnue : {1} (permises : {2})': 'unknown language: {1} (allowed: {2})'
 'layout.{1}.columns.{2}: une liste de champs non vide': 'layout.{1}.columns.{2}: a non-empty list of fields'
+'layout.{1}: champ inconnu {2}': 'layout.{1}: unknown field {2}'
 'layout.{1}: champ placé deux fois {2}': 'layout.{1}: field placed twice {2}'
 'layout.{1}: entre 1 et 4 colonnes': 'layout.{1}: between 1 and 4 columns'
 'layout.{1}: le champ caché {2} ne peut pas être placé': 'layout.{1}: the hidden field {2} cannot be placed'
@@ -604,6 +628,7 @@ manifest.json invalide: manifest.json is invalid
 'mode : {1}': 'mode: {1}'
 mode développeur désactivé: developer mode is off
 'module {1} est un namespace réservé d''auth : les grants déduits ne pourraient pas être déclarés': 'module {1} is a namespace reserved by auth: the derived grants could not be declared'
+n'est pas membre de cette organisation: is not a member of this organisation
 'n''est pas un DocType enfant (`istable: true`)': 'is not a child DocType (`istable: true`)'
 'names : une liste d''au plus {1} noms': 'names: a list of at most {1} names'
 'names : une liste de 1 à {1} noms': 'names: a list of 1 to {1} names'
@@ -640,6 +665,7 @@ offset doit être un entier positif ou nul: offset must be a positive integer or
 'options.{1}.{2}: texte de 1 à 80 caractères': 'options.{1}.{2}: text of 1 to 80 characters'
 'options.{1}.{2}: valeur déjà présente': 'options.{1}.{2}: value already present'
 'options.{1}: au plus 100 valeurs texte': 'options.{1}: at most 100 text values'
+'options.{1}: champ Select inconnu': 'options.{1}: unknown Select field'
 opérateur inconnu {1}: unknown operator {1}
 'opérateur {1} impossible sur une étiquette (permis : {2})': 'operator {1} cannot be used on a tag (allowed: {2})'
 'opérateur {1} impossible sur {2} (permis : {3}){4}': 'operator {1} cannot be used on {2} (allowed: {3:t}){4:t}'
@@ -705,6 +731,7 @@ secondes entières attendues (la date-heure est stockée à la seconde): expecte
 secret de 1 à {1} caractères attendu: expected a secret of 1 to {1} characters
 secret illisible: the secret cannot be read
 secret illisible (la clé a changé ?): the secret cannot be read (has the key changed?)
+section interdite: sections are not allowed
 ? 'section xflow du plugin {1} :
 
   {2}'
@@ -718,6 +745,8 @@ seuls des littéraux sont permis dans une liste: only literals are allowed in a 
 'single: un document unique n''est pas `submittable` (il n''y en a qu''un, on le modifie)': 'single: a single document is not `submittable` (there is only one, it is edited)'
 'single: un document unique ne se supprime pas, `permissions.restore` n''a pas de sens': 'single: a single document cannot be deleted, `permissions.restore` makes no sense'
 'single: un seul document, pas de Kanban, de calendrier, de Gantt ni d''arbre': 'single: there is only one document, so no Kanban, calendar, Gantt or tree'
+sortie: output
+soumis: submitted
 'source: {1} ({2}) n''a pas de sens pour un DocType virtuel': 'source: {1} ({2}) makes no sense for a virtual DocType'
 'source: {1} est un Password : la source garde ses propres secrets': 'source: {1} is a Password: the source keeps its own secrets'
 'source: {1} est un champ {2} : pas de fichier dans un DocType virtuel': 'source: {1} is a field of type {2}: no files in a virtual DocType'
@@ -806,6 +835,7 @@ une valeur unique (ou qui nomme le document) ne se devine pas: a unique value (o
 une étiquette est un texte: a tag must be text
 une étiquette fait de 1 à {1} caractères: a tag is 1 to {1} characters long
 une étiquette ne contient ni virgule, ni caractère de contrôle ou invisible: a tag contains no comma and no control or invisible character
+unique: single
 'users : une liste de 1 à {1} membres': 'users: a list of 1 to {1} members'
 valeur JSON attendue: expected a JSON value
 valeur hors limites: value out of range
@@ -821,6 +851,7 @@ valeur trop grande ({1} chiffres au plus, décimales comprises): value too large
 'views.tree.parent: {1} est un Link vers {2}, il faut un Link vers {3}': 'views.tree.parent: {1} is a Link to {2}, it must be a Link to {3}'
 'views.{1}: champ inconnu {2}': 'views.{1}: unknown field {2}'
 'views.{1}: {2} est un {3}, il faut {4}': 'views.{1}: {2} is of type {3}, it must be {4:t}'
+virtuel: virtual
 vue {1} indisponible pour {2}: view {1} is not available for {2}
 vue {1} introuvable: view {1} not found
 'workflow.states: deux états portent le même nom': 'workflow.states: two states have the same name'
@@ -845,12 +876,15 @@ vue {1} introuvable: view {1} not found
 '{1} : `{2}` : un texte de plus de {3} caractères': '{1}: `{2}`: a text longer than {3} characters'
 '{1} : `{2}` : {3} → {4} — deux textes non vides': '{1}: `{2}`: {3} → {4} — two non-empty texts'
 '{1} : `{2}` doit être un dictionnaire texte → traduction': '{1}: `{2}` must be a dictionary of text → translation'
+'{1} : champ inconnu {2}': '{1}: unknown field {2}'
 '{1} : choisissez le droit qui ouvre cette transition': '{1:t}: choose the permission that opens this transition'
+'{1} : la valeur du champ {2} existe déjà hors de votre périmètre': '{1:t}: the value of field {2:t} already exists outside your scope'
 '{1} : la valeur {2} existe déjà hors de votre périmètre': '{1:t}: the value of {2} already exists outside your scope'
 '{1} : le DocType {2} n''a pas de champ {3}': '{1}: the DocType {2} has no field {3}'
 '{1} : un catalogue a `messages` (et éventuellement `context`), rien d''autre': '{1}: a catalogue has `messages` (and optionally `context`), nothing else'
 '{1} : un catalogue d''erreurs est un dictionnaire phrase → traduction': '{1}: an error catalogue is a dictionary of sentence → translation'
 '{1} : un catalogue se nomme d''après sa langue (fr.yaml, en.yaml)': '{1}: a catalogue is named after its language (fr.yaml, en.yaml)'
+'{1} : un montant, un nombre à décimales, un tableau ou un champ secret ne peut pas servir de condition': '{1:t}: an amount, a decimal number, a table or a secret field cannot be used in a condition'
 '{1} : une liste d''au plus {2} étiquettes': '{1}: a list of at most {2} tags'
 '{1} : {2} caractères au plus': '{1}: {2} characters at most'
 '{1} : {2} doit être un texte (Text ou Select), pas un {3}': '{1}: {2} must be text (Text or Select), not {3}'
@@ -883,6 +917,7 @@ vue {1} introuvable: view {1} not found
 '{1} doit être un texte': '{1} must be text'
 ? '{1} déclare des hooks `action:` (plugins sandboxés, hors transaction) : un hook ne l''écrit pas dans sa transaction, écrivez-le par l''API'
 : '{1:t} declares `action:` hooks (sandboxed plugins, outside the transaction): a hook cannot write it in its transaction, write it through the API'
+'{1} est désactivé dans l''organisation': '{1} is disabled in the organisation'
 '{1} est en lecture seule : on ne le crée pas ici': '{1:t} is read-only: it cannot be created here'
 '{1} est en lecture seule : on ne le modifie pas ici': '{1:t} is read-only: it cannot be changed here'
 '{1} est en lecture seule : on ne le supprime pas ici': '{1:t} is read-only: it cannot be deleted here'
@@ -947,6 +982,7 @@ vue {1} introuvable: view {1} not found
 '{1} vous a assigné {2} {3}': '{1} assigned you {2:t} {3}'
 '{1} vous a mentionné dans {2} {3}': '{1} mentioned you in {2:t} {3}'
 '{1} {2} (aperçu).pdf': '{1:t} {2} (preview).pdf'
+'{1} {2} : ce document est {3}': '{1:t} {2}: this document is {3:t}'
 '{1} {2} : ce nom est repris par un autre document, renommez-le avant de restaurer': '{1:t} {2}: another document now has this name, rename it before restoring'
 '{1} {2} : un document plus récent de ce nom a été supprimé après celui-ci ; restaurez ou purgez d''abord celui-là': '{1:t} {2}: a more recent document with this name was deleted after this one; restore or purge that one first'
 '{1} {2} a déjà été amendé': '{1:t} {2} has already been amended'
@@ -955,7 +991,6 @@ vue {1} introuvable: view {1} not found
 '{1} {2} a été modifié pendant la suppression': '{1:t} {2} was changed during the deletion'
 '{1} {2} est dans l''état {3}': '{1:t} {2} is in state {3}'
 '{1} {2} est dans l''état {3}, pas {4}': '{1:t} {2} is in state {3}, not {4}'
-'{1} {2} est {3}': '{1:t} {2} is {3:t}'
 '{1} {2} est {3} : ce lien n''accepte pas cet état': '{1:t} {2} is {3:t}: this link does not accept this state'
 '{1} {2} est {3} : il faut qu''il soit {4} pour en créer un {5}': '{1:t} {2} is {3:t}: it must be in the “{4:t}” state to create {5:t} from it'
 '{1} {2} est {3} : il n''est plus modifiable': '{1:t} {2} is {3:t}: it can no longer be changed'
@@ -966,20 +1001,25 @@ vue {1} introuvable: view {1} not found
 '{1} {2} introuvable': '{1:t} {2} not found'
 '{1} {2} ne convient pas ici': '{1:t} {2} is not suitable here'
 '{1} {2} ne remplit pas la condition de {3}': '{1:t} {2} does not meet the condition of {3}'
+'{1} {2} {3} par {4}': '{1} {2} {3} par {4}'
 '{1} étendu par {2}': '{1:t} extended by {2}'
 '{1} étiquettes au plus par document': '{1} tags at most per document'
+'{1}.cancel_ignores: DocType inconnu {2}': '{1}.cancel_ignores: unknown DocType {2}'
 '{1}.cancel_ignores: {2} n''est pas soumettable, il ne bloque jamais une annulation': '{1}.cancel_ignores: {2} is not submittable, it never blocks a cancellation'
 '{1}.cancel_ignores: {2} ne cite pas {3} (ni Link ni DynamicLink)': '{1}.cancel_ignores: {2} does not cite {3} (neither Link nor DynamicLink)'
 '{1}.condition : une expression est attendue': '{1:t}.condition: an expression is expected'
 '{1}.condition: une expression est attendue (pour la retirer, retirez la clé)': '{1:t}.condition: an expression is expected (to remove it, remove the key)'
 '{1}.flow : l''application lance déjà {2} après cette transition': '{1:t}.flow: the application already starts {2} after this transition'
+'{1}.flow : nom d''automatisation invalide ({2})': '{1}.flow: invalid automation name ({2})'
 '{1}.not_owner: le type l''impose déjà': '{1:t}.not_owner: the type already requires it'
 '{1}.{2} doit porter un code de devise (Text, Select ou Link), pas un {3}': '{1}.{2} must hold a currency code (Text, Select or Link), not {3}'
 '{1}.{2} n''est pas un champ Decimal ou Currency : il ne se somme pas': '{1}.{2} is not a Decimal or Currency field: it cannot be summed'
 '{1}.{2} n''est pas un champ Image ou Attach': '{1}.{2} is not an Image or Attach field'
 '{1}.{2} ne regroupe pas une somme : il faut un champ {3}': '{1}.{2} cannot group a sum: the field must be of type {3}'
 '{1}.{2}.{3} lit {4}, réservé en lecture : la table {5} doit l''être au moins autant (`permissions.read` parmi : {6})': '{1}.{2}.{3} reads {4}, which is read-restricted: the table {5} must be at least as restricted (`permissions.read` among: {6})'
+'{1}.{2}.{3}: colonne inconnue': '{1}.{2}.{3}: unknown column'
 '{1}.{2}.{3}: currency_from {4} : sur le parent {5}, {6}': '{1}.{2}.{3}: currency_from {4}: on the parent {5}, {6:t}'
+'{1}.{2}: DocType cible inconnu {3}': '{1}.{2}: unknown target DocType {3}'
 '{1}.{2}: DynamicLink : l''option {3} de {4} n''est pas un DocType chargé': '{1}.{2}: DynamicLink: the option {3} of {4} is not a loaded DocType'
 '{1}.{2}: DynamicLink : {3} est un DocType enfant, on ne peut pas le citer': '{1}.{2}: DynamicLink: {3} is a child DocType, it cannot be cited'
 ? '{1}.{2}: `target_status` peut viser {3}, qui n''est jamais soumettable : aucun document ne satisfera jamais cette contrainte'
@@ -1206,9 +1246,13 @@ vue {1} introuvable: view {1} not found
 '{{ {1} }} : variable inconnue ({2} ou doc.<champ>)': '{{ {1} }}: unknown variable ({2} or doc.<field>)'
 « < » brut interdit (écrivez &lt;): a raw “<” is not allowed (write &lt;)
 « {1} » est un mot réservé: “{1}” is a reserved word
+? 'À la création, l''auteur est la personne qui fait le changement : cochez « Prévenir aussi la personne qui fait le changement ».'
+: 'On creation, the author is the person making the change: tick “Also notify the person making the change”.'
+À la création, personne n'est encore assigné.: On creation, nobody is assigned yet.
 Écrire à quelqu'un sans partir d'un document est réservé aux administrateurs: Only administrators can write to someone without starting from a document
 'État imprimable {1} inconnu (déclarez-le : doctype_registry.load_print_sources)': 'Unknown printable report {1} (declare it: doctype_registry.load_print_sources)'
 Événement inconnu: Unknown event
+à la création, personne n'est encore assigné: on creation, nobody is assigned yet
 'état ajouté {1} : {2}': 'added state {1}: {2:t}'
 état de {1}: printable report of {1}
 'état {1} : un état soumis ou annulé demande un type soumettable': 'state {1}: a submitted or cancelled state needs a submittable type'

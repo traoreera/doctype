@@ -96,7 +96,8 @@ def stub(texts: Sequence[str], *, errors: bool = False) -> str:
 # (un accent, un mot que l'anglais n'écrit pas ainsi), ou tout texte qu'un `raise` ou une clé `msg` / `message` / `reason` porte.
 
 FRENCH = re.compile(
-    r"[àâçéèêëîïôùûœÀÂÇÉÈÊÎÔÙŒ«»]|\b(?:le|la|les|un|une|des|du|de|au|aux|dans|pour|par|sur|avec|sans|est|sont|son|sa|ses|cette|ce|qui|que|et|ou|pas|doit|aucun)\b",
+    r"[àâçéèêëîïôùûœÀÂÇÉÈÊÎÔÙŒ«»]|\b(?:[ldnj]|qu)['’]\w|\b(?:le|la|les|un|une|des|du|de|au|aux|dans|pour|par|sur|avec|sans|est|sont|son|sa|ses|cette|ce|qui|que|et|ou|pas|"
+    r"doit|aucune?|sous|jours?|lignes?|inconnue?|interdite?|invalide|attendue?s?|absente?|champs?|habillage|gabarit|bonjour|connexion|brouillon|soumise?|retard)\b",
     re.IGNORECASE,
 )
 CSS = re.compile(r"[a-z-]+:[^;{} ]+;[a-z-]+:")  # une feuille de style

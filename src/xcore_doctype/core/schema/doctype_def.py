@@ -17,7 +17,7 @@ from pydantic import (
 from pydantic import Field as PydanticField
 
 from xcore_doctype.features.dashboards import VIEW_NAMES, ViewsDef, check_views, default_dashboard
-from xcore_doctype.core.errors import InvalidDefinition
+from xcore_doctype.core.errors import InvalidDefinition, said
 from xcore_doctype.core.naming import SeriesPattern
 
 from xcore_doctype.core.schema.blocks import (
@@ -493,5 +493,5 @@ def parse_definition(raw: Any, *, source: str = "<définition>", stored: bool = 
         lines = []
         for err in e.errors(include_url=False, include_input=False):
             where = ".".join(str(p) for p in err["loc"]) or "(racine)"
-            lines.append(f"  - {where}: {err['msg']}")
+            lines.append(f"  - {where}: {said(err)}")
         raise InvalidDefinition(f"{source}: définition invalide\n" + "\n".join(lines)) from e

@@ -37,7 +37,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError, model_validator
 
-from xcore_doctype.core.errors import InvalidDefinition
+from xcore_doctype.core.errors import InvalidDefinition, said
 
 FIELD_TYPES = ("text", "longtext", "email", "number", "boolean", "select", "date")
 _NAME = r"^[a-z][a-z0-9_]{0,59}$"
@@ -129,7 +129,7 @@ def parse_section(owner: str, raw: Any) -> XflowSection:
     try:
         section = XflowSection.model_validate(raw)
     except ValidationError as e:
-        lines = [f"{'.'.join(str(p) for p in err['loc']) or 'xflow'} : {err['msg']}" for err in e.errors()]
+        lines = [f"{'.'.join(str(p) for p in err['loc']) or 'xflow'} : {said(err)}" for err in e.errors()]
         raise InvalidDefinition(f"section xflow du plugin {owner} :\n" + "\n".join(lines)) from None
     problems: list[str] = []
     actions = [n.action for n in section.nodes]
@@ -195,7 +195,7 @@ def parse_org_node(raw: Any) -> OrgFlowNode:
     try:
         return OrgFlowNode.model_validate(raw)
     except ValidationError as e:
-        lines = [f"{'.'.join(str(p) for p in err['loc']) or 'nœud'} : {err['msg']}" for err in e.errors()]
+        lines = [f"{'.'.join(str(p) for p in err['loc']) or 'nœud'} : {said(err)}" for err in e.errors()]
         raise InvalidDefinition("nœud d'automatisation :\n" + "\n".join(lines)) from None
 
 
