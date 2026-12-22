@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import StepPanel from '@/components/flow/StepPanel.vue'
 import { actionOf, withAction } from '@/lib/flowactions'
 import { flowProblems, readFlow, stepSummary } from '@/lib/flowgraph'
+import Select from 'primevue/select'
 import { mountWith, unmountAll } from './views-fixtures'
 
 afterEach(() => {
@@ -53,6 +54,15 @@ describe('le geste « Prévenir quelqu’un » d’une automatisation', () => {
     expect(last().users).toEqual(['bob@acme.test', '{{ trigger.user }}', ''])
     await w.find('[data-testid="fl-cite"] input').setValue(false)
     expect(last()).toEqual({ users: ['bob@acme.test', '{{ trigger.user }}'], message: 'Relisez' })
+  })
+
+  it('revalider le geste déjà choisi ne rattache pas le document qu’on a retiré', () => {
+    const { w, last } = panel({ users: ['bob'], message: 'x' })
+    const gestures = w.findAllComponents(Select).find((s) => s.props('modelValue') === 'notify')!
+    gestures.vm.$emit('update:modelValue', 'notify')
+    expect(w.emitted('patch')).toBeUndefined()
+    gestures.vm.$emit('update:modelValue', 'assign')
+    expect(last().assignee).toBe('bob')
   })
 
   it('sans document cité, aucun document n’est demandé ; le cocher cite celui du déclencheur', async () => {
