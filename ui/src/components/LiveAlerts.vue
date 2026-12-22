@@ -30,14 +30,16 @@ interface Alert extends ToastMessageOptions {
 interface Slot<T> {
   items: T[]
   toast: Alert | null
+  /** Combien de `items` cette alerte montre : le reste est arrivé onglet caché, et attend encore. */
+  shown: number
 }
 
 const toast = useToast()
 const store = useNotifications()
 const services = useServices()
 const follow = useFollowNotification()
-const bell: Slot<AuthNotification> = { items: [], toast: null }
-const texts: Slot<RealtimeMessage> = { items: [], toast: null }
+const bell: Slot<AuthNotification> = { items: [], toast: null, shown: 0 }
+const texts: Slot<RealtimeMessage> = { items: [], toast: null, shown: 0 }
 
 const excerpt = (text: string): string => {
   const points = [...text.trim()]
@@ -47,6 +49,7 @@ const excerpt = (text: string): string => {
 function show(slot: Slot<unknown>, alert: Omit<Alert, 'group' | 'severity' | 'closable'>): void {
   const before = slot.toast
   slot.toast = { ...alert, group: GROUP, severity: 'info', closable: true }
+  slot.shown = slot.items.length
   if (before) toast.remove(before)
   toast.add(slot.toast)
 }
@@ -55,13 +58,19 @@ function drop(slot: Slot<unknown>): void {
   const before = slot.toast
   slot.toast = null
   slot.items = []
+  slot.shown = 0
   if (before) toast.remove(before)
 }
 
-/** Fermée ou expirée : la prochaine arrivée repart de zéro. (Celle qu'on vient de remplacer passe aussi par ici : elle n'est déjà plus la nôtre.) */
+/** Fermée ou expirée : ce qu'elle montrait est vu, la prochaine arrivée repart de là. (Celle qu'on vient de remplacer passe aussi par ici : elle n'est déjà plus la nôtre.) */
 function gone(e: { message: ToastMessageOptions }): void {
   const id = (e.message as { id?: unknown }).id
-  for (const slot of [bell, texts]) if (slot.toast && (slot.toast as { id?: unknown }).id === id) drop(slot)
+  for (const slot of [bell, texts] as Slot<unknown>[]) {
+    if (!slot.toast || (slot.toast as { id?: unknown }).id !== id) continue
+    slot.toast = null
+    slot.items = slot.items.slice(slot.shown)
+    slot.shown = 0
+  }
 }
 
 function showBell(): void {

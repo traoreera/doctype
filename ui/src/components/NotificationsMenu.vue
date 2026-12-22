@@ -6,7 +6,7 @@ import { useFollowNotification } from '@/composables/useFollowNotification'
 import { lazyView } from '@/lib/lazyview'
 import { useServices } from '@/lib/services'
 import { t } from '@/i18n'
-import { relativeTime } from '@/lib/format'
+import { asUtc, relativeTime } from '@/lib/format'
 import type { AuthNotification } from '@/lib/xauth'
 import { decodeEntities, safeTarget, useNotifications } from '@/stores/notifications'
 
@@ -94,7 +94,7 @@ async function follow(n: AuthNotification): Promise<void> {
           <button type="button" class="notif-body" :disabled="!safeTarget(n.link) && n.is_read" @click="follow(n)">
             <strong>{{ decodeEntities(n.title) }}</strong>
             <span v-if="n.message" class="notif-message">{{ decodeEntities(n.message) }}</span>
-            <time class="desk-muted">{{ relativeTime(n.created_at) }}</time>
+            <time class="desk-muted">{{ relativeTime(asUtc(n.created_at) ?? '') }}</time>
           </button>
           <Button icon="pi pi-times" text rounded size="small" severity="secondary" :aria-label="t.notifications.dismiss" data-testid="notification-dismiss" @click="store.dismiss(n.id)" />
         </li>
