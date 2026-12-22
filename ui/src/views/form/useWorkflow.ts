@@ -64,7 +64,7 @@ export function useWorkflow(page: FormState) {
     const { target, here } = anchor()
     try {
       const moved = await api.transition(target.doctype, rec.name, action.action, rec.version)
-      notify.success(action.action)
+      notify.success(actionLabel(m, action.action))
       if (!here()) return // la transition est faite, mais l'utilisateur est déjà ailleurs : on ne touche pas à ce qu'il regarde
       init(m, moved, undefined, true)
       await loadFlow()

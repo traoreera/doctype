@@ -498,6 +498,23 @@ describe('FormView : workflow', () => {
     expect(w.find('[data-testid="status"]').text()).toBe('À approuver')
   })
 
+  it('une transition réussie se dit avec le libellé traduit du bouton, pas avec le code de l’action', async () => {
+    const translated = { ...FLOW, action_labels: { Soumettre: 'Envoyer pour accord' } }
+    const { w, router } = setup({
+      meta: vi.fn(async () => translated),
+      get: vi.fn(async () => ({ ...rec('Leave Request', 'CG-1', {}), workflow_state: 'Brouillon' })),
+      transitions: vi.fn(async () => ({ state: 'Brouillon', docstatus: 0, version: 1, transitions: [{ action: 'Soumettre', to: 'À approuver', docstatus: 0 }] })),
+      transition: vi.fn(async () => ({ ...rec('Leave Request', 'CG-1', {}, 2), workflow_state: 'À approuver' })),
+    })
+    await router.push('/app/Leave Request/CG-1')
+    await flushPromises()
+    expect(w.find('[data-testid="flow-Soumettre"]').text()).toBe('Envoyer pour accord')
+    await w.find('[data-testid="flow-Soumettre"]').trigger('click')
+    await asked[0]!.accept!()
+    await flushPromises()
+    expect(toasts.summaries()).toEqual(['Envoyer pour accord'])
+  })
+
   /** Une transition partie de CG-1 et encore sans réponse, alors que l'utilisateur est déjà sur CG-2. */
   async function leftDuringTransition() {
     const played = deferred<DocRecord>()
