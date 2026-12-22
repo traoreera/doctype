@@ -34,13 +34,18 @@ export function oauthCalls({ transport, config, host, pendingRefresh, mfaToken, 
     return /^https?:\/\//i.test(base) ? base : `${globalThis.location.origin}${base}`
   }
 
+  /** Où le fournisseur ramène vers une page du Desk (`/settings/~account`). `null` en bureau : son lien profond ne porte que la connexion. */
+  function oauthReturnTo(route: string): string | null {
+    return host.oauth.redirect ? null : `${deskBase()}/desk/#${route}`
+  }
+
   /** L'URL d'autorisation d'un fournisseur, à ouvrir par le navigateur ; `null` si le serveur refuse la cible de retour. */
   async function oauthAuthorizeUrl(provider: string): Promise<string | null> {
     const url = authUrl(config.loginUrl, `oauth/${encodeURIComponent(provider)}/authorize`)
     if (!url) return null
     const state = randomState()
     host.flow.set(OAUTH_STATE_KEY, state)
-    const query = `?redirect=${encodeURIComponent(host.oauth.redirect ?? `${deskBase()}/desk/#/oauth`)}&app_state=${encodeURIComponent(state)}`
+    const query = `?redirect=${encodeURIComponent(host.oauth.redirect ?? oauthReturnTo('/oauth')!)}&app_state=${encodeURIComponent(state)}`
     const res = await reach(() => transport.request({ method: 'GET', url: `${url}${query}`, headers: { Accept: 'application/json' } }))
     if (res === 'offline') return null
     const body = res.json as { auth_url?: unknown } | null
@@ -63,7 +68,7 @@ export function oauthCalls({ transport, config, host, pendingRefresh, mfaToken, 
     // côtés : sans connexion en cours ici, ou sans `app_state` rendu, ce n'est pas notre retour. Le navigateur garde sa tolérance.
     if (host.oauth.strict && (!expected || text('app_state') !== expected)) return failed(t.login.oauthState)
     if (expected && text('app_state') && text('app_state') !== expected) return failed(t.login.oauthState)
-    if (text('error')) return failed(t.login.oauthFailed)
+    if (text('error')) return failed(text('error') === 'oauth_account_exists' ? t.login.oauthAccountExists : t.login.oauthFailed)
     if (text('mfa_required') === 'true') {
       if (!text('mfa_token')) return failed(t.login.mfaRequired)
       mfaToken.value = text('mfa_token')
@@ -96,5 +101,5 @@ export function oauthCalls({ transport, config, host, pendingRefresh, mfaToken, 
     return String(reply.body.onboarding ?? '') === 'true' ? { status: 'onboarding' } : { status: 'ok' }
   }
 
-  return { oauthProviders, oauthAuthorizeUrl, oauthPending, completeOAuth }
+  return { oauthProviders, oauthReturnTo, oauthAuthorizeUrl, oauthPending, completeOAuth }
 }

@@ -3,6 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import PrimeVue from 'primevue/config'
 import ConfirmationService from 'primevue/confirmationservice'
 import { ConfirmationEventBus } from 'primevue'
+import ToastEventBus from 'primevue/toasteventbus'
 import ToastService from 'primevue/toastservice'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
@@ -91,6 +92,41 @@ describe('Mon compte : la suite', () => {
     const none = setup(AccountSettings, base())
     await flushPromises()
     expect(none.find('[data-testid="linked-none"]').exists()).toBe(true)
+  })
+
+  describe('lier un fournisseur', () => {
+    const transport = { request: async () => ({ status: 200, json: { providers: ['github', 'microsoft'] } }) }
+    const page = async (auth: Api, at = '/settings/~account') => {
+      const r = router()
+      await r.push(at)
+      const services = provide(auth)
+      Object.assign(services[SERVICES as symbol] as object, { transport })
+      const w = mount(AccountSettings as never, { attachTo: document.body, global: { plugins: [PrimeVue, ToastService, ConfirmationService, createPinia(), r], provide: services } }) as unknown as VueWrapper
+      await flushPromises()
+      return { w, r }
+    }
+
+    it('propose ceux qui ne le sont pas encore, et part chez le fournisseur en demandant à revenir ici', async () => {
+      const linkedAccounts = async () => [{ provider: 'github', provider_email: null, provider_name: null, provider_avatar: null, linked_at: '2026-10-01T00:00:00Z' }]
+      const linkProviderUrl = vi.fn(async () => 'https://login.test/')
+      const leave = vi.spyOn(globalThis.location, 'assign').mockImplementation(() => undefined)
+      const { w } = await page(base({ linkedAccounts, linkProviderUrl }))
+      expect(w.find('[data-testid="link-github"]').exists()).toBe(false)
+      await click(w, 'link-microsoft')
+      expect(linkProviderUrl).toHaveBeenCalledWith('microsoft', `${globalThis.location.origin}/app/xcore-doctype/desk/#/settings/~account`)
+      expect(leave).toHaveBeenCalledWith('https://login.test/')
+    })
+
+    it.each([
+      ['success=true&provider=github', 'est lié'],
+      ['error=oauth_callback_failed', 'n’a pas abouti'],
+    ])('au retour (%s), le résultat se dit une fois et quitte l’adresse', async (query, said) => {
+      const seen: string[] = []
+      ToastEventBus.on('add', (m: { detail?: string; summary?: string }) => seen.push(`${m.summary ?? ''} ${m.detail ?? ''}`))
+      const { r } = await page(base(), `/settings/~account?${query}`)
+      expect(seen.join()).toContain(said)
+      expect(r.currentRoute.value.fullPath).toBe('/settings/~account')
+    })
   })
 
   it('les invitations reçues mènent à l’écran d’invitation avec leur jeton', async () => {

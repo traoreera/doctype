@@ -284,6 +284,15 @@ export class XauthClient extends ApiClient {
     return this.call('GET', '/oauth/me/accounts')
   }
 
+  /**
+   * L'adresse du fournisseur à ouvrir pour LIER son compte au mien. xauth prend l'identité de la session, jamais celle du paramètre : il ne
+   * sert qu'à demander une liaison plutôt qu'une connexion.
+   */
+  async linkProviderUrl(provider: string, redirect: string): Promise<string> {
+    const params = new URLSearchParams({ link_user_id: 'me', redirect })
+    return (await this.call<{ auth_url: string }>('GET', `/oauth/${enc(provider)}/authorize`, { params })).auth_url
+  }
+
   async unlinkProvider(provider: string): Promise<void> {
     await this.call('DELETE', `/oauth/${enc(provider)}/unlink`)
   }

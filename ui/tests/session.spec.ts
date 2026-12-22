@@ -454,6 +454,12 @@ describe('inscription, mot de passe, invitations, OAuth, organisations', () => {
     expect(sessionStorage.getItem('xdt.desk.oauth')).toBeNull()
   })
 
+  it('OAuth : un compte porte déjà cette adresse → le refus dit comment entrer', async () => {
+    const { session } = setup()
+    expect(await session.completeOAuth({ error: 'oauth_account_exists' })).toMatchObject({ status: 'error', message: expect.stringContaining('mot de passe') })
+    expect(await session.completeOAuth({ error: 'oauth_callback_failed' })).toMatchObject({ status: 'error', message: expect.stringContaining('échoué') })
+  })
+
   it('OAuth : plusieurs organisations → le choix est demandé, sans adopter de session', async () => {
     const { session } = setup()
     const tenants = btoa(JSON.stringify([{ id: 'a', name: 'Acme' }, { id: 'b', slug: 'beta' }, { name: 'sans id' }]))
