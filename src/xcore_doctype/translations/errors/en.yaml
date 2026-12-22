@@ -29,6 +29,10 @@ Aucun document {1} ne s'appelle {2}: No {1:t} document is called {2}
 'Aucun plugin ne fournit le canal « {1} » (disponibles : {2})': 'No plugin provides the channel “{1}” (available: {2:t})'
 'Aucun secret enregistré : saisissez-le': 'No secret saved: enter it'
 'Aucun serveur d''e-mail (SMTP) n''est configuré : les messages ne partent pas': 'No e-mail server (SMTP) is configured: messages are not sent'
+'aucune base SQLite ou PostgreSQL dans services.databases : rien à sauvegarder': 'no SQLite or PostgreSQL database in services.databases: nothing to back up'
+'base {1} (PostgreSQL) : je ne remplace pas une base de serveur moi-même. Serveur arrêté, lancez : pg_restore --clean --if-exists --no-owner --dbname="$DATABASE_URL" {2}': 'database {1} (PostgreSQL): a server database is not replaced automatically. With the server stopped, run: pg_restore --clean --if-exists --no-owner --dbname="$DATABASE_URL" {2}'
+'base {1} copiée et vérifiée': 'database {1} copied and checked'
+'cette instance tournait avec {1}, puis relancez le serveur': 'this instance was running with {1}, then restart the server'
 'Cette sauvegarde demande la dernière version du plugin `system` : relancez `xcore-doctype upgrade`': 'This backup needs the latest version of the `system` plugin: run `xcore-doctype upgrade`'
 'CSV illisible (ligne {1}) : {2}': 'The CSV cannot be read (line {1}): {2}'
 Canal du plugin seul: Plugin channel only
@@ -67,6 +71,7 @@ Colonne en double: Duplicate column
 Créer/modifier {label}: Create/edit {label}
 Créés par mois: Created per month
 'Des documents se trouvent encore dans : {1} — faites-les d''abord passer dans un autre état': 'Some documents are still in: {1}. Move them to another state first'
+'disque presque plein : il reste {1} Mo dans {2}, il en faut environ {3}': 'disk almost full: {1} MB left in {2}, about {3} needed'
 'DocType inconnu (son plugin doit être chargé avant : `requires`)': 'unknown DocType (its plugin must be loaded first: `requires`)'
 'DocType inconnu : {1}': 'Unknown DocType: {1}'
 DocType {1} introuvable: DocType {1} not found
@@ -94,6 +99,8 @@ Il faut un champ texte ou lien de ce type (qui contient l'e-mail ou l'identifian
 'Image attendue : PNG, JPEG, GIF ou WebP (le contenu est vérifié, pas le nom)': 'Expected an image: PNG, JPEG, GIF or WebP (the content is checked, not the name)'
 Indiquez de 1 à {1} adresses distinctes, séparées par une virgule: Give 1 to {1} different addresses, separated by a comma
 Indiquez exactement un membre fixe ou un champ destinataire: 'Give exactly one of the two: a fixed member or a recipient field'
+'instance sauvegardée dans {1} ({2} Mo) : elle contient vos secrets et vos données, gardez-la en lieu sûr': 'instance backed up in {1} ({2} MB): it holds your secrets and your data, keep it somewhere safe'
+'integration.yaml est introuvable dans {1}, le dossier où le serveur est lancé': 'integration.yaml was not found in {1}, the folder the server is started from'
 Inutile de partager un document avec soi-même: There is no need to share a document with yourself
 JSON imbriqué trop profondément: JSON nested too deeply
 JSON trop gros ({1} octets au plus): JSON too large (at most {1} bytes)
@@ -111,9 +118,15 @@ L'impression PDF demande le paquet « {1} » (pip install {2}): PDF printing nee
 L'intervalle doit être compris entre 1 et 365: The interval must be between 1 and 365
 L'objet doit faire de 1 à 160 caractères, sans retour à la ligne: The subject must be 1 to 160 characters long, with no line break
 L'occurrence récurrente a disparu: The recurring occurrence has disappeared
+'l''état actuel n''a pas pu être sauvegardé ({1}) : sa base est mise de côté': 'the current state could not be backed up ({1}): its database is set aside'
+'la base {1} de {2} est abîmée : rien n''a été changé': 'database {1} of {2} is damaged: nothing was changed'
+'la base {1} n''existe pas encore ({2}) : rien à copier': 'database {1} does not exist yet ({2}): nothing to copy'
+'la base {1} n''a pas pu être sauvegardée : {2}': 'database {1} could not be backed up: {2}'
 La bibliothèque d'envoi d'e-mails n'est pas installée sur ce serveur: The e-mail sending library is not installed on this server
 La cloche est coupée dans la configuration du serveur.: The bell is switched off in the server configuration.
 La condition n'est pas remplie par {1}.: '{1} does not meet the condition.'
+'la copie de la base {1} dans {2} est abîmée': 'the copy of database {1} in {2} is damaged'
+'la copie de la base {1} est abîmée': 'the copy of database {1} is damaged'
 La création a échoué; vérifiez la règle et ses données.: The creation failed; check the rule and its data.
 La création de l'occurrence doit être transactionnelle: The occurrence must be created in a transaction
 La langue doit être un code de deux lettres, par exemple `fr` ou `en`: The language must be a two-letter code, for example `fr` or `en`
@@ -169,6 +182,7 @@ Les données du document récurrent sont introuvables: The data of the recurring
 'Les données ne suivent pas le schéma de l''état {1} : {2}': 'The data does not follow the schema of the printable report {1}: {2:t}'
 Les données à créer doivent être un objet: The data to create must be an object
 Les e-mails des règles sont coupés dans la configuration du serveur: Rule e-mails are switched off in the server configuration
+'les fichiers déposés vivent dans un stockage distant ({1}) : ils ne sont pas dans cette sauvegarde': 'uploaded files live in a remote storage ({1}): they are not in this backup'
 Les filtres doivent respecter les filtres déclarés par le rapport: The filters must follow the filters declared by the report
 Les tâches de fond ne sont pas disponibles sur cette installation: Background jobs are not available on this installation
 'Les tâches de fond ne tournent pas sur ce serveur : la sauvegarde ne peut pas être déposée': 'Background jobs do not run on this server: the backup cannot be queued'
@@ -187,6 +201,7 @@ Par état: By status
 Permission utilisateur incohérente: Inconsistent user permission
 'Personne n''est prévenu : cochez l''auteur ou les personnes assignées, nommez un champ ou des membres': 'Nobody is notified: tick the author or the assignees, name a field or members'
 'Personne ne serait prévenu : {1}.': 'Nobody would be notified: {1:t}.'
+'pg_dump est introuvable : installez le client PostgreSQL pour sauvegarder la base {1}': 'pg_dump was not found: install the PostgreSQL client to back up database {1}'
 Première page seulement: First page only
 'RLS actif : nommez l''organisation (tenant) à contrôler': 'RLS is active: name the organisation (tenant) to check'
 ? 'Rapport : {1}
@@ -202,6 +217,7 @@ Première page seulement: First page only
 Rapport plugin inconnu: Unknown plugin report
 Rapport {1} introuvable: Report {1} not found
 Restaurer {label} depuis la corbeille: Restore {label} from the trash
+'réglages, plugins et fichiers remis ({1})': 'settings, plugins and files put back ({1})'
 Réservé à qui peut modifier tous les documents du type: Reserved for those who can edit every document of this type
 Seule une tâche échouée se relance: Only a failed job can be run again
 Somme: Sum
@@ -221,6 +237,7 @@ Un ou plusieurs rapports n'ont pas pu être envoyés: One or more reports could 
 Un type de document connu, dont les documents sont gardés ici: A known document type whose documents are kept here
 Un type de document connu, dont les documents sont gardés ici (ni réglage, ni type virtuel, ni table enfant): A known document type whose documents are kept here (not a setting, a virtual type or a child table)
 Une assignation cible un DocType stocké, non unique, et pas une règle d'assignation: An assignment targets a stored DocType that is neither a single document nor an assignment rule
+'une autre version d''xcore-doctype, que rien ne notait : réinstallez celle que vous aviez': 'another version of xcore-doctype, which nothing recorded: install the one you had'
 Une condition ne peut pas lire un champ réservé: A condition cannot read a reserved field
 Une définition d'organisation doit appartenir au module `custom`: An organisation definition must belong to the module `custom`
 Une définition de DocType de l'organisation est invalide: A DocType definition of the organisation is invalid
@@ -879,6 +896,7 @@ vue {1} introuvable: view {1} not found
 'write : vrai ou faux': 'write: true or false'
 ? 'xcore-doctype exige une base asynchrone : dans integration.yaml, utilisez `type: sqlite+aio` avec une URL `sqlite+aiosqlite://...` (ou `postgresql+aio` avec `postgresql+asyncpg://...`). Le type `sqlite`/`postgresql` seul est l''adaptateur synchrone.'
 : 'xcore-doctype requires an asynchronous database: in integration.yaml, use `type: sqlite+aio` with a `sqlite+aiosqlite://...` URL (or `postgresql+aio` with `postgresql+asyncpg://...`). The type `sqlite`/`postgresql` alone is the synchronous adapter.'
+'xcore-doctype {1} : réinstallez-le (pip install "xcore-doctype=={2}")': 'xcore-doctype {1}: install it again (pip install "xcore-doctype=={2}")'
 'xflow : nom de plugin invalide ({1})': 'xflow: invalid plugin name ({1})'
 '{1} : DocType inconnu': '{1:t}: unknown DocType'
 '{1} : YAML invalide ({2})': '{1}: invalid YAML ({2})'
@@ -927,11 +945,14 @@ vue {1} introuvable: view {1} not found
 '{1} doit être un texte': '{1} must be text'
 ? '{1} déclare des hooks `action:` (plugins sandboxés, hors transaction) : un hook ne l''écrit pas dans sa transaction, écrivez-le par l''API'
 : '{1:t} declares `action:` hooks (sandboxed plugins, outside the transaction): a hook cannot write it in its transaction, write it through the API'
+'{1} est dans {2}, qui fait partie de la sauvegarde : choisissez un autre dossier (--to)': '{1} is inside {2}, which is part of the backup: choose another folder (--to)'
 '{1} est désactivé dans l''organisation': '{1} is disabled in the organisation'
 '{1} est en lecture seule : on ne le crée pas ici': '{1:t} is read-only: it cannot be created here'
 '{1} est en lecture seule : on ne le modifie pas ici': '{1:t} is read-only: it cannot be changed here'
 '{1} est en lecture seule : on ne le supprime pas ici': '{1:t} is read-only: it cannot be deleted here'
+'{1} est introuvable : disque débranché, ou dossier à créer ?': '{1} was not found: is the disk unplugged, or the folder still to be created?'
 '{1} est obligatoire': '{1:t} is required'
+'{1} est occupée ({2}) : arrêtez le serveur, puis recommencez': '{1} is busy ({2}): stop the server, then try again'
 '{1} est réservé en lecture (`permissions.read`) : une condition de transition le révélerait': '{1} is read-restricted (`permissions.read`): a transition condition would reveal it'
 '{1} est un DocType enfant (ses lignes n''ont ni liste ni agrégat)': '{1} is a child DocType (its rows have no list and no aggregate)'
 '{1} est un DocType virtuel (source externe) : un hook n''y écrit pas dans sa transaction, écrivez-le par l''API': '{1:t} is a virtual DocType (external source): a hook cannot write to it in its transaction, write to it through the API'
@@ -970,6 +991,7 @@ vue {1} introuvable: view {1} not found
 '{1} n''est pas une transition de {2} dans cette organisation': '{1} is not a transition of {2:t} in this organisation'
 ? '{1} ne peut pas enregistrer de résultat : `record` n''existe que pour `after_submit` et `after_cancel`, qui n''ont plus de transaction. Dans un hook qui en a une, écrivez par `event.tx`'
 : '{1} cannot record a result: `record` exists only for `after_submit` and `after_cancel`, which no longer have a transaction. In a hook that has one, write through `event.tx`'
+'{1} n''est pas une sauvegarde d''instance ({2})': '{1} is not an instance backup ({2})'
 '{1} ne peut pas servir dans une condition': '{1} cannot be used in a condition'
 '{1} ne peut pas servir dans une condition (table, secret, JSON ou décimal)': '{1} cannot be used in a condition (table, secret, JSON or decimal)'
 '{1} ne porte pas d''étiquettes (document unique ou type virtuel)': '{1:t} does not carry tags (single document or virtual type)'
@@ -1260,6 +1282,7 @@ vue {1} introuvable: view {1} not found
 : 'On creation, the author is the person making the change: tick “Also notify the person making the change”.'
 À la création, personne n'est encore assigné.: On creation, nobody is assigned yet.
 Écrire à quelqu'un sans partir d'un document est réservé aux administrateurs: Only administrators can write to someone without starting from a document
+'état actuel gardé dans {1}': 'current state kept in {1}'
 'État imprimable {1} inconnu (déclarez-le : doctype_registry.load_print_sources)': 'Unknown printable report {1} (declare it: doctype_registry.load_print_sources)'
 Événement inconnu: Unknown event
 à la création, personne n'est encore assigné: on creation, nobody is assigned yet

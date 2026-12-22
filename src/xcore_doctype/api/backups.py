@@ -90,7 +90,11 @@ def build_backups_router(backups: BackupService, settings: ContextSettings, *, i
         et des chemins du serveur : réservé à l'administrateur de la plateforme."""
         if not ctx.permissions & {PLATFORM_ADMIN, settings.cross_tenant_grant}:
             _raise(PermissionDenied())
-        return {"nightly": instance()}
+        found = instance()
+        for part in (found or {}).get("failure"), (found or {}).get("copy"):  # les raisons sont écrites la nuit, sans lecteur : sa langue se sait ici
+            if part and part.get("error"):
+                part["error"] = backups.said(ctx, part["error"])
+        return {"nightly": found}
 
     @router.delete("/backups/{name}")
     async def purge_backup(name: str, ctx: RequestContext = Depends(ctx_dep)):

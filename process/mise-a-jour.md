@@ -26,6 +26,23 @@ Elle contient ce que l'archive d'une ORGANISATION (`sauvegarde.md`) n'a pas : le
 de signature. C'est elle qui sert après un sinistre. Elle contient donc des SECRETS : lisible du seul propriétaire, ignorée de Git. Gardez-en
 une copie sur une autre machine : un disque perdu emporte aussi le dossier `sauvegardes/`. Rien ne supprime les anciennes.
 
+## 1 bis. Chaque nuit, toute seule
+
+`doctype.nightly_backup: { at: "02:30", keep: 7 }`, que `install` et `upgrade` ajoutent (`false` l'arrête ; le paquet lancé tel quel depuis ce
+dépôt n'en fait pas). Le serveur fait lui-même la sauvegarde ci-dessus, en marche :
+
+- **À l'heure de l'installation** (`timezone`), et rattrapée deux minutes après le démarrage si la machine était éteinte : une seule, même après
+  plusieurs jours. Un seul processus la fait par machine.
+- **Les `keep` dernières nuits restent.** Celles faites à la main ou par une mise à jour ne s'effacent jamais.
+- **Sept nuits prennent la place d'une** pour les fichiers : un fichier inchangé est le MÊME sur le disque d'une sauvegarde à l'autre (lien
+  physique). Les bases, elles, se copient en entier chaque fois.
+- **`copy_to`** la recopie dans un dossier qui EXISTE déjà : un autre disque, un partage réseau monté. S'il manque, on le dit et on n'écrit
+  surtout pas à côté. Sans lui, l'écran prévient que tout est sur le même disque.
+- **Un échec se voit** : l'écran « Sauvegardes » montre à l'administrateur de la plateforme la dernière réussie, la prochaine et la raison d'un échec.
+  Cinq essais au plus par jour, à une heure d'écart. Un disque presque plein est refusé AVANT de le remplir.
+
+Ce qui manque encore : une alerte par e-mail en cas d'échec, et l'envoi direct vers un stockage distant (s3).
+
 ## 2. La mise à jour
 
 1. **Sauvegarder.** Si cela échoue (disque plein, `pg_dump` absent), rien n'est changé. `--no-backup` s'en passe.
@@ -34,11 +51,13 @@ une copie sur une autre machine : un disque perdu emporte aussi le dossier `sauv
    - la version et la borne d'xcore, qui appartiennent au paquet ;
    - une clé, un droit ou une permission que le paquet a gagnés depuis ; `default_roles` sur un droit qui ne l'avait pas ;
    - les plugins de la plateforme dans les `allowed_callers` d'`auth` ;
-   - dans `integration.yaml` : le claim et les chemins publics de la tenancy, l'attente de SQLite.
+   - dans `integration.yaml` : le claim et les chemins publics de la tenancy, l'attente de SQLite, et le bus du temps réel (`ext.pubsub`) :
+     par le Redis déjà configuré, sinon en mémoire, ce qui suppose un seul processus serveur (`doctor` prévient à plusieurs).
 4. **Vérifier** (`doctor`). Un point en erreur rend le code 1.
 
 Règles :
-- **On ajoute, on ne remplace pas.** Une valeur que l'opérateur a écrite reste, même différente de celle du paquet. Le bloc `doctype:` n'est jamais touché.
+- **On ajoute, on ne remplace pas.** Une valeur que l'opérateur a écrite reste, même différente de celle du paquet. Le bloc `doctype:`
+  ne reçoit qu'un réglage, proposé une fois : `nightly_backup`.
 - **Les commentaires et la mise en forme restent.** PyYAML dit où finit chaque valeur : on insère du texte à cet endroit, puis on RELIT ; si le
   résultat n'est pas exactement celui voulu, le fichier reste et la commande dit la ligne à ajouter.
 - **Un ajout ne se fait qu'une fois** (`app/.xcore-doctype.json`) : une ligne retirée exprès après coup reste retirée.

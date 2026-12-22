@@ -27,7 +27,8 @@ def instance(tmp_path, *, db="sqlite+aio", main_py=GOOD_MAIN, tenancy=None, stri
     config = {
         "app": {"plugin_prefix": "/app"},
         "plugins": {"directory": directory, "strict_trusted": strict},
-        "services": {"databases": {"default": {"type": db, "url": "sqlite+aiosqlite:///./xcore.db"}}},
+        "services": {"databases": {"default": {"type": db, "url": "sqlite+aiosqlite:///./xcore.db"}},
+                     "extensions": {"pubsub": {"module": "xcore_doctype.ext.pubsub.service:PubSubClient", "config": {"provider": "memory"}}}},
     }
     if tenancy is not None:
         config["tenancy"] = {"enabled": tenancy, **({"isolate_db": isolate} if isolate is not None else {})}

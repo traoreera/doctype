@@ -263,6 +263,10 @@ class BackupService:
             candidate += timedelta(days=1)
         return local >= candidate
 
+    def said(self, ctx: RequestContext, message: str) -> str:
+        """Un message écrit en français, dans la langue de qui le lit."""
+        return self._documents.translations.error(ctx.language, message)
+
     # ── Relire, restaurer, purger ────────────────────────────
     async def download(self, ctx: RequestContext, name: str) -> tuple[str, bytes]:
         """Le contenu scellé d'une archive, et son nom de fichier. Lire l'archive demande de lire la ligne `Backup`."""

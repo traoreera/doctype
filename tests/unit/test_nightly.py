@@ -14,6 +14,7 @@ import sqlite3
 import time
 from contextlib import closing
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -23,6 +24,7 @@ from xcore_doctype import cli
 from xcore_doctype.core.errors import ConfigurationError
 from xcore_doctype.features.instance import nightly, snapshot
 from xcore_doctype.features.instance.nightly import Nightly, NightlySettings
+from xcore_doctype.features.translations import Translations
 
 
 class Clock:
@@ -220,3 +222,20 @@ def test_a_bus_the_operator_chose_is_left_alone(instance):  # noqa: F811
     config.write_text(config.read_text().replace("  extensions:\n", "  extensions:\n    pubsub: { module: mon.bus:Bus }\n"))
     cli.upgrade(instance / "app", backup=False)
     assert snapshot.load_yaml(config)["services"]["extensions"]["pubsub"] == {"module": "mon.bus:Bus"}
+
+
+def test_a_silent_real_time_is_said(instance):  # noqa: F811
+    config = instance / "integration.yaml"
+    said = lambda: [f.message for f in cli.diagnose(config, instance / "app") if "temps réel" in f.message or "pubsub" in f.message]  # noqa: E731
+    assert len(said()) == 1 and "upgrade" in said()[0]
+    cli.upgrade(instance / "app", backup=False)
+    assert not said()
+    config.write_text(config.read_text() + "server: { workers: 4 }\n")
+    assert "plusieurs processus" in said()[0]
+
+
+def test_the_reason_of_a_failure_reads_in_english():
+    """L'écran la montre à l'administrateur : elle s'écrit la nuit, en français, et se traduit à la lecture."""
+    book = Translations()
+    book.load_dir("xcore-doctype", Path(cli.__file__).parent / "translations")
+    assert book.error("en", "disque presque plein : il reste 12 Mo dans /srv/erp, il en faut environ 400") == "disk almost full: 12 MB left in /srv/erp, about 400 needed"
