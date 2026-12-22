@@ -50,7 +50,7 @@ from xcore_doctype.core.schema.fields import (
 from xcore_doctype.core.schema.permissions_def import GrantSpec, PermissionEntry, PermissionsDef, check_field_permissions, conventional_grant, slugify
 from xcore_doctype.core.schema.workflow_def import WorkflowDef, WorkflowTransition, check_workflow, check_workflow_conditions
 from .fields import _ACTIONS, _CONVENTION_LABEL, _DocTypeName, _FieldGrant, _Fieldname, _FIELDNAME_RE, _Grant, _Module, _PrincipalAttr  # noqa: F401
-from .automations import AutomationSet, AutomationAssign, AutomationNotify, AutomationDef, check_automations, _automation_template_fields, _automation_value_matches  # noqa: F401
+from .automations import AutomationSet, AutomationAssign, AutomationNotify, AutomationDef, check_automations, _automation_template_fields  # noqa: F401
 
 
 # `match` est GELÉ. Il lit `principal["user"][attr]`, or xauth ne met que `email` et `tenant_id` dans `user`. Le bon

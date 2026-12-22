@@ -5,15 +5,12 @@ s'exécute ici : features/automations.py s'en charge après le commit."""
 
 from __future__ import annotations
 
-import math
 import re
 from typing import TYPE_CHECKING, Annotated, Any, Literal, Mapping
 
 from pydantic import BaseModel, ConfigDict, StrictBool, StringConstraints, model_validator
 from pydantic import Field as PydanticField
 
-from xcore_doctype.core import fieldtypes
-from xcore_doctype.core.decimals import canonical
 from xcore_doctype.core.expr import ExprError, compile_expr, referenced_fields
 from .fields import DECIMAL_TYPES, FILE_TYPES, FieldDef, _Fieldname
 
@@ -94,32 +91,6 @@ def _automation_template_fields(value: str) -> list[str] | None:
     return [match.group(1)[4:] for match in _AUTOMATION_TEMPLATE.finditer(value) if match.group(1).startswith("doc.")]
 
 
-def _automation_value_matches(field: FieldDef, value: Any) -> bool:
-    kind = field.fieldtype
-    if kind in ("Text", "LongText", "Code", "Select", "Link", "DynamicLink", "Color", "Time", "Duration"):
-        return isinstance(value, str) and (kind != "Select" or value in (field.options or []))
-    if kind == "Boolean":
-        return type(value) is bool
-    if kind == "Int":
-        return type(value) is int
-    if kind in ("Number", "Percent", "Rating"):
-        return type(value) in (int, float) and math.isfinite(value)
-    if kind in DECIMAL_TYPES:
-        try:
-            canonical(value, field.decimals or 0)
-            return True
-        except (ValueError, TypeError):
-            return False
-    if kind in ("Date", "Datetime"):
-        # Le contrôle même des écritures : une date qu'elles refusent ferait échouer l'automatisation à chaque document.
-        try:
-            (fieldtypes.iso_date if kind == "Date" else fieldtypes.iso_datetime)(value)
-            return True
-        except (TypeError, ValueError):
-            return False
-    return False
-
-
 def check_automations(defn: "DocTypeDef") -> None:
     """Chaque règle ne cite que des champs qui existent, du bon type, et que tout lecteur du document peut voir (jamais un champ réservé)."""
     if not defn.automations:
@@ -156,6 +127,10 @@ def _check_when(automation: AutomationDef, by_name: Mapping[str, FieldDef]) -> N
 
 
 def _check_set(automation: AutomationDef, action: AutomationSet, by_name: Mapping[str, FieldDef]) -> None:
+    """Une valeur que l'écriture refuserait ferait échouer l'action à CHAQUE document, avec le journal pour seule trace : c'est donc le
+    contrôle même des écritures qui la juge ici, et sa raison qu'on rapporte."""
+    from xcore_doctype.core.builder import checked_value, resting_value, same_value  # import tardif : `builder` lit ce paquet
+
     for fieldname, value in action.values.items():
         field = by_name.get(fieldname)
         if field is None:
@@ -168,8 +143,14 @@ def _check_set(automation: AutomationDef, action: AutomationSet, by_name: Mappin
             raise ValueError(f"automations.{automation.name}.set: {fieldname!r} est figé pour l'un des événements")
         if field.fieldtype == "Select" and value not in (field.options or []):
             raise ValueError(f"automations.{automation.name}.set: valeur {value!r} absente des options de {fieldname!r}")
-        if not _automation_value_matches(field, value):
-            raise ValueError(f"automations.{automation.name}.set: valeur de type invalide pour {fieldname!r} ({field.fieldtype})")
+        try:
+            written = checked_value(field, value)
+        except ValueError as error:
+            raise ValueError(f"automations.{automation.name}.set: valeur refusée pour {fieldname!r} ({field.fieldtype}) : {error}") from error
+        # Une automatisation écrit par la porte des clients (`DocumentService.update`), qui ne laisse pas CHANGER un champ en lecture seule.
+        # La valeur que le champ porte déjà sans que personne n'y touche, elle, passe : on ne refuse pas une action qui marche.
+        if field.read_only and not same_value(field, written, resting_value(field)):
+            raise ValueError(f"automations.{automation.name}.set: {fieldname!r} est en lecture seule, une automatisation ne peut pas le changer")
 
 
 def _check_recipient(automation: AutomationDef, action: AutomationAssign | AutomationNotify, by_name: Mapping[str, FieldDef]) -> None:

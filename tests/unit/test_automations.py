@@ -151,13 +151,15 @@ DATED = {
 }
 
 
-@pytest.mark.parametrize("values", [
-    {"due": "20260101"}, {"due": "2026-W01-1"}, {"due": "2026-02-30"}, {"due": 20260101},
-    {"seen": "2026-01-01"}, {"seen": "2026-01-01T00:00:00"}, {"seen": "2026-01-01T00:00:00+00:00"}, {"seen": None},
+@pytest.mark.parametrize("values, reason", [
+    ({"due": "20260101"}, "date ISO attendue"), ({"due": "2026-W01-1"}, "date ISO attendue"), ({"due": "2026-02-30"}, "date ISO attendue"),
+    ({"due": 20260101}, "valid string"), ({"seen": "2026-01-01"}, "date-heure ISO en UTC attendue"),
+    ({"seen": "2026-01-01T00:00:00"}, "date-heure ISO en UTC attendue"), ({"seen": "2026-01-01T00:00:00+00:00"}, "date-heure ISO en UTC attendue"),
+    ({"seen": None}, "valid string"),
 ], ids=str)
-def test_a_date_no_write_would_accept_is_refused_at_load(values):
+def test_a_date_no_write_would_accept_is_refused_at_load(values, reason):
     """Acceptée au chargement, une telle date faisait échouer l'automatisation à CHAQUE document, avec une ligne de journal pour seule trace."""
-    with pytest.raises(InvalidDefinition, match="valeur de type invalide pour"):
+    with pytest.raises(InvalidDefinition, match=f"'{next(iter(values))}'.*{reason}"):
         parse_definition({**DATED, "automations": [{"name": "stamp", "on": ["create"], "do": [{"type": "set", "values": values}]}]})
 
 
@@ -171,3 +173,112 @@ async def test_a_canonical_date_is_set(env):
     created = await documents.create(actor, "Ticket", {"title": "Imprimante"})
     await automations.settled()
     assert (await documents.get(actor, "Ticket", created["name"]))["data"] == {"title": "Imprimante", **values}
+
+
+# Chaque type qu'une automatisation peut écrire : ce que l'écriture accepte, ce qu'elle refuse.
+VALUES = {
+    "Text": ({}, ["x", ""], [5, True]),
+    "Text email": ({"format": "email"}, ["a@exemple.fr"], ["pas une adresse", "a@exemple.fr\n", ""]),
+    "Text ean13": ({"format": "ean13"}, ["5901234123457"], ["5901234123458"]),
+    "LongText": ({}, ["a\nb"], ["x" * 100_001, 5]),
+    "Code": ({}, ["print()"], [5]),
+    "Select": ({"options": ["Open", "Closed"]}, ["Open"], ["open", 1]),
+    "Link": ({"options": "Client"}, ["C-1"], ["", "x" * 141, 5]),
+    "DynamicLink": ({"options": "kind"}, ["C-1"], ["", "x" * 141]),
+    "Color": ({}, ["#a1b2c3"], ["red", "#A1B2C3"]),
+    "Time": ({}, ["08:30:00"], ["08:30", "25:00:00"]),
+    "Duration": ({}, [0, 3600], ["3600", "1:00:00", -1, 1.5]),
+    "Boolean": ({}, [True, False], [1, "true"]),
+    "Int": ({}, [5, -5], [5.0, 2**53, "5", True]),
+    "Number": ({}, [5, 1.5], [float("nan"), float("inf"), "5", True]),
+    "Percent": ({}, [0, 12.5, 100], [101, -1, "5"]),
+    "Rating": ({}, [0, 5], [6, 2.5, -1]),
+    "Decimal": ({"decimals": 2}, ["1.50", 5, "5"], [1.5, "1.234", "abc"]),
+    "Currency": ({}, ["1.50"], ["1.234", 1.5]),
+    "Date": ({}, ["2026-01-01"], ["20260101"]),
+    "Datetime": ({}, ["2026-01-01T00:00:00Z"], ["2026-01-01"]),
+}
+
+
+def one_field(extra, value, *, kind="Text", others=None):
+    return {
+        "schema_version": 1, "name": "Ticket", "module": "helpdesk",
+        "fields": [
+            {"fieldname": "title", "fieldtype": "Text"},
+            {"fieldname": "kind", "fieldtype": "Text", "default": "Client"},
+            {"fieldname": "it", "fieldtype": kind, **extra},
+        ],
+        "automations": [{"name": "stamp", "on": ["create"], "do": [{"type": "set", "values": {"it": value, **(others or {})}}]}],
+    }
+
+
+async def run_unchecked(documents, monkeypatch, raw, data=None):
+    """Ce que l'automatisation FAIT de cette valeur quand le chargement ne la juge pas : le document après elle, et ce qu'elle a journalisé."""
+    with monkeypatch.context() as m:
+        m.setattr("xcore_doctype.core.schema.automations._check_set", lambda *args: None)
+        defn = parse_definition(raw)
+        registry = documents._registry
+        registry.register(parse_definition({"schema_version": 1, "name": "Client", "module": "helpdesk", "naming": "prompt", "fields": [{"fieldname": "x", "fieldtype": "Text"}]}))
+        registry.register(defn)
+    failures = []
+
+    class Journal(Log):
+        def warning(self, *args, **kwargs):
+            failures.append(kwargs.get("error"))
+
+    automations = Automations(documents, Collaboration(), Notifier(), Directory(), logger=Journal())
+    documents.automations = automations
+    grants = [f"helpdesk:{t}:{a}" for t in ("ticket", "client") for a in ("read", "write")]
+    actor = make_ctx("acme", "u-owner", permissions=grants)
+    await documents.create(actor, "Client", {"x": "x"}, name="C-1")
+    created = await documents.create(actor, "Ticket", {"title": "t", **(data or {})})
+    await automations.settled()
+    return (await documents.get(actor, "Ticket", created["name"]))["data"], failures
+
+
+def load_refusal(raw):
+    try:
+        parse_definition(raw)
+    except InvalidDefinition as error:
+        return str(error)
+    return None
+
+
+@pytest.mark.parametrize("kind, value, accepted", [
+    pytest.param(kind, value, accepted, id=f"{kind}-{value!r:.24}")
+    for kind, (_, good, bad) in VALUES.items() for values, accepted in ((good, True), (bad, False)) for value in values
+])
+async def test_the_load_refuses_exactly_what_the_write_refuses(env, monkeypatch, kind, value, accepted):
+    """Le verdict du chargement contre l'automatisation VRAIMENT lancée : une valeur acceptée ici et refusée là échouait à chaque document
+    (« 3600 » en texte sur une durée passait, 3600 non) ; l'inverse interdirait une règle qui marche."""
+    raw = one_field(VALUES[kind][0], value, kind=kind.split()[0])
+    data, failures = await run_unchecked(env[0], monkeypatch, raw)
+    assert (not failures) == accepted, failures
+    if accepted:
+        assert "it" in data
+    refusal = load_refusal(raw)
+    assert (refusal is None) == accepted, refusal
+
+
+@pytest.mark.parametrize("kind, value, reason", [
+    ("Text email", "x", "adresse e-mail attendue"), ("Color", "red", "#rrggbb"), ("Duration", "1h", "nombre entier de secondes"),
+    ("Percent", 101, "pourcentage de 0 à 100"), ("Rating", 6, "note de 0 à 5"), ("Decimal", "1.234", "décimale"), ("Link", "", "at least 1 character"),
+])
+def test_the_refusal_of_a_value_gives_the_reason_of_its_field(kind, value, reason):
+    refusal = load_refusal(one_field(VALUES[kind][0], value, kind=kind.split()[0]))
+    assert refusal and "'it'" in refusal and reason in refusal and refusal.count("Value error") == 1  # celui de la définition, pas un second devant la raison
+
+
+@pytest.mark.parametrize("kind, extra, value, works", [
+    ("Text", {}, "x", False), ("Boolean", {}, True, False), ("Text", {"default": "y"}, "x", False), ("Decimal", {"decimals": 2, "default": "2"}, "1.00", False),
+    # Déjà là : rien ne change, l'écriture passe et pose les AUTRES valeurs de l'action. Refuser casserait une règle qui marche.
+    ("Boolean", {}, False, True), ("Text", {"default": "x"}, "x", True), ("Decimal", {"decimals": 2, "default": "1"}, "1.0", True),
+], ids=str)
+async def test_a_read_only_field_is_refused_when_the_rule_would_change_it(env, monkeypatch, kind, extra, value, works):
+    """Une automatisation écrit par la porte des clients : elle ne CHANGE jamais un champ en lecture seule, et toute l'action échoue avec lui."""
+    raw = one_field({"read_only": True, **extra}, value, kind=kind, others={"title": "posé"})
+    data, failures = await run_unchecked(env[0], monkeypatch, raw)
+    assert (not failures and data["title"] == "posé") == works
+    refusal = load_refusal(raw)
+    assert (refusal is None) == works
+    assert works or "lecture seule" in refusal

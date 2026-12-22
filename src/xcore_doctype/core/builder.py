@@ -109,6 +109,21 @@ def python_type(field: FieldDef) -> Any:
     raise AssertionError(f"fieldtype non géré : {field.fieldtype}")  # pragma: no cover
 
 
+def checked_value(field: FieldDef, value: Any) -> Any:
+    """La valeur telle que l'écriture la stockerait dans ce champ, ou `ValueError` avec la raison que l'écriture donnerait. Pour juger une
+    valeur AVANT qu'un document la porte (l'action `set` d'une automatisation) sans tenir une seconde liste des types."""
+    try:
+        return TypeAdapter(python_type(field)).validate_python(value)
+    except ValidationError as e:
+        raise ValueError(" ; ".join(error["msg"].removeprefix("Value error, ") for error in _errors(e))) from None
+
+
+def resting_value(field: FieldDef) -> Any:
+    """Ce que porte le champ d'un document où personne ne l'a renseigné : son défaut du YAML, sous sa forme stockée. `today` et `now`
+    restent leur marqueur (ils dépendent du jour)."""
+    return canonical(field.default, field.decimals or 0) if field.fieldtype in DECIMAL_TYPES and field.default is not None else field.default
+
+
 def required_defaults(defn: DocTypeDef) -> dict[str, Any]:
     """Les défauts du YAML des champs OBLIGATOIRES, sous leur forme stockée : ce qu'une création reçoit pour ceux que le payload ne
     renseigne pas (un champ obligatoire qui a un défaut n'a pas besoin d'être envoyé). `today` / `now` n'y sont pas : ils dépendent du
@@ -117,7 +132,7 @@ def required_defaults(defn: DocTypeDef) -> dict[str, Any]:
     for f in defn.fields:
         if not f.required or f.depends_on is not None or f.default is None or f.default in (TODAY, fieldtypes.NOW):
             continue
-        out[f.fieldname] = canonical(f.default, f.decimals) if f.fieldtype in DECIMAL_TYPES else f.default
+        out[f.fieldname] = resting_value(f)
     return out
 
 
@@ -130,7 +145,7 @@ def build_model(defn: DocTypeDef, row_models: Mapping[str, type[BaseModel]] | No
         else:
             tp = python_type(f)
         # Un champ que `depends_on` peut masquer n'est obligatoire QUE s'il est visible : voir CompiledDocType._conditions.
-        default = canonical(f.default, f.decimals) if f.fieldtype in DECIMAL_TYPES and f.default is not None else f.default
+        default = resting_value(f)
         if default in (TODAY, fieldtypes.NOW):
             default = None  # « aujourd'hui » / « maintenant » ne se figent pas dans le modèle : le service les résout à chaque création (document.py)
         if f.required and f.depends_on is None:
