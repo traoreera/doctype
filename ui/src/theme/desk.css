@@ -589,11 +589,6 @@ a.desk-card:hover {
     display: none;
   }
 
-  /* Le nom de l'utilisateur ne tient pas : l'icône suffit. */
-  .desk-user .p-button-label {
-    display: none;
-  }
-
   .desk-sidebar {
     position: fixed;
     z-index: 40;
@@ -3985,13 +3980,7 @@ button.link-open {
 }
 
 
-/* ── Accueil : salutation, création rapide, tâches ─────────────────────────────────────────────────────────────── */
-.home-greeting {
-  margin: -0.25rem 0 1rem;
-  font-size: 1.05rem;
-  color: var(--p-text-muted-color);
-}
-
+/* ── Accueil : création rapide, tâches ─────────────────────────────────────────────────────────────── */
 .home-create {
   display: flex;
   flex-wrap: wrap;
@@ -4095,25 +4084,6 @@ a.p-button:hover {
   gap: 0.5rem;
   padding: 0.25rem 0;
   border-bottom: 1px solid var(--desk-line);
-}
-
-.added-form {
-  display: grid;
-  grid-template-columns: max-content 1fr;
-  align-items: center;
-  gap: 0.5rem 0.75rem;
-}
-
-.added-form>.added-flags,
-.added-form>p,
-.added-form>button {
-  grid-column: 1 / -1;
-}
-
-.added-flags {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
 }
 
 /* ── Éditeur du circuit d'approbation (WorkflowBuilderView, façon Workflow Builder de Frappe) ── */
@@ -4497,10 +4467,6 @@ a.p-button:hover {
 .fl-panel {
   overflow: auto;
   max-height: 100%;
-}
-
-.fl-json {
-  max-width: 60rem;
 }
 
 @media (max-width: 1100px) {

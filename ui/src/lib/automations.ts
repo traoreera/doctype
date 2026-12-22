@@ -97,13 +97,6 @@ export const FLOW_NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/
 export type TriggerKind = 'manual' | 'event' | 'schedule' | 'webhook'
 export const TRIGGER_KINDS: TriggerKind[] = ['manual', 'event', 'schedule', 'webhook']
 
-/** Le texte JSON d'une définition à montrer : sans `deployed_by`, que le serveur réécrit de toute façon. */
-export function definitionText(definition: unknown): string {
-  const { deployed_by: _, ...rest } = (definition && typeof definition === 'object' ? definition : {}) as Record<string, unknown>
-  return JSON.stringify(rest, null, 2)
-}
-
-
 /**
  * L'erreur d'une exécution, lisible : xflow rend « Retry épuisé après 1 tentatives : {'status': 'error', 'msg': "…", 'code': …} »
  * (la représentation Python de la réponse de l'étape). On en garde le MESSAGE, et le nombre d'essais quand il y en a eu plusieurs ;

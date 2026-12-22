@@ -76,6 +76,3 @@ export function moved(ev: Pick<CalEvent, 'start' | 'end'>, toDay: string): { sta
   const delta = daysBetween(ev.start, toDay)
   return { start: addDays(ev.start, delta), end: addDays(ev.end, delta) }
 }
-
-/** Les dates qu'on demande au serveur pour une fenêtre : `in` accepte 100 valeurs, une fenêtre en fait 42 au plus. */
-export const windowDates = (days: readonly string[]): string[] => [...days]
