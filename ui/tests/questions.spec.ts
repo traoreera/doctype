@@ -5,9 +5,9 @@
 import { flushPromises } from '@vue/test-utils'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ConfirmationOptions } from 'primevue/confirmationoptions'
-import { createMemoryHistory, createRouter } from 'vue-router'
+import { createMemoryHistory, createRouter, type Router } from 'vue-router'
 import { createDesk, type Desk } from '@/desk'
-import { closeQuestionOnNavigation } from '@/lib/questions'
+import { askToLeave, closeQuestionOnNavigation } from '@/lib/questions'
 import type { HttpRequest, HttpResponse, Transport } from '@/lib/transport'
 import type { DocTypeMeta } from '@/lib/types'
 import { CUSTOMER } from './fixtures'
@@ -195,10 +195,11 @@ describe('refermer répond « non » à celui qui a posé la question', () => {
   async function setup() {
     const asked: ConfirmationOptions[] = []
     const service = { require: (o: ConfirmationOptions) => void asked.push(o), close: vi.fn() }
-    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:p*', component: { render: () => null } }] })
+    const history = createMemoryHistory()
+    const router = createRouter({ history, routes: [{ path: '/:p*', component: { render: () => null } }] })
     closeQuestionOnNavigation(service, router)
     await router.push('/a')
-    return { asked, service, router }
+    return { asked, service, router, history }
   }
 
   it('`reject` s’il y en a un, sinon `onHide`, et une seule fois', async () => {
@@ -227,5 +228,26 @@ describe('refermer répond « non » à celui qui a posé la question', () => {
     expect(question[how]).toHaveBeenCalledTimes(1)
     expect(question.accept.mock.calls.length + question.reject.mock.calls.length + question.onHide.mock.calls.length).toBe(1)
     expect(service.close).not.toHaveBeenCalled()
+  })
+
+  // « Précédent » a déjà déplacé l'adresse quand la garde pose sa question : y répondre « rester » après coup la ferait revenir en avant.
+  it.each([
+    ['enregistrer un document neuf (son adresse remplace celle du formulaire)', ['/liste', '/nouveau'], (r: Router) => r.replace('/N1'), '/N1'],
+    ['un second « Précédent »', ['/b', '/liste', '/a'], (_: Router, back: () => void) => back(), '/b'],
+  ] as const)('un « Précédent » retenu puis dépassé laisse l’adresse sur la page affichée : %s', async (_what, visited, then, shown) => {
+    const { service, router, history } = await setup()
+    for (const path of visited) await router.push(path)
+    router.beforeEach((to) => (to.path === '/liste' ? askToLeave(service, 'Partir ?') : true))
+    const back = () => history.go(-1)
+    back()
+    await settle()
+    expect(router.currentRoute.value.path).toBe(visited.at(-1)) // la question retient la page
+    const moved = vi.spyOn(history, 'go')
+    void then(router, () => router.go(-1))
+    const asked = moved.mock.calls.length // le second « Précédent » lui-même
+    await settle()
+    expect(moved).toHaveBeenCalledTimes(asked) // le routeur n'a rien « défait » sous la nouvelle page
+    expect(router.currentRoute.value.path).toBe(shown)
+    expect(history.location).toBe(shown)
   })
 })

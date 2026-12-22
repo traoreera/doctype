@@ -6,6 +6,7 @@ import { useNotify } from '@/composables/useNotify'
 import { LANGUAGES, t } from '@/i18n'
 import { piIcon } from '@/lib/icons'
 import { moduleLabel } from '@/lib/modules'
+import { askToLeave } from '@/lib/questions'
 import type { ThemeMode } from '@/lib/theme'
 import { useServices } from '@/lib/services'
 import { useMeta } from '@/stores/meta'
@@ -149,22 +150,7 @@ const markDirty = (name: string, on: boolean): void => void (on ? unsaved.add(na
 const saved = (doctype: string): void => void (doctype === 'System Settings' && prefs.load(true))
 onBeforeRouteUpdate((to, from) => {
   if (!unsaved.size || to.params.doctype === from.params.doctype) return true
-  return new Promise<boolean>((resolve) => {
-    confirm.require({
-      header: t.form.unsavedTitle,
-      message: t.settings.leave,
-      icon: 'pi pi-exclamation-triangle',
-      acceptLabel: t.form.leave,
-      rejectLabel: t.form.stay,
-      rejectProps: { severity: 'secondary', text: true },
-      accept: () => {
-        unsaved.clear()
-        resolve(true)
-      },
-      reject: () => resolve(false),
-      onHide: () => resolve(false),
-    })
-  })
+  return askToLeave(confirm, t.settings.leave, () => unsaved.clear())
 })
 </script>
 
