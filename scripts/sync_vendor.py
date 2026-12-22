@@ -108,8 +108,63 @@ MODULES: tuple[Module, ...] = (
             "pytest.ini",
             "src/runtime/Untitled-1.json",
         ),
+        # `runtime/boundary.py` : ce qu'une étape n'a pas le droit d'appeler. Un flux s'écrit par organisation, xflow est de confiance chez
+        # auth et xpulse : sans cette garde, le propriétaire d'une organisation lisait et modifiait les membres des autres.
+        overlay="adaptations/xflow",
         rewrites={
             "plugin.yaml": (("requires: [auth]", "requires: [auth, xcore-doctype]"),),
+            # À l'exécution, au seul point de passage des étapes : des flux sont déjà déployés. `RetryExhausted` : un refus ne se réessaie pas.
+            "src/runtime/engine.py": (
+                (
+                    "from .retry import RetryExhausted, execute_with_retry\n",
+                    "from .boundary import refusal\n"
+                    "from .retry import RetryExhausted, execute_with_retry\n",
+                ),
+                (
+                    '        caller = getattr(self.ctx, "caller", None)\n'
+                    "        if caller is None:  # plugin sandboxé",
+                    "        if why := refusal(plugin_name, payload, run.tenant_id):\n"
+                    "            raise RetryExhausted(why, 1)\n"
+                    '        caller = getattr(self.ctx, "caller", None)\n'
+                    "        if caller is None:  # plugin sandboxé",
+                ),
+            ),
+            # Au déploiement, pour que l'auteur du flux le sache tout de suite.
+            "src/services/registry.py": (
+                (
+                    "from ..schemas.workflow import TriggerType, WorkflowDefinition\n",
+                    "from ..runtime.boundary import definition_refusals\n"
+                    "from ..schemas.workflow import TriggerType, WorkflowDefinition\n",
+                ),
+                (
+                    "    async def register(self, tenant_id: str, definition: WorkflowDefinition) -> WorkflowDefinition:\n",
+                    "    async def register(self, tenant_id: str, definition: WorkflowDefinition) -> WorkflowDefinition:\n"
+                    "        if refusals := definition_refusals(definition.steps, tenant_id):\n"
+                    '            raise ValueError(" ".join(refusals))\n',
+                ),
+            ),
+            # Le catalogue des actions appelables ne propose pas ce qui serait refusé.
+            "src/main.py": (
+                ("from .runtime import WorkflowEngine\n", "from .runtime import WorkflowEngine\nfrom .runtime.boundary import INFRASTRUCTURE\n"),
+                (
+                    '    return sorted(out.values(), key=lambda a: a["qualified_name"])\n',
+                    '    return sorted((a for a in out.values() if a.get("plugin") not in INFRASTRUCTURE), key=lambda a: a["qualified_name"])\n',
+                ),
+            ),
+            "docs/security.md": (
+                (
+                    "- `plugins.*` — appel de n'importe quel plugin\n",
+                    "- `plugins.*` — appel des autres plugins, sauf l'infrastructure (voir « Isolation des plugins »)\n",
+                ),
+                (
+                    "Le middleware d'authentification et les permissions XCore s'appliquent normalement.\n",
+                    "Le middleware d'authentification et les permissions XCore s'appliquent normalement.\n"
+                    "\n"
+                    "Une étape `action` ne peut appeler ni `auth`, ni `xpulse`, ni `xlicense`, ni `xflow` (ils servent toutes les organisations et\n"
+                    "croient leur appelant), ni passer un `tenant_id` autre que celui du run. Le refus est dit au déploiement et répété à l'exécution.\n"
+                    "Pour prévenir quelqu'un : l'action `doc.notify` de `xcore-doctype`.\n",
+                ),
+            ),
         },
     ),
     Module(
@@ -264,6 +319,17 @@ MODULES: tuple[Module, ...] = (
             "src/bridge/handlers.py": (
                 ("extensions.extpubsub", "xcore_doctype.ext.pubsub"),
             ),
+            # Par IPC, un appel fait POUR une organisation ne diffuse que chez elle : la porte HTTP le refusait, celle-ci non.
+            "src/bridge/ipc.py": (
+                (
+                    "from ..utils import InvalidChannel, validate_channels\n",
+                    "from ..utils import InvalidChannel, validate_channels\nfrom .organisation import own_channels\n",
+                ),
+                (
+                    "channels = validate_channels(self._normalize_channels(payload.channels))\n",
+                    "channels = own_channels(validate_channels(self._normalize_channels(payload.channels)))\n",
+                ),
+            ),
             "src/routes/sse.py": (
                 ("extensions.extpubsub", "xcore_doctype.ext.pubsub"),
                 # Un membre s'adresse sur un canal PERSONNEL. Sans ce refus, `channels: ["tenant-<une autre>"]` (ou `system`) portait
@@ -300,7 +366,8 @@ MODULES: tuple[Module, ...] = (
                     '                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,\n'
                     '                detail="Annuaire des membres indisponible.",\n'
                     '            )\n'
-                    '        members = {u.get("id") for u in answer.get("users") or [] if isinstance(u, dict)}\n'
+                    '        # Un membre désactivé ne reçoit plus rien d\'ici. `active` absent : un xauth qui ne le dit pas encore.\n'
+                    '        members = {u.get("id") for u in answer.get("users") or [] if isinstance(u, dict) and u.get("active") is not False}\n'
                     '        if body.user_id not in members:\n',
                 ),
             ),

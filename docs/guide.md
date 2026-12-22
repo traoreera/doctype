@@ -724,6 +724,8 @@ avant garde son manifeste et répond `ipc_denied` : `xcore-doctype install` le s
 ils appartiennent au moteur). `data` : un objet JSON de 8 Ko au plus, sans les clés d'enveloppe (`user_id`, `tenant_id`, `event_type`,
 `text`, `channel`). Le texte est échappé par xpulse ; `data` ne l'est pas : affichez-le comme du TEXTE (Vue le fait), jamais en HTML.
 Un message à l'organisation est vu par TOUS ses membres : n'y mettez rien qu'un membre sans droit ne doive voir.
+Un appel fait pour une organisation (depuis une requête, un hook, une tâche) ne diffuse que chez elle : `tenant-<une autre>`, `system` et
+`broadcast` répondent `invalid_channel`.
 
 Par HTTP, qui administre une organisation (grants `xpulse:tenant:publish|broadcast`) écrit en direct à un de ses membres
 (`POST <prefix>/xpulse/tenant/publish` `{user_id, text}`, jamais sur un canal de diffusion) ou à tous (`/tenant/broadcast`). Le premier lit
@@ -828,6 +830,10 @@ curl -X POST "$BASE/app/xflow/flows" -H "Authorization: Bearer $TOKEN" -H "Conte
   }]
 }'
 ```
+
+Une étape n'agit que dans l'organisation du flux : elle ne peut appeler ni `auth`, ni `xpulse`, ni `xlicense`, ni `xflow` (ils servent
+toutes les organisations), ni passer un `tenant_id` étranger. xflow le refuse au déploiement, et à l'exécution pour un flux déjà déployé.
+Pour prévenir quelqu'un, l'étape appelle `doc.notify`.
 
 L'étape `doc.save` écrit avec les droits de l'approbateur : sans `achats:purchase_order:write`, elle échoue (et l'exécution le dit),
 elle ne contourne rien. Les autres déclencheurs d'xflow restent disponibles : un **événement** du bus
