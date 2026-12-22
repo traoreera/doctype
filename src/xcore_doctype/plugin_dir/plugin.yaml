@@ -71,6 +71,10 @@ doctype:
   #   poll_seconds: 2
   #   lease_seconds: 120
   #   max_parallel: 2
+  # Chaque nuit, l'instance ENTIÈRE (bases, comptes, fichiers, réglages, plugins) dans ./sauvegardes, serveur en marche ; rattrapée au démarrage
+  # si la machine était éteinte. `keep` : combien de nuits. `copy_to` : un dossier qui existe déjà, sur un AUTRE disque (monté) : sans lui, un
+  # disque perdu emporte tout. `install` et `upgrade` ajoutent ce réglage ; `nightly_backup: false` l'arrête. Voir process/mise-a-jour.md.
+  # nightly_backup: { at: "02:30", keep: 7, copy_to: /mnt/sauvegarde }
   # Le Desk (interface Vue, voir ui/) est servi sous <préfixe du plugin>/desk/. Routes publiques : fichiers statiques seulement.
   desk:
     enabled: true

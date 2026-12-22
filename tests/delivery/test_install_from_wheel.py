@@ -223,7 +223,7 @@ def running(venv, instance, request):
 
 
 class TestRunningInstance:
-    def test_the_desk_is_served_from_the_installed_wheel(self, running):
+    def test_the_desk_is_served_from_the_installed_wheel(self, running, instance):
         index = httpx.get(f"{running}/desk/")
         assert index.status_code == 200 and "<title>Desk</title>" in index.text
         assert "script-src 'self'" in index.headers["content-security-policy"]
@@ -233,8 +233,9 @@ class TestRunningInstance:
         conf = httpx.get(f"{running}/desk/config.json").json()
         # xauth est l'authentification par défaut ; les extensions du Desk sont servies d'office (la liste, c'est le code des plugins).
         # `install` pose xflow à côté du moteur (plugin de plateforme) : l'instance neuve a donc les automatisations. Le temps réel, lui,
-        # demande aussi `ext.pubsub`, qu'une instance `xcli init` ne configure pas.
-        assert {k: v for k, v in conf.items() if k != "extensions"} == {"api_base": "/app/xcore-doctype", "login_url": "/app/auth/login", "developer": False, "realtime": False, "automations": True, "language": "fr"}
+        # demande aussi `ext.pubsub`, qu'une instance `xcli init` ne configure pas, et que `upgrade` (testé avant, dans ce module) ajoute.
+        live = "pubsub" in (instance / "integration.yaml").read_text()
+        assert {k: v for k, v in conf.items() if k != "extensions"} == {"api_base": "/app/xcore-doctype", "login_url": "/app/auth/login", "developer": False, "realtime": live, "automations": True, "language": "fr"}
         assert all(e["url"].startswith(f"ext/{e['name']}/index.js?v=") for e in conf["extensions"])
 
     def test_the_api_needs_an_identity(self, running):

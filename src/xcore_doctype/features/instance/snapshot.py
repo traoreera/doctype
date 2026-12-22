@@ -36,7 +36,7 @@ _SKIP = shutil.ignore_patterns("__pycache__", "*.pyc")
 _VARIABLE = re.compile(r"\$\{(\w+)\}")
 
 
-def take(app_dir: Path, config_path: Path, to: Path | None = None) -> tuple[Path, list[Finding]]:
+def take(app_dir: Path, config_path: Path, to: Path | None = None, *, why: str = "manual") -> tuple[Path, list[Finding]]:
     """Copie l'instance dans `<to>/<date>` (par défaut `sauvegardes/` à côté d'`integration.yaml`). Vérifie les bases copiées. Tout, ou rien."""
     root = config_path.resolve().parent
     config = load_yaml(config_path)
@@ -47,6 +47,8 @@ def take(app_dir: Path, config_path: Path, to: Path | None = None) -> tuple[Path
     home.mkdir(parents=True, exist_ok=True)
     os.chmod(home, 0o700)
     (home / ".gitignore").write_text("*\n", encoding="utf-8")  # des secrets et des données : jamais dans un dépôt
+    linked = _linking(home)
+    _check_room(home, config, app_dir, root)
     stamp = datetime.now().strftime("%Y-%m-%d-%H%M%S")
     dest = home / stamp
     n = 1
@@ -60,10 +62,10 @@ def take(app_dir: Path, config_path: Path, to: Path | None = None) -> tuple[Path
         copied = [_copy_database(name, base, root, partial, out) for name, base in _databases(config, root)]
         bases = [base for base in copied if base is not None]
         kept = [name for name in SETTINGS if _copy(root / name, partial / "instance" / name)]
-        _copy(app_dir, partial / "plugins")
-        stores = [_relative(store, root) for store in _stores(app_dir, config, root, out) if _copy(store, partial / "fichiers" / _slug(store, root))]
+        _copy(app_dir, partial / "plugins", linked)
+        stores = [_relative(store, root) for store in _stores(app_dir, config, root, out) if _copy(store, partial / "fichiers" / _slug(store, root), linked)]
         manifest = {
-            "engine": _installed_engine(app_dir), "taken_by": __version__, "date": datetime.now().astimezone().isoformat(timespec="seconds"),
+            "why": why, "engine": _installed_engine(app_dir), "taken_by": __version__, "date": datetime.now().astimezone().isoformat(timespec="seconds"),
             "plugins": _relative(app_dir.resolve(), root), "config": config_path.name, "settings": kept, "databases": bases, "stores": stores,
         }
         (partial / MANIFEST).write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -71,8 +73,34 @@ def take(app_dir: Path, config_path: Path, to: Path | None = None) -> tuple[Path
     except BaseException:
         shutil.rmtree(partial, ignore_errors=True)
         raise
-    out.append(Finding("ok", f"instance sauvegardée dans {dest} ({_size(dest)}) : elle contient vos secrets et vos données, gardez-la en lieu sûr"))
+    out.append(Finding("ok", f"instance sauvegardée dans {dest} ({size_of(dest) / 1024 / 1024:.1f} Mo) : elle contient vos secrets et vos données, gardez-la en lieu sûr"))
     return dest, out
+
+
+def duplicate(snapshot: Path, home: Path) -> Path:
+    """Recopie une sauvegarde dans un autre dossier (un autre disque), et vérifie les bases une fois écrites."""
+    dest = home / snapshot.name
+    partial = dest.with_name(dest.name + ".en-cours")
+    shutil.rmtree(partial, ignore_errors=True)
+    try:
+        partial.mkdir(mode=0o700)
+        shutil.copytree(snapshot, partial, symlinks=True, dirs_exist_ok=True, copy_function=_linking(home))
+        for base in json.loads((partial / MANIFEST).read_text(encoding="utf-8"))["databases"]:
+            if _digest(partial / "bases" / base["file"]) != base["sha256"]:
+                raise InstanceError(f"la copie de la base {base['name']} dans {home} est abîmée")
+        partial.rename(dest)
+    except BaseException:
+        shutil.rmtree(partial, ignore_errors=True)
+        raise
+    return dest
+
+
+def why(snapshot: Path) -> str | None:
+    """Pourquoi cette sauvegarde a été faite (`nightly`, `manual`) ; `None` si ce dossier n'en est pas une."""
+    try:
+        return str(json.loads((snapshot / MANIFEST).read_text(encoding="utf-8")).get("why") or "manual")
+    except (OSError, ValueError, AttributeError):
+        return None
 
 
 def bring_back(snapshot: Path, root: Path) -> list[Finding]:
@@ -203,9 +231,44 @@ def _stores(app_dir: Path, config: dict[str, Any], root: Path, out: list[Finding
     return [store.resolve() for store in dict.fromkeys(found) if store.is_dir()]
 
 
-def _copy(source: Path, target: Path) -> bool:
+def _linking(home: Path) -> Any:
+    """Une copie qui ne réécrit pas ce que la dernière sauvegarde de `home` a déjà : même taille, même date, le MÊME fichier sur le disque.
+
+    Sept nuits de pièces jointes tiennent ainsi dans la place d'une. Rien ne modifie jamais un fichier d'une sauvegarde, il peut donc se partager ;
+    un disque qui ne sait pas partager (une clé USB) reçoit une vraie copie."""
+    last = max((d for d in home.iterdir() if d.is_dir() and why(d) is not None), default=None, key=lambda d: d.name) if home.is_dir() else None
+
+    def copy(src: str, dst: str) -> str:
+        if last is not None:
+            inside = Path(dst)
+            top = next(p for p in inside.parents if p.parent == home)
+            known = last / inside.relative_to(top)
+            try:
+                a, b = os.stat(src), os.stat(known, follow_symlinks=False)
+                if (a.st_size, a.st_mtime_ns) == (b.st_size, b.st_mtime_ns):
+                    os.link(known, dst)
+                    return dst
+            except OSError:
+                pass
+        return shutil.copy2(src, dst)
+
+    return copy
+
+
+def _check_room(home: Path, config: dict[str, Any], app_dir: Path, root: Path) -> None:
+    """Refuse avant de commencer si le disque ne peut pas tenir la copie : le remplir arrêterait la base elle-même."""
+    sources = [app_dir, *(p for _, b in _databases(config, root) if (p := sqlite_path(b["url"], root)) is not None)]
+    if not any(why(d) for d in home.iterdir() if d.is_dir()):
+        sources += _stores(app_dir, config, root, [])  # la première seulement : ensuite les fichiers se partagent
+    need = sum(size_of(p) for p in sources if p.exists())
+    free = shutil.disk_usage(home).free
+    if free < need * 1.2 + 50 * 1024 * 1024:
+        raise InstanceError(f"disque presque plein : il reste {free // 1024 // 1024} Mo dans {home}, il en faut environ {int(need * 1.2) // 1024 // 1024 + 50}")
+
+
+def _copy(source: Path, target: Path, copier: Any = shutil.copy2) -> bool:
     if source.is_dir():
-        shutil.copytree(source, target, symlinks=True, ignore=_SKIP)
+        shutil.copytree(source, target, symlinks=True, ignore=_SKIP, copy_function=copier)
     elif source.is_file():
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(source, target)
@@ -258,6 +321,7 @@ def _digest(path: Path) -> str:
         return hashlib.file_digest(f, "sha256").hexdigest()
 
 
-def _size(path: Path) -> str:
-    total = sum(p.stat().st_size for p in path.rglob("*") if p.is_file() and not p.is_symlink())
-    return f"{total / 1024 / 1024:.1f} Mo"
+def size_of(path: Path) -> int:
+    if path.is_file():
+        return path.stat().st_size
+    return sum(p.stat().st_size for p in path.rglob("*") if p.is_file() and not p.is_symlink())

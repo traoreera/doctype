@@ -11,6 +11,16 @@ export { PluginClient, pluginBase } from './api/plugin'
  * jeton et le renouvellement sont dans `AuthenticatedClient`. Une seule classe, longue mais plate : c'est l'inventaire des routes que le
  * Desk emploie, et le seul objet que les écrans (et les doublures des tests) connaissent.
  */
+export interface InstanceBackup {
+  at: string
+  keep: number
+  folder: string
+  next: string
+  last: { date: string; folder: string; size: number } | null
+  copy: { to: string; ok: boolean; error?: string } | null
+  failure: { date: string; error: string; tries: number } | null
+}
+
 export class ApiClient extends AuthenticatedClient {
   // ── Préférences et traductions ──────────────────────────────────
   /** Nom, logo, couleur et format de date de l'organisation : lisibles par tout utilisateur identifié (les réglages, eux, par un administrateur). */
@@ -629,6 +639,11 @@ export class ApiClient extends AuthenticatedClient {
    */
   restoreBackup(body: { content: string; passphrase: string; allow_foreign?: boolean }): Promise<{ tenant: string; documents: number; files: number; tables: Record<string, number>; left_out?: { api_keys?: number; jobs?: number } }> {
     return this.call('POST', '/backups/restore', { body })
+  }
+
+  /** La sauvegarde de nuit de l'INSTANCE (administrateur de la plateforme) ; `null` : elle est éteinte. */
+  async instanceBackup(): Promise<InstanceBackup | null> {
+    return (await this.call<{ nightly: InstanceBackup | null }>('GET', '/instance/backup')).nightly
   }
 
   async purgeBackup(name: string): Promise<void> {

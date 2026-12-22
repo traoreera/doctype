@@ -10,12 +10,13 @@ import { computed, onMounted, ref } from 'vue'
 import { jobOver } from '@/composables/useJob'
 import { describeError, UserMessage, useNotify } from '@/composables/useNotify'
 import { t } from '@/i18n'
-import { ApiError } from '@/lib/api'
+import { ApiError, type InstanceBackup } from '@/lib/api'
 import { formatBytes, formatTimestamp } from '@/lib/format'
 import { useHost } from '@/lib/host'
 import { useServices } from '@/lib/services'
 import type { DocRecord, DocTypeMeta, Job } from '@/lib/types'
 import { useMeta } from '@/stores/meta'
+import { useSession } from '@/stores/session'
 
 /**
  * L'écran « Sauvegardes » (process/sauvegarde.md, P4) : les points de sauvegarde de l'organisation, leur téléchargement, une
@@ -26,6 +27,7 @@ const { api } = useServices()
 const host = useHost()
 const notify = useNotify()
 const meta = useMeta()
+const session = useSession()
 
 const items = ref<DocRecord[] | null>(null)
 const policies = ref<DocRecord[]>([])
@@ -221,7 +223,25 @@ async function restore(): Promise<void> {
   }
 }
 
-onMounted(load)
+// ── L'instance entière, chaque nuit (administrateur de la plateforme) ──
+const instance = ref<InstanceBackup | null>(null)
+const instanceKnown = ref(false)
+
+async function loadInstance(): Promise<void> {
+  await session.loadPermissions()
+  if (!session.platformAdmin) return
+  try {
+    instance.value = await api.instanceBackup()
+    instanceKnown.value = true
+  } catch {
+    // Un moteur sans cette route, ou un droit retiré : rien à montrer.
+  }
+}
+
+onMounted(() => {
+  void load()
+  void loadInstance()
+})
 </script>
 
 <template>
@@ -234,6 +254,21 @@ onMounted(load)
         <Button v-if="canRun" :label="t.backups.run" icon="pi pi-cloud-upload" size="small" data-testid="backups-run" @click="openRun" />
       </div>
     </div>
+    <section v-if="instanceKnown" class="desk-card backups-instance" data-testid="instance-backup">
+      <h2>{{ t.backups.instance.title }}</h2>
+      <Message v-if="!instance" severity="warn" size="small" data-testid="instance-backup-off">{{ t.backups.instance.off }}</Message>
+      <template v-else>
+        <Message v-if="instance.failure" severity="error" size="small" data-testid="instance-backup-failure">{{ t.backups.instance.failed(formatTimestamp(instance.failure.date), instance.failure.error) }}</Message>
+        <p data-testid="instance-backup-last">
+          {{ instance.last ? t.backups.instance.last(formatTimestamp(instance.last.date), formatBytes(instance.last.size)) : t.backups.instance.none }}
+          {{ t.backups.instance.next(formatTimestamp(instance.next), instance.keep) }}
+        </p>
+        <Message v-if="instance.copy && !instance.copy.ok" severity="error" size="small" data-testid="instance-backup-copy-failure">{{ t.backups.instance.copyFailed(instance.copy.error ?? '') }}</Message>
+        <p v-else-if="instance.copy" class="desk-muted">{{ t.backups.instance.copied(instance.copy.to) }}</p>
+        <Message v-else severity="warn" size="small" data-testid="instance-backup-same-disk">{{ t.backups.instance.sameDisk }}</Message>
+        <p class="desk-muted">{{ t.backups.instance.folder(instance.folder) }}</p>
+      </template>
+    </section>
     <p class="desk-muted">{{ t.backups.intro }}</p>
     <p v-if="failure" class="desk-muted" data-testid="backups-failed">{{ failure }}</p>
     <p v-else-if="items && !items.length" class="desk-muted" data-testid="backups-empty">{{ t.backups.empty }}</p>
@@ -311,6 +346,20 @@ onMounted(load)
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
+}
+
+/* Un chemin du serveur est long et sans espace : il se coupe au lieu d'élargir la page. */
+.backups-instance {
+  display: grid;
+  gap: 0.6rem;
+  margin-bottom: 1rem;
+  padding: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.backups-instance h2,
+.backups-instance p {
+  margin: 0;
 }
 
 .backups-list {

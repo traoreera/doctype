@@ -142,6 +142,20 @@ def _xpulse_findings(app_dir: Path) -> list[Finding]:
     return out
 
 
+def _bus_findings(config: dict, app_dir: Path) -> list[Finding]:
+    """Le temps réel : sans bus il est muet, et un bus en mémoire ne traverse pas d'un processus à l'autre. Les deux se taisent à l'écran."""
+    if not (app_dir / "xpulse").is_dir():
+        return []
+    bus = ((config.get("services") or {}).get("extensions") or {}).get("pubsub")
+    if not isinstance(bus, dict):
+        return [Finding("warn", "services.extensions.pubsub est absent : ni alerte en direct, ni écran qui suit. `xcore-doctype upgrade` l'ajoute")]
+    workers = [((home or {}).get("server") or {}).get("workers") for home in (config, config.get("app"))]
+    if (bus.get("config") or {}).get("provider") == "memory" and any(isinstance(n, int) and n > 1 for n in workers):
+        return [Finding("warn", "le temps réel est en mémoire alors que le serveur a plusieurs processus : la moitié des alertes n'arriverait pas. Mettez "
+                                "services.extensions.pubsub.config : provider: redis, redis: { url: … }")]
+    return []
+
+
 def diagnose(config_path: Path, plugins_dir: Path | None = None) -> list[Finding]:
     """Ce qui, dans l'instance, empêcherait xcore-doctype de fonctionner (CLAUDE.md : « xcore integration facts »)."""
     try:
@@ -217,6 +231,7 @@ def diagnose(config_path: Path, plugins_dir: Path | None = None) -> list[Finding
                 out.extend(tenancy_findings(tenancy, engine_claim))
 
     out.extend(_xpulse_findings(app_dir))
+    out.extend(_bus_findings(config, app_dir))
 
     # Le Desk se connecte à un plugin d'authentification : sans lui, l'adresse de connexion répond 404. On ne peut pas deviner le rôle d'un
     # plugin arbitraire ; on signale l'absence du nom conventionnel `auth` (xauth, `app/auth`) quand le Desk attend une connexion.
@@ -293,7 +308,7 @@ def _lay(plugins_dir: Path, *, config: Path | None = None, force: bool = False, 
     manifest = dest / "plugin.yaml"
     wanted = _with_binding(_packaged_manifest(), bind)
     if not manifest.exists() or force:
-        manifest.write_text(wanted, encoding="utf-8")
+        manifest.write_text(manifests.with_offers(wanted), encoding="utf-8")
         out.append(Finding("ok", f"{manifest} {'réécrit' if force else 'créé'} : c'est ICI que se règle le bloc `doctype:` (DocTypes, fuseau, Desk…)"))
     elif not following:
         installed_version = (load_yaml(manifest).get("version") if manifest.is_file() else None)

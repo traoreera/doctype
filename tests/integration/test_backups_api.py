@@ -77,3 +77,24 @@ async def test_manual_backup_can_be_downloaded_and_restored_over_http(tmp_path: 
         assert restored.json()["documents"] == 1
         copied = await host.http("GET", f"/doc/Customer/{customer.json()['name']}", token=target, tenant="globex")
         assert copied.status_code == 200 and copied.json()["data"]["customer_name"] == "Round trip"
+
+
+@pytest.mark.asyncio
+async def test_the_state_of_the_nightly_backup_is_for_the_platform_administrator_only(tmp_path: Path):
+    """Elle contient toutes les organisations et des chemins du serveur : ni un membre, ni l'administrateur d'une organisation ne la lit."""
+    async with boot_host(tmp_path, inline_plugins={"system": _system_plugin()}, doctype_config={"nightly_backup": {"at": "02:30", "keep": 3}}) as host:
+        for permissions in ([], ["system:backup:read", "system:backup:write", "system:backup:create"]):
+            refused = await host.http("GET", "/instance/backup", token=host.token(permissions=permissions))
+            assert refused.status_code == 403, refused.text
+        seen = await host.http("GET", "/instance/backup", token=host.token(permissions=["admin:*"]))
+        assert seen.status_code == 200, seen.text
+        nightly = seen.json()["nightly"]
+        assert (nightly["at"], nightly["keep"], nightly["last"], nightly["failure"]) == ("02:30", 3, None, None)
+        assert (await host.http("GET", "/instance/backup", token=None)).status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_without_the_setting_the_screen_says_it_is_off(tmp_path: Path):
+    async with boot_host(tmp_path, inline_plugins={"system": _system_plugin()}) as host:
+        seen = await host.http("GET", "/instance/backup", token=host.token(permissions=["admin:*"]))
+        assert seen.json() == {"nightly": None}

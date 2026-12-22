@@ -27,7 +27,8 @@ def instance(tmp_path, *, db="sqlite+aio", main_py=GOOD_MAIN, tenancy=None, stri
     config = {
         "app": {"plugin_prefix": "/app"},
         "plugins": {"directory": directory, "strict_trusted": strict},
-        "services": {"databases": {"default": {"type": db, "url": "sqlite+aiosqlite:///./xcore.db"}}},
+        "services": {"databases": {"default": {"type": db, "url": "sqlite+aiosqlite:///./xcore.db"}},
+                     "extensions": {"pubsub": {"module": "xcore_doctype.ext.pubsub.service:PubSubClient", "config": {"provider": "memory"}}}},
     }
     if tenancy is not None:
         config["tenancy"] = {"enabled": tenancy, **({"isolate_db": isolate} if isolate is not None else {})}
@@ -101,7 +102,9 @@ class TestInstall:
         root = instance(tmp_path, tenancy=True)
         findings = install(root / "app")
         manifest = root / "app" / "xcore-doctype" / "plugin.yaml"
-        assert manifest.read_text() == (plugin_dir() / "plugin.yaml").read_text()  # tenancy active : manifeste du paquet tel quel
+        laid, shipped = manifest.read_text().splitlines(), (plugin_dir() / "plugin.yaml").read_text().splitlines()  # tenancy active : le paquet tel quel…
+        assert [(a, b) for a, b in zip(laid, shipped, strict=True) if a != b] == [  # …et la sauvegarde de nuit, que le dépôt garde en commentaire
+            ('  nightly_backup: { at: "02:30", keep: 7 }', '  # nightly_backup: { at: "02:30", keep: 7, copy_to: /mnt/sauvegarde }')]
         assert (root / "app" / "xcore-doctype" / "src" / "main.py").read_text() == (plugin_dir() / "src" / "main.py").read_text()
         assert not errors(findings)
 
