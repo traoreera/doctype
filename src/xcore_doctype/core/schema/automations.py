@@ -7,12 +7,12 @@ from __future__ import annotations
 
 import math
 import re
-from datetime import date, datetime
 from typing import TYPE_CHECKING, Annotated, Any, Literal, Mapping
 
 from pydantic import BaseModel, ConfigDict, StrictBool, StringConstraints, model_validator
 from pydantic import Field as PydanticField
 
+from xcore_doctype.core import fieldtypes
 from xcore_doctype.core.decimals import canonical
 from xcore_doctype.core.expr import ExprError, compile_expr, referenced_fields
 from .fields import DECIMAL_TYPES, FILE_TYPES, FieldDef, _Fieldname
@@ -110,17 +110,12 @@ def _automation_value_matches(field: FieldDef, value: Any) -> bool:
             return True
         except (ValueError, TypeError):
             return False
-    if kind == "Date":
+    if kind in ("Date", "Datetime"):
+        # Le contrôle même des écritures : une date qu'elles refusent ferait échouer l'automatisation à chaque document.
         try:
-            date.fromisoformat(value)
-            return isinstance(value, str)
+            (fieldtypes.iso_date if kind == "Date" else fieldtypes.iso_datetime)(value)
+            return True
         except (TypeError, ValueError):
-            return False
-    if kind == "Datetime":
-        try:
-            datetime.fromisoformat(value.replace("Z", "+00:00"))
-            return isinstance(value, str)
-        except (AttributeError, TypeError, ValueError):
             return False
     return False
 

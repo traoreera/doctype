@@ -10,7 +10,6 @@ import math
 import re
 from dataclasses import dataclass
 from dataclasses import field as dataclass_field
-from datetime import date
 from decimal import Decimal
 from typing import Annotated, Any, Literal, Mapping
 
@@ -36,18 +35,6 @@ from xcore_doctype.security.sealing import kept
 from xcore_doctype.features.tags import TAG_FILTER, TAG_OPS, normalize_tag
 
 
-def _iso_date(value: str) -> str:
-    # fromisoformat accepte aussi "20261017". Écriture stricte : seule la forme canonique est
-    # acceptée, ce qui garantit aussi que le tri textuel d'une colonne Date est chronologique.
-    try:
-        canonical = date.fromisoformat(value).isoformat() == value
-    except ValueError:
-        canonical = False
-    if not canonical:
-        raise ValueError("date ISO attendue (AAAA-MM-JJ)")
-    return value
-
-
 def _number(value: object) -> int | float:
     # Pas de coercion (« 12 » n'est pas 12), pas de booléen, et surtout pas de NaN/Infinity : le JSON
     # brut les accepte côté Python, SQLite les stocke, PostgreSQL (JSONB) les refuse, et une fois
@@ -59,7 +46,7 @@ def _number(value: object) -> int | float:
     return value
 
 
-_IsoDate = Annotated[str, AfterValidator(_iso_date)]
+_IsoDate = Annotated[str, AfterValidator(fieldtypes.iso_date)]
 _Number = Annotated[int | float, PlainValidator(_number)]
 _LinkTarget = Annotated[str, StringConstraints(min_length=1, max_length=140)]
 

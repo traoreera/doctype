@@ -143,3 +143,31 @@ def test_the_refused_field_is_always_the_first_written(rule):
             "fields": [{"fieldname": name, "fieldtype": "Text", "hidden": True} for name in _FORBIDDEN],
             "automations": [{"name": "rule", "on": ["create"], **rule}],
         })
+
+
+DATED = {
+    "schema_version": 1, "name": "Ticket", "module": "helpdesk",
+    "fields": [{"fieldname": "title", "fieldtype": "Text"}, {"fieldname": "due", "fieldtype": "Date"}, {"fieldname": "seen", "fieldtype": "Datetime"}],
+}
+
+
+@pytest.mark.parametrize("values", [
+    {"due": "20260101"}, {"due": "2026-W01-1"}, {"due": "2026-02-30"}, {"due": 20260101},
+    {"seen": "2026-01-01"}, {"seen": "2026-01-01T00:00:00"}, {"seen": "2026-01-01T00:00:00+00:00"}, {"seen": None},
+], ids=str)
+def test_a_date_no_write_would_accept_is_refused_at_load(values):
+    """Acceptée au chargement, une telle date faisait échouer l'automatisation à CHAQUE document, avec une ligne de journal pour seule trace."""
+    with pytest.raises(InvalidDefinition, match="valeur de type invalide pour"):
+        parse_definition({**DATED, "automations": [{"name": "stamp", "on": ["create"], "do": [{"type": "set", "values": values}]}]})
+
+
+async def test_a_canonical_date_is_set(env):
+    documents, _ = env
+    values = {"due": "2026-01-01", "seen": "2026-01-01T00:00:00Z"}
+    documents._registry.register(parse_definition({**DATED, "automations": [{"name": "stamp", "on": ["create"], "do": [{"type": "set", "values": values}]}]}))
+    automations = Automations(documents, Collaboration(), Notifier(), Directory(), logger=Log())
+    documents.automations = automations
+    actor = make_ctx("acme", "u-owner", permissions=["helpdesk:ticket:read", "helpdesk:ticket:write"])
+    created = await documents.create(actor, "Ticket", {"title": "Imprimante"})
+    await automations.settled()
+    assert (await documents.get(actor, "Ticket", created["name"]))["data"] == {"title": "Imprimante", **values}

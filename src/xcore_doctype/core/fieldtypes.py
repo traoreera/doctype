@@ -23,7 +23,7 @@ le schéma, le validateur d'écriture et les tests partagent ces règles.
 from __future__ import annotations
 
 import re
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any
 
 DATETIME_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
@@ -48,6 +48,21 @@ TIME_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d:[0-5]\d$")
 CODE_LANGUAGES = ("text", "python", "javascript", "json", "yaml", "html", "sql", "markdown", "shell")
 TEXT_FORMATS = ("email", "phone", "url", "ean13", "upc", "code39", "code128")
 NOW = "now"  # défaut d'un Datetime : l'instant de la création (comme `today` pour une Date)
+
+
+def iso_date(value: str) -> str:
+    """`2026-10-17` ou `ValueError`.
+
+    `fromisoformat` accepte aussi « 20261017 » et « 2026-W42-6 ». Écriture stricte : seule la forme canonique est
+    acceptée, ce qui garantit aussi que le tri textuel d'une colonne Date est chronologique.
+    """
+    try:
+        canonical = date.fromisoformat(value).isoformat() == value
+    except ValueError:
+        canonical = False
+    if not canonical:
+        raise ValueError("date ISO attendue (AAAA-MM-JJ)")
+    return value
 
 
 def iso_datetime(value: str) -> str:
