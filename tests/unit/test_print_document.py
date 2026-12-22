@@ -160,6 +160,15 @@ class TestTheClosedSubset:
         with pytest.raises(InvalidDefinition, match="data-block est imbriqué trop profondément"):
             doc(content)
 
+    def test_the_depth_of_an_embedded_block_does_not_depend_on_the_machine(self):
+        """La limite est comptée par le moteur : celle de `json` est la pile du processus, bien plus grande sur l'intégration continue."""
+        nested = lambda n: '{"type":"table","field":"lignes","columns":' + "[" * n + "]" * n + "}"  # noqa: E731
+        too_deep = "bloc incorporé : data-block est imbriqué trop profondément"
+        assert problems_of(f"<div data-block='{nested(D.MAX_BLOCK_DEPTH)}'></div>") == [too_deep]
+        assert too_deep not in problems_of(f"<div data-block='{nested(D.MAX_BLOCK_DEPTH - 1)}'></div>")
+        quoted = '{"type":"qr","field":"x","label":"' + "[" * 100 + '\\"' + "[" * 100 + '"}'  # des crochets dans un TEXTE n'imbriquent rien
+        assert too_deep not in problems_of(f"<div data-block='{quoted}'></div>")
+
 
 class TestTheRenderNeverCopiesTheInput:
     def test_text_is_escaped(self):

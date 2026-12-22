@@ -43,6 +43,7 @@ MAX_NODES = 20_000
 MAX_DEPTH = 40
 MAX_IMAGES = 30
 MAX_EMBEDDED_BLOCKS = 40
+MAX_BLOCK_DEPTH = 20  # un bloc du vocabulaire en compte 3 (bloc, colonnes, colonne)
 
 # Se jugent par `fullmatch` : en Python `$` accepte aussi un retour à la ligne final (pas en JavaScript, donc pas au Desk).
 FILE_ID = re.compile(r"[0-9a-f]{32}")
@@ -380,14 +381,37 @@ class _Checker:
         node.children = []
 
 
+def _too_nested(raw: str) -> bool:
+    """Plus de `MAX_BLOCK_DEPTH` crochets ouverts à la fois, hors des chaînes. Compté ici, avant `json` : la profondeur où il déborde la pile dépend
+    de la machine, et là où elle est grande un bloc sans fond passait."""
+    depth, in_text, escaped = 0, False, False
+    for c in raw:
+        if in_text:
+            if escaped:
+                escaped = False
+            elif c == "\\":
+                escaped = True
+            elif c == '"':
+                in_text = False
+        elif c == '"':
+            in_text = True
+        elif c in "[{":
+            depth += 1
+            if depth > MAX_BLOCK_DEPTH:
+                return True
+        elif c in "]}":
+            depth -= 1
+    return False
+
+
 def _embedded(raw: str, adapter: TypeAdapter[Any] | None, fault: Callable[[str], None]) -> Any:
+    if _too_nested(raw):
+        fault("bloc incorporé : data-block est imbriqué trop profondément")
+        return None
     try:
         data = json.loads(raw)
     except ValueError:
         fault("bloc incorporé : data-block n'est pas du JSON")
-        return None
-    except RecursionError:  # des milliers de crochets : `json` déborde la pile avant qu'on puisse juger le bloc
-        fault("bloc incorporé : data-block est imbriqué trop profondément")
         return None
     if not isinstance(data, dict) or data.get("type") not in ("table", "totals", "fields", "qr"):
         fault("bloc incorporé : seulement un tableau des lignes, des totaux, une grille de champs ou un QR code")

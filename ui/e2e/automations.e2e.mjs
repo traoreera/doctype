@@ -180,7 +180,11 @@ try {
     assert(typeof first?._x === 'number', `la position du nœud voyage avec le flux : ${JSON.stringify(first)}`)
     await r.shot(page, 'auto-08-rouvert')
     await page.getByTestId('fl-description').fill('Crée un client de bienvenue (v2)')
+    // Partir avant la réponse demanderait confirmation (rien n'est encore déployé) : sur une machine lente, le scénario restait sur l'éditeur.
+    const deployed = page.waitForResponse((res) => res.request().method() === 'POST' && res.url().endsWith('/xflow/flows'))
     await page.getByTestId('fl-deploy').click()
+    await deployed
+    await page.locator('[data-testid="fl-deploy"]:enabled').waitFor()
     await page.getByTestId('fl-to-list').click()
     await page.getByTestId(`flow-${NAME}`).getByText('(v2)').waitFor()
     await r.shot(page, 'auto-09-modifie')

@@ -358,11 +358,12 @@ async function deploy(): Promise<void> {
   if (!made.definition || unfilled.length) return void (problems.value = [...made.problems, ...unfilled])
   if (!automations) return void (serverError.value = t.automations.loadFailed)
   saving.value = true
+  const sent = current.value
   try {
     const answer = (await automations.post('/flows', made.definition)) as { webhook_secret?: unknown }
     const problem = refused(answer)
     if (problem) throw new Refused(problem)
-    saved.value = current.value
+    saved.value = sent // ce qui est PARTI : une retouche faite pendant l'envoi reste à déployer
     if (typeof answer.webhook_secret === 'string') secret.value = answer.webhook_secret
     notify.success(t.automations.saved(model.value.name))
     // Une création devient une modification : l'adresse porte le nom, et le nom ne change plus.
