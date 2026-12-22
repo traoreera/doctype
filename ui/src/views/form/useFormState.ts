@@ -1,5 +1,6 @@
 import { computed, ref, shallowRef } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { useVisit } from '@/composables/useVisit'
 import { isDirty, recordValues, startValues, type Values } from '@/lib/form'
 import type { DocRecord, DocTypeMeta } from '@/lib/types'
 import { useRecents } from '@/stores/recents'
@@ -88,18 +89,35 @@ export function useFormState(props: FormProps) {
     collapsed.value = Object.fromEntries(m.layout.map((s, i) => [i, s.collapsible && s.collapsed]))
   }
 
+  const visit = useVisit()
   /**
-   * La page d'où part un envoi, figée AVANT d'attendre : si l'utilisateur change de page pendant ce temps, `here()` devient faux et la
-   * réponse n'a plus rien à faire ici.
+   * La page d'où part un envoi, figée AVANT d'attendre : si l'utilisateur change de page pendant ce temps (même pour revenir ensuite au même
+   * document), `here()` devient faux et la réponse n'a plus rien à faire ici.
    */
   function anchor() {
-    const target = { doctype: props.doctype, name: props.name }
-    return { target, here: () => props.doctype === target.doctype && props.name === target.name }
+    return { target: { doctype: props.doctype, name: props.name }, here: visit.anchor() }
+  }
+
+  /** Le nom que la route va prendre pour le document qu'on vient de créer (`follow`). */
+  let following: string | null = null
+  /** Le document créé a reçu son nom : l'adresse le suit, et c'est la MÊME visite (on n'a pas changé de document, il est déjà à l'écran). */
+  async function follow(name: string): Promise<void> {
+    following = name
+    await router.replace({ name: 'form', params: { doctype: props.doctype, name } })
+  }
+  /** La route a changé : une nouvelle visite commence, sauf si elle ne fait que suivre le document créé (rend alors faux : rien à relire). */
+  function arrive(): boolean {
+    const same = following !== null && props.name === following && record.value?.name === following && meta.value?.name === props.doctype
+    following = null
+    if (same) return false
+    visit.restart()
+    saving.value = false // un envoi encore en vol appartient à la visite qu'on quitte, pas à celle-ci
+    return true
   }
 
   return {
     props, meta, record, values, saved, loading, saving, loadError, banner, changedElsewhere, errors, collapsed, pickedTab, newName, copiedFrom, mappedFrom,
-    isNew, original, touched, init, anchor,
+    isNew, original, touched, init, anchor, follow, arrive,
   }
 }
 

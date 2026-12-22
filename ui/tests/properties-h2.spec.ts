@@ -253,8 +253,8 @@ describe('FormView : renommer et dupliquer', () => {
     expect(document.body.querySelector('[data-testid="rename-error"]')?.textContent).toContain('existe déjà')
   })
 
-  /** « p1 » est en cours de renommage, le serveur n'a pas encore répondu, et l'utilisateur est déjà sur « p2 ». */
-  async function leftDuringRename() {
+  /** « p1 » est en cours de renommage, le serveur n'a pas encore répondu, et l'utilisateur est déjà ailleurs (sur « p2 »). */
+  async function leftDuringRename(to = '/app/Place/p2') {
     let resolve!: (v: DocRecord) => void
     let reject!: (e: unknown) => void
     const pending = new Promise<DocRecord>((res, rej) => ((resolve = res), (reject = rej)))
@@ -273,7 +273,7 @@ describe('FormView : renommer et dupliquer', () => {
     await ctx.router.push('/app/Place/p1')
     await flushPromises()
     await ask('Paris 8e')
-    await ctx.router.push('/app/Place/p2')
+    await ctx.router.push(to)
     await flushPromises()
     return { ...ctx, rename, ask, resolve, reject }
   }
@@ -304,6 +304,64 @@ describe('FormView : renommer et dupliquer', () => {
     await ask('Lyon 2e')
     expect(rename).toHaveBeenLastCalledWith('Place', 'p2', 'Lyon 2e')
     expect(router.currentRoute.value.params.name).toBe('Lyon 2e')
+  })
+
+  it('un renommage qui aboutit après qu’on est parti par la liste ne tire pas l’utilisateur de la page où il est', async () => {
+    const { router, resolve } = await leftDuringRename('/app/Place') // la liste : la fiche est démontée
+    resolve(rec('Place', 'Paris 8e', { label: 'Paris' }, { version: 2 }))
+    await flushPromises()
+    expect(router.currentRoute.value.fullPath).toBe('/app/Place')
+  })
+
+  it('un renommage parti avant un aller-retour ne coupe pas la saisie reprise sur le même document', async () => {
+    const { w, router, resolve } = await leftDuringRename()
+    await router.push('/app/Place/p1')
+    await flushPromises()
+    await w.find('[data-field="label"] input').setValue('Paris, repris')
+    resolve(rec('Place', 'Paris 8e', { label: 'Paris' }, { version: 2 }))
+    await flushPromises()
+    expect(router.currentRoute.value.params.name).toBe('p1')
+    expect(labelInput(w).value).toBe('Paris, repris')
+    expect(toasts.summaries()).toEqual(['Document renommé'])
+  })
+
+  it('deux renommages de suite : la réponse du premier ne libère pas le bouton du second', async () => {
+    const { w, rename, ask, resolve } = await leftDuringRename()
+    rename.mockImplementationOnce(() => new Promise<DocRecord>(() => {}))
+    await ask('Lyon 2e')
+    expect(rename).toHaveBeenCalledTimes(2)
+    resolve(rec('Place', 'Paris 8e', { label: 'Paris' }, { version: 2 }))
+    await flushPromises()
+    expect(w.findComponent({ name: 'Dialog' }).props('visible')).toBe(true)
+    ;[...document.body.querySelectorAll<HTMLButtonElement>('[data-testid="rename-confirm"]')].at(-1)!.click()
+    await flushPromises()
+    expect(rename).toHaveBeenCalledTimes(2) // encore en route : un second clic n'envoie rien
+  })
+
+  it('après un renommage, on travaille aussitôt sur le nouveau nom : relu, et sa boîte s’ouvre à nouveau', async () => {
+    const { w, api, router } = setup({ Place: PLACE }, {
+      get: vi.fn(async (_d: string, name: string) => rec('Place', name, { label: 'Paris' }, { version: name === 'p1' ? 1 : 2 })),
+      rename: vi.fn(async (_d: string, _n: string, to: string) => rec('Place', to, { label: 'Paris' }, { version: 2 })),
+      update: vi.fn(async (_d: string, name: string, version: number, data: Record<string, unknown>) => rec('Place', name, data, { version: version + 1 })),
+    })
+    await router.push('/app/Place/p1')
+    await flushPromises()
+    for (const to of ['p2', 'p3']) {
+      await openMore(w)
+      menuItem('rename')!.click()
+      await flushPromises()
+      const input = [...document.body.querySelectorAll<HTMLInputElement>('[data-testid="rename-input"]')].at(-1)!
+      input.value = to
+      input.dispatchEvent(new Event('input'))
+      ;[...document.body.querySelectorAll<HTMLButtonElement>('[data-testid="rename-confirm"]')].at(-1)!.click()
+      await flushPromises()
+      expect(router.currentRoute.value.params.name).toBe(to)
+    }
+    await w.find('[data-field="label"] input').setValue('Paris bis')
+    await w.find('[data-testid="save"]').trigger('click')
+    await flushPromises()
+    expect(api.update).toHaveBeenCalledWith('Place', 'p3', 2, expect.objectContaining({ label: 'Paris bis' }))
+    expect(w.find('[data-testid="save"]').classes()).not.toContain('p-button-loading')
   })
 
   it('Renommer n’est offert qu’aux types qui l’autorisent', async () => {

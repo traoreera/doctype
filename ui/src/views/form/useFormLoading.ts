@@ -11,7 +11,7 @@ import type { FormState } from './useFormState'
 
 /** Lire et relire le document de la page. */
 export function useFormLoading(page: FormState) {
-  const { props, meta, record, loading, saving, loadError, copiedFrom, mappedFrom, init } = page
+  const { props, meta, record, loading, loadError, copiedFrom, mappedFrom, init, arrive } = page
   const { api } = useServices()
   const metaStore = useMeta()
   const route = useRoute()
@@ -41,8 +41,6 @@ export function useFormLoading(page: FormState) {
         if ('error' in draft) notify.error(draft.error)
         return
       }
-      // Après une création, la route change vers le document qu'on vient d'enregistrer : inutile de le relire.
-      if (record.value?.name === name && meta.value?.name === m.name) return
       const rec = await api.get(doctype, name)
       if (mine !== loadTicket) return
       init(m, rec)
@@ -57,10 +55,13 @@ export function useFormLoading(page: FormState) {
     }
   }
   watch(
-    () => [props.doctype, props.name, route.query.copy] as const,
-    () => {
-      saving.value = false // un enregistrement encore en vol appartient à la page qu'on quitte, pas à celle-ci
-      return load()
+    () => [props.doctype, props.name, route.query] as const,
+    ([doctype, name], old) => {
+      // Sur un formulaire neuf, une autre `?…` est une autre source ; sur un document déjà ouvert, elle ne change rien à ce qu'on y tape.
+      if (old && name !== null && doctype === old[0] && name === old[1]) return
+      if (arrive()) return load()
+      loadTicket++ // le document créé est déjà à l'écran : rien à relire, et une lecture encore en route ne doit pas l'écraser
+      loading.value = false
     },
     { immediate: true },
   )
@@ -85,10 +86,7 @@ export function useFormLoading(page: FormState) {
       acceptLabel: t.reload,
       rejectLabel: t.cancel,
       rejectProps: { severity: 'secondary', text: true },
-      accept: async () => {
-        record.value = null // force la relecture
-        await load()
-      },
+      accept: load,
     })
   }
 

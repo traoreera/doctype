@@ -1,5 +1,4 @@
 import { useConfirm } from 'primevue/useconfirm'
-import { useRouter } from 'vue-router'
 import { useNotify } from '@/composables/useNotify'
 import { t } from '@/i18n'
 import { ApiError } from '@/lib/api'
@@ -15,10 +14,9 @@ import type { FormState } from './useFormState'
 
 /** Enregistrer : créer ou modifier, et ce que chaque refus du serveur demande à l'utilisateur. `onSaved` : un document existant vient d'être modifié. */
 export function useFormSave(page: FormState, { states, writable }: FormRights, { revealFirstError, showRefusal }: FormErrors, { askReload }: FormLoading, onSaved: (rec: DocRecord) => void) {
-  const { meta, record, values, saving, banner, errors, newName, isNew, init, anchor } = page
+  const { meta, record, values, saving, banner, errors, newName, isNew, init, anchor, follow } = page
   const { api, license } = useServices()
   const host = useHost()
-  const router = useRouter()
   const confirm = useConfirm()
   const notify = useNotify()
   const profile = useProfile()
@@ -53,7 +51,7 @@ export function useFormSave(page: FormState, { states, writable }: FormRights, {
         refreshProfile(target.doctype)
         if (!here()) return // enregistré, mais l'utilisateur est déjà ailleurs : on ne l'y suit pas
         init(m, rec, undefined, true)
-        await router.replace({ name: 'form', params: { doctype: target.doctype, name: rec.name } })
+        await follow(rec.name)
       } else {
         const rec = await api.update(target.doctype, current!.name, current!.version, data)
         notify.success(t.form.savedToast)
