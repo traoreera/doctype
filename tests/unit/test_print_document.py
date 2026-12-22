@@ -118,6 +118,15 @@ class TestTheClosedSubset:
         assert '<ol start="10000">' in out and 'colspan="20" rowspan="1"' in out
         assert problems_of('<ol start="10001"></ol>') and problems_of('<td colspan="0">a</td>') and problems_of('<td colspan="21">a</td>')
 
+    @pytest.mark.parametrize("bad", [
+        f'<img data-file="{IMG}\n">',
+        '<span data-value="name\n">x</span>',
+        '<span data-value="doc.client\n">x</span>',
+    ], ids=["image", "nom", "champ"])
+    def test_a_trailing_newline_is_not_part_of_the_vocabulary(self, bad):
+        assert problems_of(bad)
+        assert problems_of(bad.replace("\n", "")) == []
+
     def test_a_bottomless_document_is_refused_not_a_crash(self):
         """`<p>` × 3000 : la profondeur était notée en faute, mais l'arbre se construisait quand même et le parcours débordait la pile."""
         parsed = D.parse("<p>" * 3000)

@@ -44,8 +44,9 @@ MAX_DEPTH = 40
 MAX_IMAGES = 30
 MAX_EMBEDDED_BLOCKS = 40
 
-FILE_ID = re.compile(r"^[0-9a-f]{32}$")
-VALUE = re.compile(r"^(name|doctype|doc\.[a-z][a-z0-9_]{0,62})$")
+# Se jugent par `fullmatch` : en Python `$` accepte aussi un retour à la ligne final (pas en JavaScript, donc pas au Desk).
+FILE_ID = re.compile(r"[0-9a-f]{32}")
+VALUE = re.compile(r"name|doctype|doc\.[a-z][a-z0-9_]{0,62}")
 # Un entier d'attribut (`colspan`, `start`) : `[0-9]` et une longueur bornée. `str.isdigit()` dit vrai de « ² », que `int()` refuse,
 # et `int()` lève aussi au-delà de 4300 chiffres.
 INTEGER = re.compile(r"[0-9]{1,5}")
@@ -330,13 +331,13 @@ class _Checker:
             self.walk(child)
 
     def _value(self, a: dict[str, str]) -> None:
-        if "data-value" in a and not VALUE.match(a["data-value"]):
+        if "data-value" in a and not VALUE.fullmatch(a["data-value"]):
             self._fault(f"valeur insérée inconnue : {a['data-value']!r} (permis : name, doctype, doc.<champ>)")
 
     def _image(self, node: Node) -> None:
         a = node.attrs
         fid = a.get("data-file", "")
-        if not FILE_ID.match(fid):
+        if not FILE_ID.fullmatch(fid):
             self._fault("une image cite un fichier du tenant par son identifiant (data-file), jamais une adresse")
         elif fid not in self.files:
             self.files.append(fid)
