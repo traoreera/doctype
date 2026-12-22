@@ -16,6 +16,7 @@ fields:
   - { fieldname: blob_id, label: Identifiant de stockage, fieldtype: Text, read_only: true }
   - { fieldname: stored_name, label: Nom de stockage, fieldtype: Text, read_only: true }
   - { fieldname: namespace, label: Espace de stockage, fieldtype: Text, read_only: true }
+  - { fieldname: parts, label: Morceaux, fieldtype: JSON, read_only: true, hidden: true }  # chaque objet du stockage, dans l'ordre
   - { fieldname: error, label: Erreur, fieldtype: LongText, read_only: true, depends_on: "status == 'Échec'" }
 layout:
   - section: Archive

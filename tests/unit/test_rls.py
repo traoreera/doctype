@@ -20,6 +20,7 @@ from xcore_doctype.store.access import create_system_tables
 from xcore_doctype.store.rls import POLICY, RLS_EXEMPT, bind_tenant, ensure_rls
 from xcore_doctype.store.tables import JOB_TABLE, NAMING_TABLE, VERSION_TABLE, build_system_tables
 from xcore_doctype.document import DocumentService
+from xcore_doctype.features.apikeys import ApiKeyService
 from xcore_doctype.core.errors import ConfigurationError, DocumentInUse
 from xcore_doctype.store.query import Query
 from xcore_doctype.core.registry import DocTypeRegistry
@@ -286,3 +287,17 @@ class TestServiceUnderRls:
         with pytest.raises(DBAPIError):
             await loose.create(ctx, "Item", {"n": "x"})
         assert (await loose.list(ctx, "Item"))["total"] == 0
+
+
+async def test_an_api_key_still_opens_under_the_policy(app):
+    """L'empreinte se cherche avant de savoir de quelle organisation est le jeton : sous une politique, aucune clé n'ouvrait rien."""
+    db, tables = app
+
+    async def grants(tenant, owner):
+        return ["sales:customer:read"]
+
+    keys = ApiKeyService(db, tables, grants=grants)
+    made = await keys.create(make_ctx("acme", user="alice"), "Site")
+    assert (await keys.principal_by_token(made["key"]))["user"]["tenant_id"] == "acme"
+    assert [k["label"] for k in await keys.list(make_ctx("acme", user="alice"))] == ["Site"]
+    assert not await keys.list(make_ctx("globex", user="alice"))  # l'isolation reste celle des requêtes

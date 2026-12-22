@@ -29,6 +29,7 @@ Aucun document {1} ne s'appelle {2}: No {1:t} document is called {2}
 'Aucun plugin ne fournit le canal « {1} » (disponibles : {2})': 'No plugin provides the channel “{1}” (available: {2:t})'
 'Aucun secret enregistré : saisissez-le': 'No secret saved: enter it'
 'Aucun serveur d''e-mail (SMTP) n''est configuré : les messages ne partent pas': 'No e-mail server (SMTP) is configured: messages are not sent'
+'Cette sauvegarde demande la dernière version du plugin `system` : relancez `xcore-doctype upgrade`': 'This backup needs the latest version of the `system` plugin: run `xcore-doctype upgrade`'
 'CSV illisible (ligne {1}) : {2}': 'The CSV cannot be read (line {1}): {2}'
 Canal du plugin seul: Plugin channel only
 'Ce brouillon cite un document dans un état que son lien refuse : corrigez-le avant de le soumettre': 'This draft cites a document in a state that its link refuses: correct it before submitting it'
@@ -160,6 +161,7 @@ Le rapport contient un champ non publiable: The report contains a field that can
 Le rapport ne porte pas sur un DocType stocké: The report is not about a stored DocType
 Le rapport refuse un filtre non déclaré: The report refuses a filter it does not declare
 Le rapport utilise un champ réservé: The report uses a reserved field
+'le stockage de cette installation refuse le fichier {1} : {2}': 'this installation''s storage refuses the file {1}: {2}'
 Les DocTypes d'organisation n'acceptent ni source virtuelle ni hooks: Organisation DocTypes accept neither a virtual source nor hooks
 Les dates doivent être des dates ISO valides: The dates must be valid ISO dates
 Les données de la règle de récurrence sont introuvables: The data of the recurrence rule was not found
@@ -170,6 +172,7 @@ Les e-mails des règles sont coupés dans la configuration du serveur: Rule e-ma
 Les filtres doivent respecter les filtres déclarés par le rapport: The filters must follow the filters declared by the report
 Les tâches de fond ne sont pas disponibles sur cette installation: Background jobs are not available on this installation
 'Les tâches de fond ne tournent pas sur ce serveur : la sauvegarde ne peut pas être déposée': 'Background jobs do not run on this server: the backup cannot be queued'
+'manifest.json : la table {1} ne correspond pas au contenu': 'manifest.json: table {1} does not match the content'
 Message de {1}: Message from {1}
 Mettre à jour exige une colonne « name » (le document visé): An update requires a “name” column (the target document)
 NaN et infini ne sont pas du JSON: NaN and infinity are not JSON

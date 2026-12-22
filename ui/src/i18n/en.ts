@@ -1952,6 +1952,8 @@ export const en: Messages = {
     restoreRun: 'Restore',
     restoring: 'Restoring…',
     restored: (documents: number, files: number) => `${documents} document(s) and ${files} file(s) restored`,
+    leftOut: (keys: number, jobs: number) =>
+      [keys ? `${keys} API key(s)` : '', jobs ? `${jobs} pending job(s)` : ''].filter(Boolean).join(' and ').replace(/^(.+)$/, 'Left out, because the archive comes from another organisation: $1.'),
     restoreConfirm: 'I understand the current content is replaced.',
     cancel: 'Cancel',
     emptyArchive: 'This backup has no file (the backup failed).',

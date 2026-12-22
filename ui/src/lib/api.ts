@@ -627,7 +627,7 @@ export class ApiClient extends AuthenticatedClient {
    * `allow_foreign` : reprendre l'archive d'une AUTRE organisation. Sans lui le serveur refuse (`backup_foreign_tenant`) —
    * se tromper d'archive pendant une reprise peuplait l'organisation en silence avec les documents d'une autre.
    */
-  restoreBackup(body: { content: string; passphrase: string; allow_foreign?: boolean }): Promise<{ tenant: string; documents: number; files: number; tables: Record<string, number> }> {
+  restoreBackup(body: { content: string; passphrase: string; allow_foreign?: boolean }): Promise<{ tenant: string; documents: number; files: number; tables: Record<string, number>; left_out?: { api_keys?: number; jobs?: number } }> {
     return this.call('POST', '/backups/restore', { body })
   }
 
