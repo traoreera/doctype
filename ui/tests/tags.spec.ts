@@ -246,6 +246,12 @@ describe('la liste : filtre, pastilles, barre latérale', () => {
     expect(lastFilters(list)).toEqual({})
   })
 
+  it('une étiquette qui ne donne rien : c’est le filtre qui cache les documents, on n’invite pas à créer « le premier »', async () => {
+    const { w } = await open('/app/Task?filters=' + encodeURIComponent(JSON.stringify({ _tag: 'Urgent' })), { list: vi.fn(async () => page([], 0)) })
+    expect(w.find('[data-testid="list-empty"]').text()).toContain('Aucun document ne correspond')
+    expect(w.find('[data-testid="create-first"]').exists()).toBe(false)
+  })
+
   it('un type sans étiquette en usage : ni pastilles demandées, ni groupe « Étiquettes »', async () => {
     const tagsOf = vi.fn(async () => ({}))
     const { w } = await open('/app/Task', { tagsUsed: vi.fn(async () => false), tagsOf })
