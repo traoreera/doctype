@@ -537,8 +537,8 @@ async def test_who_cites_a_document_is_found_by_an_index(db, tables):
         assert await q.connections("Facture", "F-9", [link], {t.definition.name: EVERYTHING}) == [(t.definition.name, "voucher_no", None, 3)]
         assert len(await q.referrers_of("Facture", "F-9", [link])) == 3
 
-    found = await plans(db, tables, read)
-    assert all(index in plan for plan in found), found
+    found = [plan for plan in await plans(db, tables, read) if "CTE" not in plan and "RECURSIVE" not in plan]  # sauf « quels types ont des documents ? »
+    assert len(found) == 4 and all(index in plan for plan in found), found
 
 
 async def test_a_citation_inside_a_row_is_found_by_an_index_on_postgresql(db, tables):
@@ -556,7 +556,7 @@ async def test_a_citation_inside_a_row_is_found_by_an_index_on_postgresql(db, ta
     async def read(q):
         assert [d.name for d in await q.referrers_of("Facture", "F-9", [row])] == ["P-2"]  # le type et le nom de la MÊME ligne
 
-    (plan,) = await plans(db, tables, read)
+    *_, plan = await plans(db, tables, read)
     assert LINKS_INDEX in plan, plan
 
 

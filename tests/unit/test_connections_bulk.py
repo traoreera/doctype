@@ -8,11 +8,17 @@ Ce que ces tests défendent, chacun par une mutation qui le casse :
 
 from __future__ import annotations
 
+from itertools import count
+
 import pytest
+from sqlalchemy import event
 
 from tests.conftest import make_ctx
 from tests.unit.test_properties_h2 import ALICE, GLOBEX, GRANTS, Env as H2Env
 from xcore_doctype.core.errors import NotFound, PermissionDenied, ValidationFailed
+from xcore_doctype.store.query import Query
+
+env_count = count().__next__
 
 
 @pytest.fixture
@@ -35,6 +41,37 @@ class TestConnections:
         got = by_ref(await env.svc.connections(ALICE, "Place", place["name"]))
         assert got == {("Visit", "place", None): 2, ("Visit", "place", "stops"): 1, ("Note", "ref_name", None): 1}
         assert by_ref(await env.svc.connections(ALICE, "Place", other["name"])) == {("Visit", "place", "stops"): 1}
+
+    @pytest.mark.parametrize("name", ["Paris", "5", "Côte d'Or", 'dit "Le Roc"', "a\\b", "100%", "L_1", "Pa"])
+    async def test_every_name_is_counted_like_a_naive_reading_would(self, env, name):
+        """Le nom se cherche d'abord dans le texte du document (SQLite), puis champ par champ : un accent, un guillemet ou un nom contenu dans un
+        autre (« Pa » dans « Paris ») ne changent pas le compte ; ni le même nom ailleurs que dans un lien."""
+        others = [n for n in ("Paris", "Parisien", "50", "Pa") if n != name]
+        async with env.svc._db.session() as session:  # sans passer par les règles de nom d'aujourd'hui : de vieux documents en ont d'autres
+            for n in (name, *others):
+                await Query(session, ALICE, env.svc._tables).insert("Gadget", n, {})
+        rows = [("Gadget", name), ("Gadget", others[0]), ("Place", name), ("Gadget", name), (name[:9], others[1])]
+        for kind, ref in rows:
+            async with env.svc._db.session() as session:
+                await Query(session, ALICE, env.svc._tables).insert("Note", f"N-{env_count()}", {"ref_type": kind, "ref_name": ref})
+        naive = sum(1 for kind, ref in rows if kind == "Gadget" and ref == name)
+        assert by_ref(await env.svc.connections(ALICE, "Gadget", name)) == {("Note", "ref_name", None): naive}
+
+    async def test_a_type_is_read_once_and_only_if_it_has_documents(self, env):
+        """Un compte d'un ERP est cité par 356 champs, presque tous dans des types vides : une requête par champ prenait des secondes."""
+        place = await env.make("Place", label="Paris")
+        seen = []
+        listen = lambda *a: seen.append(a[2])  # noqa: E731
+        event.listen(env.svc._db.engine.sync_engine, "before_cursor_execute", listen)
+        try:
+            assert by_ref(await env.svc.connections(ALICE, "Place", place["name"])) == {}
+            nothing = len(seen)
+            await env.make("Visit", place=place["name"], stops=[{"place": place["name"]}])
+            seen.clear()
+            assert len(by_ref(await env.svc.connections(ALICE, "Place", place["name"]))) == 2
+            assert len(seen) == nothing + 1  # deux champs de Visit, une lecture ; aucune pour Note, qui n'a pas de document
+        finally:
+            event.remove(env.svc._db.engine.sync_engine, "before_cursor_execute", listen)
 
     async def test_labels_are_the_ones_the_desk_shows(self, env):
         place = await env.make("Place", label="Paris")
