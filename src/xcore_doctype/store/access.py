@@ -16,6 +16,12 @@ _HINT = (
     "`type: sqlite+aio` avec une URL `sqlite+aiosqlite://...` (ou `postgresql+aio` avec "
     "`postgresql+asyncpg://...`). Le type `sqlite`/`postgresql` seul est l'adaptateur synchrone."
 )
+_ISOLATE_DB = (
+    "tenancy.isolate_db est actif : mettez-le à false dans integration.yaml. L'isolation d'xcore-doctype est la colonne "
+    "tenant_id (D3) ; la session isolée d'xcore n'expose pas la connexion dont le moteur a besoin pour créer ses tables. "
+    "Si ce déploiement a déjà tourné avec isolate_db: true, ses tables xdt_* sont dans le schéma PostgreSQL « default » : sauvegardez, puis "
+    "déplacez-les vers « public » AVANT de redémarrer (docs/guide.md), sinon les documents paraîtront absents."
+)
 
 
 async def ensure_async_database(db: Any) -> str:
@@ -28,6 +34,8 @@ async def ensure_async_database(db: Any) -> str:
         raise ConfigurationError("aucune base `db` configurée. " + _HINT)
     try:
         async with db.session() as session:
+            if type(session).__name__ == "_TenantAwareSession":  # xcore ≥ 2.11 : ni connexion ni DDL, le moteur ne peut pas y travailler
+                raise ConfigurationError(_ISOLATE_DB)
             if not isinstance(session, AsyncSession):
                 raise ConfigurationError(f"session de type {type(session).__name__}. " + _HINT)
             await session.execute(text("SELECT 1"))
@@ -44,6 +52,8 @@ async def ensure_async_database(db: Any) -> str:
                                      "d'xcore-doctype est la colonne tenant_id (D3). " + _HINT) from e
         if "asynchrones" in str(e):
             raise ConfigurationError(f"adaptateur synchrone détecté ({e}). " + _HINT) from e
+        if "isolation tenant" in str(e):  # SQLite sous isolate_db : refusé par xcore avant même de rendre une session
+            raise ConfigurationError(f"{_ISOLATE_DB} ({e})") from e
         raise ConfigurationError(f"base indisponible en l'état ({e}).") from e
     except (TypeError, AttributeError) as e:
         # L'adaptateur synchrone fournit un context manager sans `__aenter__`.

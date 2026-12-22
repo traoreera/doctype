@@ -41,6 +41,8 @@ Suite complète : **299 tests passent** sur SQLite et PostgreSQL (211 sur SQLite
 
 1. **`Xcore.setup(app)` est obligatoire pour le tenant.** Seul `setup()` installe `TenantMiddleware`. `main.py` ne l'appelait pas (ni la docstring d'`Xcore`, ni `xcore-know.md`) : `request.state.tenant_id` n'existait jamais. `main.py` est corrigé ; le plugin échoue fermé (`500 tenant_middleware_missing`) au lieu de retomber sur `default`.
 2. **`tenancy.enabled` n'est pas lisible depuis un plugin.** L'annexe A suppose `ContextSettings.from_plugin_config(config, tenancy_enabled)`. Je n'ai trouvé aucune API publique qui le donne (`PluginContext` ne l'expose pas, le registre ne le garde que dans un attribut privé). Remplacé par `doctype.enforce_tenant_binding`, vrai par défaut (échec fermé), à passer à `false` seulement si la tenancy d'xcore est désactivée. À ajouter au §14 : exposer `tenancy` aux plugins.
+> **Depuis xcore 2.11 (déc. 2026)** : le point 3 est de l'histoire. Avec `isolate_db: true`, le plugin refuse de démarrer et le dit.
+
 3. **`isolate_db: true` n'est pas une option de confort, c'est une condition de cohérence (D3).** Mesuré sur PostgreSQL :
    - les routes HTTP ne posent jamais `_current_tenant_id` (seul `Supervisor._dispatch` le fait) : `TenantAwareDB` y isole toujours sur `default` ;
    - avec des schémas de tenant existants, le DDL du `on_load` crée la table dans le schéma `default` ;

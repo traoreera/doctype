@@ -46,6 +46,7 @@ EXPECTED_ROUTES = sorted(
         ("PUT", "/translations/{language}"),
         ("DELETE", "/translations/{language}"),
         ("GET", "/reports"),
+        ("GET", "/extensions"),
         ("GET", "/reports/{report_name}"),
         ("GET", "/meta"),
         # Sauvegarde et restauration par organisation (process/sauvegarde.md).
