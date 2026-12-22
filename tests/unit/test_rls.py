@@ -21,7 +21,8 @@ from xcore_doctype.store.rls import POLICY, RLS_EXEMPT, bind_tenant, ensure_rls
 from xcore_doctype.store.tables import JOB_TABLE, NAMING_TABLE, VERSION_TABLE, build_system_tables
 from xcore_doctype.document import DocumentService
 from xcore_doctype.features.apikeys import ApiKeyService
-from xcore_doctype.core.errors import ConfigurationError, DocumentInUse
+from xcore_doctype.core.errors import ContextError
+from xcore_doctype.core.errors import ConfigurationError, DocumentInUse, NotFound
 from xcore_doctype.store.query import Query
 from xcore_doctype.core.registry import DocTypeRegistry
 from xcore_doctype.core.schema import parse_definition
@@ -305,3 +306,8 @@ async def test_an_api_key_still_opens_under_the_policy(app):
     assert (await keys.principal_by_token(made["key"]))["user"]["tenant_id"] == "acme"
     assert [k["label"] for k in await keys.list(make_ctx("acme", user="alice"))] == ["Site"]
     assert not await keys.list(make_ctx("globex", user="alice"))  # l'isolation reste celle des requêtes
+    with pytest.raises(NotFound):  # ni voir, ni révoquer la clé d'une autre organisation, même sous le même nom d'utilisateur
+        await keys.revoke(make_ctx("globex", user="alice"), made["id"])
+    assert (await keys.principal_by_token(made["key"]))["sub"] == "alice"
+    with pytest.raises(ContextError):
+        await keys.principal_by_token(made["key"], tenant="globex")
