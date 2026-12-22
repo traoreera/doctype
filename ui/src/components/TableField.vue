@@ -27,6 +27,8 @@ const props = defineProps<{
   original?: Values | null
   /** Les champs de ce document : une ligne qui lit sa devise sur le parent (`parent_company.default_currency`) suit SES liens. */
   parentFields?: readonly FieldMeta[]
+  /** Le type du document qui porte la table. */
+  doctype?: string
 }>()
 const emit = defineEmits<{
   /** Ligne ajoutée ou supprimée : les numéros des lignes changent, les erreurs de cellules n'ont plus de sens. */
@@ -234,6 +236,7 @@ function remove(i: number): void {
                 :unit="unit(c, row)"
                 :dynamic-target="dynamicOf(c, row)"
                 :link-filters="resolveLinkFilters(c, row)"
+                :doctype="doctype"
                 @update="emit('cell', i, c.fieldname, $event)"
               />
             </td>
@@ -289,6 +292,7 @@ function remove(i: number): void {
             :unit="unit(c, editingRow)"
             :dynamic-target="dynamicOf(c, editingRow)"
             :link-filters="resolveLinkFilters(c, editingRow)"
+            :doctype="doctype"
             @update="emit('cell', editing ?? 0, c.fieldname, $event)"
           />
             <span v-if="c.description" class="hint">{{ c.description }}</span>

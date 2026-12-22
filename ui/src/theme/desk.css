@@ -97,3 +97,5 @@
 @import './desk/flow-nodes.css';
 /* le circuit d'approbation : ce que l'organisation y ajoute, et les formulaires de son panneau */
 @import './desk/workflow-additions.css';
+/* choisir un type, un champ, un membre, une condition au lieu de les taper ; « Essayer la règle » */
+@import './desk/pickers.css';

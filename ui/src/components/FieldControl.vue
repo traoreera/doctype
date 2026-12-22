@@ -24,6 +24,8 @@ const props = defineProps<{
   dynamicTarget?: string | null
   /** Link : les documents proposés (D29). */
   linkFilters?: Record<string, unknown> | null
+  /** `picker_from` : le type de document choisi à côté. */
+  pickerTarget?: string | null
 }>()
 const emit = defineEmits<{ 'update:modelValue': [value: unknown] }>()
 
@@ -41,7 +43,7 @@ const target = computed(() => (typeof props.field.options === 'string' ? props.f
     <template v-if="readOnly">
       <LinkField v-if="field.fieldtype === 'Link'" :model-value="modelValue" :target="target" readonly />
       <LinkField v-else-if="field.fieldtype === 'DynamicLink' && dynamicTarget && modelValue" :model-value="modelValue" :target="dynamicTarget" readonly />
-      <CellValue v-else-if="field.fieldtype === 'Image' || field.fieldtype === 'Attach'" :field="field" :value="modelValue" />
+      <CellValue v-else-if="field.fieldtype === 'Image' || field.fieldtype === 'Attach' || (field.picker === 'doctype' && modelValue)" :field="field" :value="modelValue" />
       <!-- Le HTML d'un texte enrichi ne s'insère qu'APRÈS le filtre qui ne garde que les balises permises (lib/richtext.ts) : jamais le texte brut d'un autre. -->
       <!-- eslint-disable-next-line vue/no-v-html -->
       <div v-else-if="field.fieldtype === 'TextEditor' && modelValue" class="value rich-value" data-testid="rich-value" v-html="sanitizeRich(modelValue)" />
@@ -51,7 +53,7 @@ const target = computed(() => (typeof props.field.options === 'string' ? props.f
       </span>
     </template>
     <div v-else-if="unit" class="cell-input">
-      <FieldInput :field="field" :model-value="modelValue" :input-id="id" :invalid="!!error" :aria-required="required" :doctype="doctype" :dynamic-target="dynamicTarget" :link-filters="linkFilters" @update:model-value="emit('update:modelValue', $event)" />
+      <FieldInput :field="field" :model-value="modelValue" :input-id="id" :invalid="!!error" :aria-required="required" :doctype="doctype" :dynamic-target="dynamicTarget" :link-filters="linkFilters" :picker-target="pickerTarget" @update:model-value="emit('update:modelValue', $event)" />
       <span class="unit" :data-testid="`unit-${field.fieldname}`">{{ unit }}</span>
     </div>
     <FieldInput
@@ -64,6 +66,7 @@ const target = computed(() => (typeof props.field.options === 'string' ? props.f
       :doctype="doctype"
       :dynamic-target="dynamicTarget"
       :link-filters="linkFilters"
+      :picker-target="pickerTarget"
       @update:model-value="emit('update:modelValue', $event)"
     />
 
