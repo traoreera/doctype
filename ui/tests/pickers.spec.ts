@@ -6,6 +6,7 @@ import { defineComponent, h, ref } from 'vue'
 import type { VueWrapper } from '@vue/test-utils'
 import CellValue from '@/components/CellValue.vue'
 import FieldInput from '@/components/FieldInput.vue'
+import QuickEntryDialog from '@/components/QuickEntryDialog.vue'
 import TableField from '@/components/TableField.vue'
 import { insertVariable, pickableDoctypes, pickableFields, pickerTarget, templateParts } from '@/lib/pickers'
 import type { ChildMeta, DocTypeMeta, DocTypeSummary, FieldMeta, Person } from '@/lib/types'
@@ -301,6 +302,18 @@ describe('un canal, un rapport', () => {
     expect(labels(w)).toEqual(['parti', 'Chiffre d’affaires'])
     expect(note(w).text()).toContain('inconnu')
   })
+})
+
+it('la saisie rapide donne elle aussi le type choisi au champ voisin', async () => {
+  const quick: DocTypeMeta = { ...TASK, name: 'Quick', fields: [text('doctype', { fieldname: 'kind', required: true }), text('field', { fieldname: 'watched', required: true, picker_from: 'kind' })] }
+  const { w } = mountWith(QuickEntryDialog, { visible: true, doctype: 'Quick' }, { doctypes: async () => TYPES, meta: async (d: string) => (d === 'Quick' ? quick : ORDER) })
+  const selects = () => w.findAllComponents(Select) as VueWrapper[]
+  await vi.waitFor(() => expect(selects()).toHaveLength(2))
+  await flushPromises()
+  expect(selects()[1]!.classes()).toContain('p-disabled')
+  choose(selects()[0]!, 'Sales Order')
+  await flushPromises()
+  expect(selects()[1]!.classes()).not.toContain('p-disabled')
 })
 
 describe('règles pures', () => {
