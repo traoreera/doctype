@@ -1,0 +1,213 @@
+/* ── Structure ───────────────────────────────────────────── */
+.desk-shell {
+  display: grid;
+  grid-template-rows: var(--desk-navbar-height) 1fr;
+  grid-template-columns: var(--desk-sidebar-width) 1fr;
+  grid-template-areas: 'nav nav' 'side main';
+  height: 100%;
+}
+
+.desk-navbar {
+  grid-area: nav;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  background: var(--p-content-background);
+  border-bottom: 1px solid var(--p-content-border-color);
+  box-shadow: 0 1px 5px color-mix(in srgb, var(--p-text-color) 4%, transparent);
+  z-index: 10;
+}
+
+.desk-brand {
+  min-height: 28px;
+  /* une cible de 24 px au moins (WCAG 2.5.8) */
+  padding: 0 4px;
+  border-radius: var(--p-border-radius-md);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  text-decoration: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.desk-brand .pi {
+  font-size: 1.1rem;
+  color: var(--p-text-color);
+}
+
+.desk-breadcrumbs {
+  display: flex;
+  align-items: center;
+  gap: .45rem;
+  min-width: 0;
+  margin-left: .5rem;
+  color: var(--p-text-muted-color);
+  font-size: .84rem;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.desk-breadcrumbs a,
+.desk-breadcrumbs span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-decoration: none;
+}
+
+.desk-breadcrumbs a:hover {
+  color: var(--p-primary-color);
+  text-decoration: underline;
+}
+
+.desk-breadcrumbs [aria-current="page"] {
+  color: var(--p-text-color);
+  font-weight: 600;
+}
+
+.desk-breadcrumbs .pi {
+  flex: 0 0 auto;
+  font-size: .7rem;
+}
+
+.desk-spacer {
+  flex: 1;
+}
+
+.desk-sidebar {
+  grid-area: side;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  padding: 14px 9px;
+  border-right: 1px solid var(--p-content-border-color);
+  background: var(--p-content-background);
+}
+
+.desk-sidebar h6 {
+  margin: 12px 10px 4px;
+  font-size: 11px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--p-text-muted-color);
+}
+
+.desk-sidebar h6:first-child {
+  margin-top: 4px;
+}
+
+.desk-link {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  text-decoration: none;
+  color: var(--p-text-color);
+  transition: background-color .15s ease, color .15s ease, border-color .15s ease;
+}
+
+.desk-link:hover {
+  background: var(--desk-hover);
+}
+
+.desk-link.router-link-active {
+  background: color-mix(in srgb, var(--p-primary-color) 11%, var(--p-content-background));
+  color: var(--p-primary-color);
+  font-weight: 600;
+}
+
+.desk-link.router-link-active .pi {
+  color: var(--p-primary-color);
+}
+
+.desk-main {
+  grid-area: main;
+  overflow-y: auto;
+  padding: 1.5rem 1.75rem 3rem;
+}
+
+.desk-page {
+  max-width: 78rem;
+  margin: 0 auto;
+}
+
+/* Les listes et leurs vues métier profitent de la largeur disponible ; les fiches et réglages gardent leur lecture cadrée. */
+.list-page {
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+}
+
+.desk-page-head {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+  min-height: 2.25rem;
+}
+
+.desk-page-head h1 {
+  font-size: 1.25rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.desk-card {
+  background: var(--p-content-background);
+  border: 1px solid var(--p-content-border-color);
+  border-radius: var(--desk-radius);
+  box-shadow: var(--desk-card-shadow);
+}
+
+.desk-card:has(> a:hover),
+a.desk-card:hover {
+  border-color: color-mix(in srgb, var(--p-primary-color) 35%, var(--p-content-border-color));
+}
+
+.desk-toolbar {
+  gap: .6rem;
+}
+
+.p-inputtext:focus,
+.p-textarea:focus,
+.p-select:not(.p-disabled).p-focus,
+.p-datepicker:not(.p-disabled).p-focus,
+.p-inputnumber:not(.p-disabled).p-focus-within,
+.p-autocomplete:not(.p-disabled).p-focus-within {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--p-primary-color) 15%, transparent);
+}
+
+.p-datatable .p-datatable-thead>tr>th {
+  font-size: .76rem;
+  font-weight: 600;
+  letter-spacing: .025em;
+  color: var(--p-text-muted-color);
+  background: var(--desk-subtle);
+}
+
+.p-datatable .p-datatable-tbody>tr {
+  transition: background-color .12s ease;
+}
+
+.p-datatable .p-datatable-tbody>tr:hover {
+  background: var(--desk-hover);
+}
+
+.desk-muted {
+  color: var(--p-text-muted-color);
+}
+
+.desk-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+

@@ -131,7 +131,7 @@ const creatable = computed(() => {
     </section>
 
     <!-- Les espaces : la barre latérale les liste déjà. Dès que l'accueil a de quoi parler (des tâches, des documents repris), ces cartes
-         ne sont plus qu'une redite du menu visible à côté : `home-spaces` les réserve alors aux écrans où le menu est escamoté (desk.css).
+         ne sont plus qu'une redite du menu visible à côté : `home-spaces` les réserve alors aux écrans où le menu est escamoté (theme/desk/home.css).
          Quand l'accueil n'a rien d'autre à montrer — compte neuf, navigateur neuf — elles restent partout : c'est la porte d'entrée. -->
     <section v-if="workspaces.items?.length" class="home-section" :class="{ 'home-spaces': !bare }" data-testid="home-spaces">
       <h2 class="home-title">{{ t.workspace.spaces }}</h2>

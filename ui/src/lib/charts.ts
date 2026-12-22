@@ -112,7 +112,7 @@ export function linePoints(values: readonly number[], s: Scale, left: number, ri
 }
 
 /**
- * Les couleurs : `--chart-1` … `--chart-8`, dans l'ordre fixe de la palette validée (daltonisme compris, voir desk.css). On ne génère jamais
+ * Les couleurs : `--chart-1` … `--chart-8`, dans l'ordre fixe de la palette validée (daltonisme compris, voir theme/desk/tokens.css). On ne génère jamais
  * de neuvième teinte : la suite d'un camembert se replie en « Autres » (`--chart-other`, un gris neutre).
  */
 export const CHART_COLORS = 8

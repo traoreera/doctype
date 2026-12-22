@@ -1,0 +1,75 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: 'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-feature-settings: 'cv11', 'ss01';
+  color: var(--p-text-color);
+  background: var(--desk-page-bg);
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  color: var(--p-primary-contrast-color);
+  background: var(--p-primary-color);
+}
+
+:focus-visible {
+  outline: 2px solid var(--p-primary-color);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+
+  a,
+  button,
+  .p-button,
+  .desk-card,
+  .desk-link {
+    transition: color .15s ease, background-color .15s ease, border-color .15s ease, box-shadow .15s ease, transform .15s ease;
+  }
+}
+
+h1,
+h2,
+h3 {
+  margin: 0;
+  font-weight: 600;
+}
+
+a {
+  color: inherit;
+}
+
+button {
+  font-family: inherit;
+}
+
+.p-datatable a {
+  text-decoration: none;
+}
+
+.p-datatable a:hover {
+  text-decoration: underline;
+}
+
+/* Colonnes de nombres : à droite, chiffres de même chasse (l'en-tête aussi, icône de tri comprise). */
+.p-datatable .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.p-datatable th.num .p-datatable-column-header-content {
+  justify-content: flex-end;
+}
+

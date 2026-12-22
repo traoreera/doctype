@@ -1,0 +1,90 @@
+/* ── Choix de la vue (Liste, Rapport, Tableau de bord, Kanban, Calendrier, Gantt) ───────────── */
+.view-switcher {
+  display: inline-flex;
+  padding: 0.15rem;
+  gap: 0.1rem;
+  background: var(--desk-subtle);
+  border: 1px solid var(--desk-line);
+  border-radius: var(--desk-radius);
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.view-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 28px;
+  padding: 0.3rem 0.65rem;
+  border: 0;
+  border-radius: calc(var(--desk-radius) - 2px);
+  background: transparent;
+  color: var(--p-text-muted-color);
+  font-size: 0.85rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.view-btn:hover {
+  color: var(--p-text-color);
+}
+
+.view-btn.active {
+  background: var(--p-content-background);
+  color: var(--p-text-color);
+  font-weight: 500;
+  box-shadow: 0 0 0 1px var(--desk-line-strong);
+}
+
+.view-btn:focus-visible {
+  outline: 2px solid var(--p-text-color);
+  outline-offset: 1px;
+}
+
+@media (max-width: 640px) {
+  .view-label {
+    display: none;
+  }
+
+  .view-btn.active .view-label {
+    display: inline;
+  }
+}
+
+/* ── Teintes d'événements et de barres (une par valeur du Select de couleur : la couleur suit la valeur, pas son rang) ─────── */
+.c-0 {
+  --ev: var(--chart-1);
+}
+
+.c-1 {
+  --ev: var(--chart-2);
+}
+
+.c-2 {
+  --ev: var(--chart-3);
+}
+
+.c-3 {
+  --ev: var(--chart-4);
+}
+
+.c-4 {
+  --ev: var(--chart-5);
+}
+
+.c-5 {
+  --ev: var(--chart-6);
+}
+
+.c-6 {
+  --ev: var(--chart-7);
+}
+
+.c-7 {
+  --ev: var(--chart-8);
+}
+
+.c-none {
+  --ev: var(--chart-other);
+}
+

@@ -1,0 +1,162 @@
+/* ── Constructeur de DocTypes (mode développeur, DoctypeBuilderView) ── */
+.fb-type-button {
+  width: 100%;
+  justify-content: flex-start;
+  margin-bottom: 0.5rem;
+}
+
+.fb-type-active {
+  background: var(--desk-hover);
+}
+
+.fb-group {
+  margin-bottom: 0.6rem;
+}
+
+.fb-group-label {
+  display: block;
+  font-size: 0.72rem;
+  color: var(--p-text-muted-color);
+  margin-bottom: 0.25rem;
+}
+
+.fb-type-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.fb-type {
+  padding: 0.2rem 0.5rem;
+  min-height: 26px;
+  border: 1px solid var(--p-content-border-color);
+  border-radius: 999px;
+  background: var(--p-content-background);
+  color: var(--p-text-color);
+  font: inherit;
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+
+.fb-type:hover {
+  border-color: var(--p-primary-color);
+  color: var(--p-primary-color);
+}
+
+.fb-type:focus-visible {
+  outline: 2px solid var(--p-primary-color);
+  outline-offset: 2px;
+}
+
+.fb-error {
+  color: var(--desk-danger);
+}
+
+/* Une section repliable des panneaux de propriétés (type et champ du constructeur de DocTypes). */
+.fb-fold {
+  border-top: 1px solid var(--p-content-border-color);
+  padding-top: 0.4rem;
+  margin-top: 0.6rem;
+}
+
+.fb-fold-title {
+  cursor: pointer;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--p-text-muted-color);
+  list-style: none;
+}
+
+.fb-fold-title::before {
+  content: '▸';
+  display: inline-block;
+  margin-right: 0.3rem;
+  transition: transform 0.12s;
+}
+
+.fb-fold[open] > .fb-fold-title {
+  color: var(--p-text-color);
+  margin-bottom: 0.5rem;
+}
+
+.fb-fold[open] > .fb-fold-title::before {
+  transform: rotate(90deg);
+}
+
+.fb-fold-title:focus-visible {
+  outline: 2px solid var(--p-primary-color);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+.fb-verdict {
+  margin-top: 1rem;
+}
+
+/* La place du canevas quand le type n'en a pas (type enfant `istable`). */
+.fb-canvas-empty {
+  margin: 0;
+  padding: 2rem 1rem;
+  border: 1px dashed var(--p-content-border-color);
+  border-radius: 8px;
+  text-align: center;
+}
+
+.fb-grant {
+  margin-right: 0.4rem;
+}
+
+.fb-refusals {
+  margin: 0.25rem 0 0;
+  padding-left: 1.2rem;
+  font-size: 0.875rem;
+}
+
+.fb-yaml {
+  max-height: 420px;
+  overflow: auto;
+  padding: 0.75rem;
+  border: 1px solid var(--p-content-border-color);
+  border-radius: var(--desk-radius);
+  background: var(--desk-subtle);
+  font-size: 0.8rem;
+  line-height: 1.45;
+}
+
+/* Droits d'un type d'organisation (DoctypeBuilderView) : une ligne par action, les grants dessous. */
+.dev-perm {
+  margin-bottom: 0.5rem;
+}
+
+.dev-perm-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.dev-perm-label {
+  font-size: 0.85rem;
+}
+
+.dev-perm-row {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0.3rem 0 0.3rem 0.75rem;
+}
+
+.dev-perm-row > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.dev-perm-own {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.78rem;
+  color: var(--p-text-muted-color);
+  white-space: nowrap;
+}
+

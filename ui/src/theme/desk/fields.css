@@ -1,0 +1,133 @@
+/* ── Champs : devise, note, couleur ──────────────────────── */
+.amount-input {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.amount-input .decimal-input {
+  flex: 1;
+  text-align: right;
+}
+
+.rating {
+  display: inline-flex;
+  gap: 0.15rem;
+}
+
+.rating-star {
+  padding: 0.15rem;
+  border: 0;
+  background: transparent;
+  color: var(--p-text-muted-color);
+  font-size: 1.1rem;
+  cursor: pointer;
+}
+
+.rating-star.on {
+  color: var(--chart-4);
+}
+
+.rating-star:focus-visible {
+  outline: 2px solid var(--p-text-color);
+  border-radius: 0.3rem;
+}
+
+.color-input {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.color-swatch {
+  width: 2.5rem;
+  height: 2rem;
+  padding: 0;
+  border: 1px solid var(--desk-line-strong);
+  border-radius: 0.4rem;
+  background: transparent;
+  cursor: pointer;
+}
+
+/* ── Valeurs de cellule cliquables ───────────────────────── */
+.cell-link {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--desk-line-strong);
+  text-underline-offset: 2px;
+}
+
+.cell-link:hover {
+  text-decoration-color: currentcolor;
+}
+
+.cell-color {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.cell-swatch {
+  width: 0.9rem;
+  height: 0.9rem;
+  border-radius: 0.25rem;
+  border: 1px solid var(--desk-line-strong);
+}
+
+.cell-stars {
+  color: var(--chart-4);
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+}
+
+.link-field {
+  position: relative;
+  width: 100%;
+  --actions: 0;
+}
+
+/* Le champ garde la largeur des autres champs : ses boutons se posent dans sa marge droite. */
+.link-field .p-autocomplete-input {
+  padding-right: calc(0.5rem + var(--actions) * 1.75rem);
+}
+
+.link-actions {
+  position: absolute;
+  top: 50%;
+  right: 0.25rem;
+  display: flex;
+  align-items: center;
+  gap: 0.125rem;
+  transform: translateY(-50%);
+}
+
+.link-actions .link-open {
+  width: 1.75rem;
+  /* 24 px au moins (WCAG 2.5.8) */
+  height: 1.75rem;
+}
+
+.link-open {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 0.4rem;
+  color: var(--p-text-muted-color);
+  text-decoration: none;
+}
+
+.link-open:hover,
+.link-open:focus-visible {
+  background: var(--desk-hover);
+  color: var(--p-text-color);
+}
+
+button.link-open {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+}
+

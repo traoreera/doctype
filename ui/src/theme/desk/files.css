@@ -1,0 +1,70 @@
+/* ── Fichiers et images ──────────────────────────────────── */
+.thumb {
+  display: inline-block;
+  flex: none;
+  object-fit: cover;
+  border-radius: 0.4rem;
+  background: var(--desk-subtle);
+  vertical-align: middle;
+}
+
+.thumb.round {
+  border-radius: 50%;
+}
+
+.thumb-empty {
+  display: inline-grid;
+  place-items: center;
+  color: var(--p-text-muted-color);
+  border: 1px solid var(--desk-line);
+}
+
+.avatar-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.file-field {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.9rem;
+  padding: 0.6rem;
+  border: 1px dashed var(--desk-line-strong);
+  border-radius: var(--desk-radius);
+}
+
+.file-field.over {
+  background: var(--desk-hover);
+  border-color: var(--chart-1);
+}
+
+.file-field.invalid {
+  border-color: var(--desk-danger);
+}
+
+.file-body {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.file-name {
+  overflow-wrap: anywhere;
+}
+
+.file-actions {
+  display: flex;
+  gap: 0.25rem;
+  flex-wrap: wrap;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+

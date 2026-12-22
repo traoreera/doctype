@@ -1,0 +1,162 @@
+/* ── Table de lignes (champ Table) ───────────────────────── */
+.form-table {
+  margin-bottom: 1rem;
+}
+
+.form-table-head {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+  margin-bottom: 0.375rem;
+}
+
+.form-table-title {
+  font-size: 0.85rem;
+  color: var(--p-text-muted-color);
+}
+
+.form-table .req {
+  color: var(--desk-danger-soft);
+  margin-left: 0.15rem;
+}
+
+.table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--p-content-border-color);
+  border-radius: var(--desk-radius);
+}
+
+table.grid {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+table.grid th {
+  text-align: left;
+  font-weight: 500;
+  font-size: 0.8rem;
+  color: var(--p-text-muted-color);
+  padding: 0.5rem 0.5rem;
+  background: var(--desk-subtle);
+  border-bottom: 1px solid var(--p-content-border-color);
+  white-space: nowrap;
+}
+
+table.grid td {
+  padding: 0.375rem 0.5rem;
+  vertical-align: top;
+  border-bottom: 1px solid var(--desk-line);
+  min-width: 7rem;
+}
+
+table.grid tr:last-child td {
+  border-bottom: 0;
+}
+
+/* La FICHE d'une ligne : tous les champs de la ligne, empilés, quand la grille n'en montre qu'une poignée. Une colonne
+   suffit — une boîte de dialogue est étroite, et deux colonnes y rendraient les libellés illisibles sur un téléphone. */
+.row-sheet {
+  display: grid;
+  gap: 0;
+  margin: 0;
+}
+
+/* Libellé à GAUCHE, valeur à droite : un champ tient sur UNE ligne. Empilés, les 64 champs d'une ligne de bon de
+   livraison faisaient 128 lignes à faire défiler. Le filet aide l'œil à aller du nom à sa valeur. */
+.row-sheet-field {
+  display: grid;
+  grid-template-columns: minmax(9rem, 14rem) 1fr;
+  gap: 0.5rem 1rem;
+  align-items: baseline;
+  padding: 0.3rem 0;
+  border-bottom: 1px solid var(--p-content-border-color);
+}
+
+.row-sheet-field:last-child {
+  border-bottom: 0;
+}
+
+.row-sheet-field>dt {
+  font-size: 0.9rem;
+  color: var(--p-text-muted-color);
+  overflow-wrap: anywhere;
+}
+
+.row-sheet-field>dd {
+  margin: 0;
+  min-width: 0;
+}
+
+/* Sur un téléphone, deux colonnes écraseraient le libellé comme la valeur : on empile. */
+@media (max-width: 600px) {
+  .row-sheet-field {
+    grid-template-columns: 1fr;
+    gap: 0.15rem;
+  }
+}
+
+/* Les deux boutons de fin de ligne (ouvrir, supprimer) tiennent côte à côte sans élargir la colonne. */
+table.grid td.act {
+  white-space: nowrap;
+}
+
+/* Une quantité et son unité : le champ prend la place, l'unité suit sans le déformer. */
+.cell-input {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.cell-input> :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.unit {
+  color: var(--p-text-muted-color);
+  font-size: 0.85rem;
+  white-space: nowrap;
+  margin-left: 0.25rem;
+}
+
+.cell-input .unit {
+  margin-left: 0;
+}
+
+table.grid td.num {
+  text-align: right;
+}
+
+table.grid .idx {
+  width: 2.5rem;
+  min-width: 2.5rem;
+  color: var(--p-text-muted-color);
+  text-align: right;
+}
+
+table.grid .act {
+  width: 2.5rem;
+  min-width: 2.5rem;
+}
+
+table.grid td.empty {
+  text-align: center;
+  padding: 1rem;
+}
+
+table.grid tr.bad td.idx {
+  color: var(--desk-danger);
+  font-weight: 600;
+}
+
+table.grid .error {
+  display: block;
+  font-size: 0.75rem;
+  color: var(--desk-danger);
+  margin-top: 0.15rem;
+}
+
+.form-table-foot {
+  margin-top: 0.25rem;
+}
+

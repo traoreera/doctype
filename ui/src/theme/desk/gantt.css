@@ -1,0 +1,94 @@
+/* ── Gantt ───────────────────────────────────────────────── */
+.gantt-empty {
+  padding: 1.5rem;
+  text-align: center;
+}
+
+.gantt-scroll {
+  overflow-x: auto;
+}
+
+.gantt-inner {
+  position: relative;
+  min-width: 100%;
+}
+
+.gantt-row {
+  display: flex;
+  height: 2.25rem;
+  border-bottom: 1px solid var(--desk-line);
+}
+
+.gantt-head {
+  height: 2rem;
+  background: var(--desk-subtle);
+}
+
+.gantt-label {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  flex: 0 0 12rem;
+  display: flex;
+  align-items: center;
+  padding: 0 0.75rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.85rem;
+  background: var(--p-content-background);
+  border-right: 1px solid var(--desk-line);
+}
+
+.gantt-head .gantt-label {
+  background: var(--desk-subtle);
+}
+
+.gantt-track {
+  position: relative;
+  flex: none;
+}
+
+.gantt-tick {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  padding: 0.5rem 0 0 0.25rem;
+  border-left: 1px solid var(--desk-line);
+  font-size: 0.7rem;
+  color: var(--p-text-muted-color);
+  white-space: nowrap;
+}
+
+.gantt-tick.major {
+  border-left-color: var(--desk-line-strong);
+  color: var(--p-text-color);
+  font-weight: 500;
+}
+
+.gantt-bar {
+  position: absolute;
+  top: 0.65rem;
+  height: 0.95rem;
+  border-radius: 0.3rem;
+  background: var(--ev, var(--chart-1));
+  opacity: 0.92;
+}
+
+.gantt-bar:hover,
+.gantt-bar:focus-visible {
+  opacity: 1;
+  outline: 2px solid var(--p-text-color);
+  outline-offset: 1px;
+}
+
+.gantt-today {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 1;
+  width: 2px;
+  background: var(--chart-2);
+  pointer-events: none;
+}
+

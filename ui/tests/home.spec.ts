@@ -84,7 +84,7 @@ describe('accueil', () => {
 
   it('les cartes d’espaces se taisent sur grand écran dès que l’accueil a autre chose à montrer', async () => {
     // La barre latérale liste déjà les espaces : les répéter prenait 224 px des 720 de l'écran. `home-spaces` les réserve aux écrans
-    // où le menu est escamoté (desk.css). Sans récent ni tâche, en revanche, elles sont le seul contenu : elles restent partout.
+    // où le menu est escamoté (theme/desk/home.css). Sans récent ni tâche, en revanche, elles sont le seul contenu : elles restent partout.
     const bare = await mountHome()
     expect(bare.find('[data-testid="home-spaces"]').classes()).not.toContain('home-spaces')
 

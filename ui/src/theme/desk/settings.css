@@ -1,0 +1,120 @@
+/* ── Paramètres ──────────────────────────────────────────── */
+.settings-layout {
+  display: grid;
+  grid-template-columns: 15rem minmax(0, 1fr);
+  gap: 1.5rem;
+  align-items: start;
+}
+
+.settings-rail {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+
+.settings-group {
+  margin-top: 0.9rem;
+}
+
+.settings-module {
+  margin: 0 0 0.25rem;
+  padding: 0 0.6rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--p-text-muted-color);
+}
+
+.settings-item {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.45rem 0.6rem;
+  border-radius: var(--desk-radius);
+  color: inherit;
+  text-decoration: none;
+  font-size: 0.9rem;
+}
+
+.settings-item:hover {
+  background: var(--desk-hover);
+}
+
+.settings-item.active {
+  background: var(--desk-hover);
+  font-weight: 600;
+}
+
+.settings-item .pi {
+  color: var(--p-text-muted-color);
+  font-size: 0.9rem;
+}
+
+.settings-pane {
+  min-width: 0;
+}
+
+.settings-unknown {
+  padding: 1.5rem;
+  text-align: center;
+}
+
+.settings-none {
+  padding: 0 0.6rem;
+  font-size: 0.85rem;
+}
+
+/* Le formulaire d'un réglage, dans la page Paramètres : pas de marge de page en plus, la page a la sienne. */
+.form-embedded .desk-page-head {
+  margin-top: 0;
+}
+
+@media (max-width: 900px) {
+  .settings-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* Sur un petit écran la liste des rubriques passe au-dessus : une rangée qui défile, sans ouvrir un second menu. */
+  .settings-rail {
+    position: static;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    gap: 0.25rem;
+    padding-bottom: 0.25rem;
+  }
+
+  .settings-group {
+    display: contents;
+  }
+
+  .settings-module {
+    display: none;
+  }
+
+  .settings-item {
+    flex: none;
+    white-space: nowrap;
+  }
+}
+
+.settings-account {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.25rem 1.5rem;
+  margin: 0;
+}
+
+.settings-account dd {
+  margin: 0;
+}
+
+.desk-sidebar-foot {
+  margin-top: auto;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--desk-line);
+}
+

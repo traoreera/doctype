@@ -98,6 +98,10 @@ src/xcore_doctype/
 Côté Desk (`ui/`) : **600 lignes pour un `.ts`, 1200 pour un `.vue`** — les composants Vue dépassent
 légitimement (ListView ~1050, FormView ~1400) mais le même principe s'applique, avec son test vitest.
 
+La feuille de style du Desk (`ui/src/theme/desk.css`) n'est que la liste **ordonnée** des `@import` de
+`ui/src/theme/desk/*.css`, un fichier par écran ou par domaine (`tokens.css` : les couleurs, par
+thème). L'ordre EST la cascade : on ajoute un fichier, on ne trie ni ne regroupe.
+
 ### 3.2 Le test de garde
 
 Comme le reste du projet, la limite s'applique **par un test**, pas par convention :
