@@ -147,6 +147,10 @@ class Node:
     block: Any = None  # le bloc incorporé, une fois validé (`data-block`)
 
 
+class _TooDeep(Exception):
+    """L'imbrication dépasse `MAX_DEPTH` : `_Builder` a noté la faute, l'analyse s'arrête là."""
+
+
 class _Builder(HTMLParser):
     """Construit l'arbre en notant CHAQUE faute : un gabarit refusé dit tout ce qui ne va pas, pas seulement la première."""
 
@@ -180,6 +184,8 @@ class _Builder(HTMLParser):
                 node.attrs[key] = value
         if len(self.stack) > MAX_DEPTH:
             self._fault(f"le document est imbriqué trop profondément (plus de {MAX_DEPTH} niveaux)")
+            # Continuer construirait un arbre que tout parcours récursif (vérification, rendu) descendrait jusqu'à déborder la pile.
+            raise _TooDeep
         self.stack[-1].children.append(node)
         if tag not in VOID:
             self.stack.append(node)
@@ -272,8 +278,11 @@ def parse(content: str, block_adapter: TypeAdapter[Any] | None = None) -> Parsed
     if "\x00" in content:
         return Parsed(Node("#root"), ["le contenu contient un caractère nul"], [])
     b = _Builder()
-    b.feed(content)
-    b.close()
+    try:
+        b.feed(content)
+        b.close()
+    except _TooDeep:
+        return Parsed(Node("#root"), b.problems, [])
     if b.count > MAX_NODES:
         b._fault(f"le document compte plus de {MAX_NODES} balises")
     c = _Checker(b._fault, block_adapter)
@@ -364,6 +373,9 @@ def _embedded(raw: str, adapter: TypeAdapter[Any] | None, fault: Callable[[str],
         data = json.loads(raw)
     except ValueError:
         fault("bloc incorporé : data-block n'est pas du JSON")
+        return None
+    except RecursionError:  # des milliers de crochets : `json` déborde la pile avant qu'on puisse juger le bloc
+        fault("bloc incorporé : data-block est imbriqué trop profondément")
         return None
     if not isinstance(data, dict) or data.get("type") not in ("table", "totals", "fields", "qr"):
         fault("bloc incorporé : seulement un tableau des lignes, des totaux, une grille de champs ou un QR code")

@@ -107,6 +107,27 @@ class TestTheClosedSubset:
     def test_size_is_bounded(self):
         assert problems_of("<p>" + "a" * D.MAX_CONTENT + "</p>")
 
+    def test_a_bottomless_document_is_refused_not_a_crash(self):
+        """`<p>` × 3000 : la profondeur était notée en faute, mais l'arbre se construisait quand même et le parcours débordait la pile."""
+        parsed = D.parse("<p>" * 3000)
+        assert parsed.problems == [f"le document est imbriqué trop profondément (plus de {D.MAX_DEPTH} niveaux)"]
+        # Le rendu et la recherche des valeurs citées parcourent le même arbre : il n'en reste rien.
+        assert parsed.root.children == [] and D.values_cited(parsed.root) == []
+        with pytest.raises(InvalidDefinition, match="imbriqué trop profondément"):
+            doc("<p>" * 3000)
+
+    def test_the_deepest_document_allowed_still_prints(self):
+        deep = "<blockquote>" * D.MAX_DEPTH + "x" + "</blockquote>" * D.MAX_DEPTH
+        assert problems_of(deep) == [] and deep in html(deep)
+        assert problems_of(f"<blockquote>{deep}</blockquote>")
+
+    @pytest.mark.parametrize("raw", ["[" * 190_000, '{"type":"table","field":"lignes","columns":' + "[" * 95_000 + "]" * 95_000 + "}"], ids=["ouvert", "referme"])
+    def test_a_bottomless_embedded_block_is_refused_not_a_crash(self, raw):
+        content = f"<div data-block='{raw}'></div>"
+        assert problems_of(content) == ["bloc incorporé : data-block est imbriqué trop profondément"]
+        with pytest.raises(InvalidDefinition, match="data-block est imbriqué trop profondément"):
+            doc(content)
+
 
 class TestTheRenderNeverCopiesTheInput:
     def test_text_is_escaped(self):
