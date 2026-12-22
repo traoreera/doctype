@@ -10,7 +10,7 @@ import weakref
 
 import pytest
 
-from tests.integration.conftest import DEFAULT_GRANTS, boot_host
+from tests.integration.conftest import DEFAULT_GRANTS, boot_host, refusal_code
 
 CUSTOMER = {"customer_name": "Acme SA", "type": "Entreprise", "company_id": "FR-123", "credit_limit": 5000}
 
@@ -23,7 +23,9 @@ async def create(host, token=None, tenant="acme", **data):
 
 
 async def plugin_state(host, name="xcore-doctype") -> str | None:
-    plugins = (await host.ipc("GET", "/status")).json()["plugins"]
+    """Lu au superviseur (ce que sert `/ipc/status`) : la route exige depuis xcore 2.11 un jeton vérifié, impossible quand le plugin
+    d'authentification lui-même n'est pas chargé (`strict_trusted` sans signature)."""
+    plugins = host.xcore.plugins.status()["plugins"]
     return next((p["state"] for p in plugins if p["name"] == name), None)
 
 
@@ -47,6 +49,11 @@ EXPECTED_ROUTES = sorted(
         ("GET", "/extensions"),
         ("GET", "/reports/{report_name}"),
         ("GET", "/meta"),
+        # Sauvegarde et restauration par organisation (process/sauvegarde.md).
+        ("POST", "/backups/run"),
+        ("GET", "/backups/download/{name}"),
+        ("POST", "/backups/restore"),
+        ("DELETE", "/backups/{name}"),
         ("GET", "/meta/{doctype}"),
         ("GET", "/workspaces"),
         # Le catalogue de l'éditeur d'automatisations (nœuds des plugins et de l'organisation, flownodes.py / flow_nodes_service.py).
@@ -162,9 +169,8 @@ async def test_c1_strict_trusted_rejects_an_unsigned_plugin(tmp_path):
     """
     async with boot_host(tmp_path, strict_trusted=True) as h:
         assert await plugin_state(h) != "ready"
-        r = await h.http("GET", "/meta", token=h.token())
-        # xcore 2.11 refuse l'identité avant le routeur : 401 au lieu du 404 « route absente ».
-        assert r.status_code in (401, 404)  # routes jamais montées
+        # Routes jamais montées. (Par HTTP, xcore ≥ 2.11 répond d'abord 401 : le plugin d'authentification non signé n'est pas chargé non plus.)
+        assert h.plugin_routes() == []
 
 
 # ── Critère 2 : action doc.get, et deny_all sans bloc `permissions` ─────────────────────────────
@@ -266,44 +272,38 @@ async def test_c3_http_conflict_is_409(host):
 # ── Critère 4 : tenant lié à l'identité ─────────────────────────────────────────────────────────
 
 
-def _refusal(body: dict) -> str | None:
-    """Code d'un refus, que xcore 2.11 l'écrive `{error}` (avant les routes) ou le plugin `{detail:{code}}`."""
-    detail = body.get("detail")
-    if isinstance(detail, dict):
-        return detail.get("code")
-    return body.get("error")
-
-
 async def test_c4_header_must_match_the_claim(host):
+    """Depuis xcore 2.11 (D32), c'est le middleware d'xcore qui refuse, avant le moteur (format `{"error": …}`)."""
     t = host.token(tenant="acme")
     http = await host.http("GET", "/meta", token=t, tenant="globex")
-    act = await host.action("meta.list", {}, token=t, tenant="globex")
-    assert http.status_code == 403 and _refusal(http.json()) == "tenant_mismatch"
-    assert act["code"] == "tenant_mismatch"
+    assert http.status_code == 403 and refusal_code(http) == "tenant_mismatch"
+    assert await host.action_refusal("meta.list", {}, token=t, tenant="globex") == (403, "tenant_mismatch")
 
 
-async def test_c4_cross_tenant_grant_allows_and_acts_in_the_header_tenant(host):
-    pytest.skip(
-        "xcore 2.11 lie le tenant au claim AVANT les routes : un header différent est refusé avant que le grant "
-        "transverse du plugin ne soit lu (la règle du plugin reste couverte par tests/unit/test_context.py)"
-    )
+async def test_c4_no_grant_lets_a_token_act_in_another_tenant(host):
+    """D32 : le `cross_tenant_grant` de D17 ne contourne plus rien. xcore ≥ 2.11 refuse un en-tête différent du claim AVANT le
+    moteur, quels que soient les grants. Agir dans une autre organisation, c'est obtenir un jeton de cette organisation."""
     admin = host.token(sub="root", tenant="acme", permissions=[*DEFAULT_GRANTS, "doctype:cross_tenant"])
-    doc = await create(host, admin, tenant="globex")  # écrit chez globex bien que le claim soit acme
-    assert (await host.http("GET", f"/doc/Customer/{doc['name']}", token=host.token(sub="bob", tenant="globex"), tenant="globex")).status_code == 200
+    r = await host.http("POST", "/doc/Customer", token=admin, tenant="globex", json={"data": CUSTOMER})
+    assert r.status_code == 403 and refusal_code(r) == "tenant_mismatch"
+    assert await host.action_refusal("doc.list", {"doctype": "Customer"}, token=admin, tenant="globex") == (403, "tenant_mismatch")
+    # Rien n'a été écrit chez globex.
+    assert (await host.http("GET", "/list/Customer", token=host.token(sub="bob", tenant="globex"), tenant="globex")).json()["total"] == 0
 
 
-async def test_c4_missing_header_uses_the_claim_tenant(host):
-    t = host.token(tenant="acme")
-    # xcore 2.11 : sans header, le tenant vient du claim (plus de repli sur « default »).
-    assert (await host.http("GET", "/meta", token=t, tenant=None)).status_code == 200
-    assert (await host.http("GET", "/meta", token=host.token(tenant="default"), tenant=None)).status_code == 200
+async def test_c4_missing_header_means_the_claim_s_tenant(host):
+    """D32 : sans en-tête, xcore ≥ 2.11 prend le tenant du claim (avant : `default`, que le claim devait alors couvrir)."""
+    doc = await create(host, tenant="acme")
+    r = await host.http("GET", f"/doc/Customer/{doc['name']}", token=host.token(tenant="acme"), tenant=None)
+    assert r.status_code == 200 and r.json() == doc
 
 
 async def test_c4_token_without_tenant_claim_refused(host):
     t = host.token(tenant=None)
     r = await host.http("GET", "/meta", token=t)
-    assert r.status_code == 403 and _refusal(r.json()) == "tenant_claim_required"
-    assert (await host.action("meta.list", {}, token=t))["code"] == "unauthenticated"
+    assert r.status_code == 403 and refusal_code(r) == "tenant_claim_required"
+    # La route IPC est publique pour le middleware (`/app/ipc/*`) : c'est elle qui refuse un jeton sans tenant, comme un jeton absent.
+    assert await host.action_refusal("meta.list", {}, token=t) == (401, "authentication_required")
 
 
 @pytest.mark.parametrize("bad", ["public", "information_schema", "pg_catalog", "a b", "x" * 64])
@@ -322,15 +322,12 @@ async def test_c4_data_is_invisible_across_tenants_end_to_end(host):
     assert (await host.http("GET", f"/doc/Customer/{doc['name']}", token=host.token(), tenant="acme")).json() == doc
 
 
-async def test_c4_binding_disabled_makes_the_header_authoritative(tmp_path):
-    """Rappel de ce que `enforce_tenant_binding: false` abandonne : n'importe quel porteur de jeton choisit son tenant."""
-    pytest.skip(
-        "xcore 2.11 impose son propre lien tenant/claim dans le middleware : `doctype.enforce_tenant_binding: false` "
-        "ne peut plus le relâcher (à rouvrir quand xcore exposera ce réglage)"
-    )
+async def test_c4_binding_disabled_no_longer_opens_anything_while_xcore_binds(tmp_path):
+    """`enforce_tenant_binding: false` relâche le lien dans le MOTEUR. Depuis xcore 2.11 (D32), xcore tient ce lien lui-même quand sa
+    tenancy est active : le relâcher dans le moteur n'ouvre plus rien (le doctor signale toujours l'incohérence)."""
     async with boot_host(tmp_path, binding=False) as h:
-        t = h.token(tenant="acme")
-        assert (await h.http("GET", "/meta", token=t, tenant="globex")).status_code == 200
+        r = await h.http("GET", "/meta", token=h.token(tenant="acme"), tenant="globex")
+        assert r.status_code == 403 and refusal_code(r) == "tenant_mismatch"
 
 
 async def test_c4_forgetting_xcore_setup_fails_closed(tmp_path):
@@ -370,9 +367,9 @@ async def test_c4_forgetting_xcore_setup_fails_closed(tmp_path):
 
 async def test_c5_no_token_refused_on_both_paths(host):
     http = await host.http("GET", "/meta", token=None)
-    act = await host.action("doc.list", {"doctype": "Customer"}, token=None)
     assert http.status_code == 401
-    assert (act["status"], act["code"]) == ("error", "unauthenticated")
+    # xcore ≥ 2.11 (D32) refuse l'appel IPC sans principal avant le moteur.
+    assert await host.action_refusal("doc.list", {"doctype": "Customer"}, token=None) == (401, "authentication_required")
 
 
 @pytest.mark.parametrize("make", ["forged", "tampered", "garbage"])
@@ -384,7 +381,7 @@ async def test_c5_invalid_token_refused(host, make):
         "garbage": "not-a-token",
     }[make]
     assert (await host.http("GET", "/meta", token=token)).status_code == 401
-    assert (await host.action("meta.list", {}, token=token))["code"] == "unauthenticated"
+    assert await host.action_refusal("meta.list", {}, token=token) == (401, "authentication_required")
 
 
 async def test_c5_expired_token_refused(host):

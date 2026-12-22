@@ -84,7 +84,7 @@ def _typed(ftype: str, value: Any) -> Any:
     if ftype not in DECIMAL_TYPES or value is None:
         return value
     if isinstance(value, Filter):
-        return Filter(value.op, [Decimal(v) for v in value.value] if value.op == "in" else Decimal(value.value))
+        return Filter(value.op, [Decimal(v) for v in value.value] if value.op in ("in", "between") else Decimal(value.value))
     return Decimal(value)
 
 
@@ -108,6 +108,8 @@ def _matches(actual: Any, f: Filter) -> bool:
             return actual < v
         case "<=":
             return actual <= v
+        case "between":
+            return v[0] <= actual <= v[1]
     raise ValidationFailed(f"opérateur inconnu {f.op!r}")  # pragma: no cover
 
 

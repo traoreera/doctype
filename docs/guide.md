@@ -15,7 +15,7 @@ YAML + Python + JavaScript. Chaque section y renvoie.
 
 ### 1.1 Ce qu'il faut
 
-- Python **3.14** et une instance **xcore ≥ 2.9** (`xcoreruntime`) ;
+- Python **3.14** et une instance **xcore ≥ 2.11.2** (`xcoreruntime`, la version de la pile : `process/doctype.md` D32) ;
 - une base **asynchrone** : `sqlite+aio` (développement) ou `postgresql+aio` (production, avec l'extra `[postgres]`) ;
 - un plugin d'authentification nommé **`auth`** (xauth) : c'est lui qui délivre les jetons et reçoit les grants.
 
@@ -56,6 +56,11 @@ app:
 tenancy:
   enabled: true
   isolate_db: false              # OBLIGATOIRE : l'isolation est la colonne tenant_id (sinon HTTP et IPC divergent)
+  tenant_claim: tenant_id        # OBLIGATOIRE (xcore ≥ 2.11.2) : le claim des jetons d'xauth ; sinon 403 tenant_claim_required
+  public_paths:                  # OBLIGATOIRE : ce qui se charge SANS jeton (xcore_doctype.public_paths() les donne)
+    - /app/xcore-doctype/desk/*  #   le Desk (il mène à la connexion)
+    - /app/xcore-doctype/files/* #   le contenu d'un fichier par URL signée
+    # + les routes de connexion d'xauth (voir l'integration.yaml du dépôt) ; + public_paths(desk=config) si mount_desk
 
 plugins:
   directory: ./app
@@ -102,6 +107,8 @@ mount_desk(app, Config(path="/erp", api_base="/app/xcore-doctype", login_url="/a
 ```
 
 Le Desk monté lit la liste des extensions et l'annonce du temps réel chez le plugin : laissez `doctype.desk.enabled` à `true`.
+Ses chemins doivent aussi être publics : `public_paths(desk=Config(path="/erp"))` donne la liste à mettre dans `tenancy.public_paths`
+(à la racine, la liste EXACTE des fichiers du Desk, jamais `/*`).
 
 ### 1.5 Le manifeste du moteur (`app/xcore-doctype/plugin.yaml`, bloc `doctype:`)
 
@@ -168,7 +175,7 @@ mon_module/
 ```yaml
 name: biblio
 version: 0.1.0
-framework_version: ">=2.9"
+framework_version: ">=2.11.0,<3.0.0"   # xcore compare à SON __version__ (2.11.0 dans le paquet 2.11.2) ; « <3 » seul est refusé
 execution_mode: trusted          # un plugin en bac à sable n'a pas accès aux services du moteur
 entry_point: src/main.py
 requires: [xcore-doctype, auth]  # le moteur fournit les services ; auth reçoit les grants
@@ -216,6 +223,8 @@ Un montant est un `Decimal`/`Currency` (avec `decimals:`), jamais un `Number` : 
 | Onglets dans le formulaire | `tab:` sur les sections du `layout` |
 | Vues | `views: { kanban, calendar, gantt, dashboard }` |
 | Droits autres que la convention | `permissions: { read: [...], write: [...], create: [...], delete: [...] }` |
+| Restaurer de la corbeille sans pouvoir créer | `permissions: { create: [], restore: ["mon_module:mon_type:restore"] }` (sans `restore`, ce sont les règles de `create`) |
+| Documents d'un périmètre (boîte, entrepôt, agence) | `match: { field: mailbox, provider: mail.mailboxes }` sur CHAQUE action à borner (`read`, `write`, `create`, `delete`…) ; le plugin fait `self.get_service("doctype_scopes").register(self.ctx.name, "mail.mailboxes", fonction)`, `async def fonction(ctx) -> list[str]`, et `unregister_owner` au déchargement. Liste vide ou fonction en échec : aucun accès |
 | Champ réservé à certains (un salaire, une marge) | `permissions: { read: [...], write: [...] }` sur le CHAMP : voir 2.8 |
 
 **Droits par convention** (sans bloc `permissions`) : `<module>:<doctype>:read`, `…:write` (créer et modifier), `…:delete`, et pour un
@@ -560,7 +569,7 @@ Toutes les routes sont sous `<plugin_prefix>/xcore-doctype` et exigent `Authoriz
 | `GET /print/{doctype}/{nom}`, `…/pdf` | aperçu HTML, PDF |
 
 Filtres : un objet JSON, `{"statut": "En cours"}` pour l'égalité, `{"date": [">=", "2026-01-01"]}` sinon (`=`, `!=`, `<`, `>`, `<=`,
-`>=`, `like`, `in` selon le type du champ : pas d'ordre sur un texte, `like` insensible à la casse, `in` jusqu'à 100 valeurs). Les erreurs ont la forme `{"detail": {"code": "…", "msg": "…", "details": [...]}}` ;
+`>=`, `["between", [de, à]]` bornes comprises, `like`, `in` selon le type du champ : pas d'ordre sur un texte, `like` insensible à la casse, `in` jusqu'à 100 valeurs). Les erreurs ont la forme `{"detail": {"code": "…", "msg": "…", "details": [...]}}` ;
 un document hors de vos droits répond 404, comme s'il n'existait pas. Un champ réservé (2.8) que vous ne lisez pas est absent de `data` ;
 le citer dans un filtre, un tri ou un agrégat répond `403 field_not_readable`, l'écrire `403 field_not_writable`. Chaque route a sa
 jumelle en action IPC (`doc.save`, `doc.list`, `doc.print`…).

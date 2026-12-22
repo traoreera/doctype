@@ -30,6 +30,13 @@ describe('filtres', () => {
     expect(build([row('type', 'in', ' , ')])).toEqual({})
   })
 
+  it('« compris entre » part avec ses deux bornes, jamais avec une seule', () => {
+    expect(build([row('credit_limit', 'between', ['10', 20])])).toEqual({ credit_limit: ['between', [10, 20]] })
+    expect(build([row('credit_limit', 'between', [10, null])])).toEqual({})
+    expect(build([row('credit_limit', 'between', 10)])).toEqual({})
+    expect(build([row('type', 'between', ['Entreprise', 'Particulier'])])).toEqual({}) // pas d'ordre sur un Select
+  })
+
   it('booléen : false est une valeur', () => {
     expect(build([row('blocked', '=', false)])).toEqual({ blocked: false })
     expect(build([row('blocked', '!=', true)])).toEqual({ blocked: ['!=', true] })

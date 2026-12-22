@@ -2,7 +2,7 @@ name: stock
 version: 0.1.0
 author: traoreera
 description: "Plugin PROPRIÉTAIRE du module stock (quantités, palier 40 % phase A) : articles, entrepôts, mouvements soumettables et journal."
-framework_version: ">=2.9"
+framework_version: ">=2.11.0,<3.0.0"
 execution_mode: trusted
 entry_point: src/main.py
 requires: [xcore-doctype, auth, geo]  # `geo` : le pays de l'entrepôt vient du référentiel partagé, pas d'une liste propre au stock

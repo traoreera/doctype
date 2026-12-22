@@ -38,7 +38,7 @@ async def test_sync_adapter_refused_even_when_wrapped_by_tenancy(sync_adapter):
     """Avec tenancy.isolate_db, `get_service("db")` est un TenantAwareDB : un isinstance ne verrait rien."""
     with pytest.raises(ConfigurationError) as e:
         await ensure_async_database(TenantAwareDB(sync_adapter))
-    assert "sqlite+aio" in str(e.value)
+    assert "sqlite+aio" in str(e.value) and "isolate_db: false" in str(e.value)
 
 
 async def test_missing_database_refused():

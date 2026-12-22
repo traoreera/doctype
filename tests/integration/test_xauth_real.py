@@ -38,7 +38,7 @@ class Plugin(TrustedBase):
 '''
 ORDER = {"schema_version": 1, "name": "Order", "label": "Commande", "module": "shop", "fields": [{"fieldname": "title", "fieldtype": "Text"}]}
 MANIFEST = yaml.safe_dump({
-    "name": "shop", "version": "0.1.0", "framework_version": ">=2.9", "execution_mode": "trusted", "entry_point": "src/main.py",
+    "name": "shop", "version": "0.1.0", "framework_version": ">=2.11.0,<3.0.0", "execution_mode": "trusted", "entry_point": "src/main.py",
     "requires": ["xcore-doctype", "auth"],  # xauth écoute `rbac.declare` : il doit être chargé AVANT, sinon les grants se perdent
 })
 PLUGINS = {"shop": (MAIN, {"doctypes/order.yaml": yaml.safe_dump(ORDER), "plugin.yaml": MANIFEST})}

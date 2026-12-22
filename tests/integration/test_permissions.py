@@ -131,13 +131,13 @@ async def test_meta_lists_only_accessible_doctypes_and_hides_the_rules(host):
 
     meta = (await host.http("GET", "/meta/Customer", token=own_only(host, "alice"))).json()
     assert meta["rights"] == {
-        "read": "restricted", "write": "restricted", "create": "restricted", "delete": "none", "submit": "none", "cancel": "none",
+        "read": "restricted", "write": "restricted", "create": "restricted", "delete": "none", "restore": "restricted", "submit": "none", "cancel": "none",
         "import": "none", "export": "none", "print": "none", "email": "none",
     }
     assert "permissions" not in meta and "sales:customer" not in repr(meta)  # ni les règles ni les noms de grants
 
     assert (await host.http("GET", "/meta/Customer", token=reader(host))).json()["rights"] == {
-        "read": "all", "write": "none", "create": "none", "delete": "none", "submit": "none", "cancel": "none",
+        "read": "all", "write": "none", "create": "none", "delete": "none", "restore": "none", "submit": "none", "cancel": "none",
         "import": "none", "export": "none", "print": "none", "email": "none"}
     # Customer ne se soumet pas : `submit` et `cancel` restent fermés même au gestionnaire.
     rights = (await host.http("GET", "/meta/Customer", token=manager(host))).json()["rights"]

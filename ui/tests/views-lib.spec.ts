@@ -79,6 +79,13 @@ describe('évaluer un filtre côté client (mêmes opérateurs que le serveur)',
     expect(matchesFilter(undefined, ['<=', 1])).toBe(false)
   })
 
+  it('compris entre : bornes comprises, un décimal en nombre', () => {
+    expect(matchesFilter('2026-10-17', ['between', ['2026-10-17', '2026-10-18']])).toBe(true)
+    expect(matchesFilter('2026-10-19', ['between', ['2026-10-17', '2026-10-18']])).toBe(false)
+    expect(matchesFilter('10.00', ['between', ['9.00', '100.00']])).toBe(true)
+    expect(matchesFilter(null, ['between', [1, 2]])).toBe(false)
+  })
+
   it('un opérateur inconnu ne laisse rien passer', () => {
     expect(matchesFilter(1, ['~', 1])).toBe(false)
   })

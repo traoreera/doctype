@@ -297,7 +297,7 @@ export const fr = {
       remove: 'Retirer ce droit',
       actions: {
         read: 'Consulter', write: 'Créer et modifier', create: 'Créer', delete: 'Supprimer',
-        submit: 'Soumettre', cancel: 'Annuler', import: 'Importer', export: 'Exporter', print: 'Imprimer', email: 'Envoyer par e-mail',
+        submit: 'Soumettre', cancel: 'Annuler', import: 'Importer', export: 'Exporter', print: 'Imprimer', email: 'Envoyer par e-mail', restore: 'Restaurer de la corbeille',
       } as Record<string, string>,
     },
     leave: 'La définition n’a pas été téléchargée. Quitter quand même ?',
@@ -980,6 +980,8 @@ export const fr = {
     value: 'Valeur',
     field: 'Champ',
     operator: 'Opérateur',
+    from: 'De',
+    to: 'À',
     inHelp: 'Valeurs séparées par des virgules',
     inHelpDecimal: 'Valeurs séparées par des points-virgules',
     views: 'Vues',
@@ -1306,6 +1308,7 @@ export const fr = {
     '>=': 'supérieur ou égal à',
     '<': 'inférieur à',
     '<=': 'inférieur ou égal à',
+    between: 'compris entre',
     in: 'parmi',
   } as Record<string, string>,
   history: {

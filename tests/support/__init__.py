@@ -43,6 +43,14 @@ def hermetic_services(config: dict) -> dict:
     return config
 
 
+def host_tenancy(config: dict, *, enabled: bool, isolate_db: bool = False) -> dict:
+    """La tenancy d'un hôte de TEST : le bloc de l'`integration.yaml` du dépôt (son claim et ses chemins publics, D32), activé ou
+    non. Un test ne réécrit jamais ce bloc à la main : il aurait une tenancy que l'hôte de développement n'a pas."""
+    block = dict(config.get("tenancy") or {})
+    block.update(enabled=enabled, isolate_db=isolate_db)
+    return block
+
+
 def install_dev_auth(dest: Path, *, link: bool = False) -> None:
     """Pose le plugin de test `dev-auth` dans `dest` (une copie, ou un lien symbolique)."""
     if link:

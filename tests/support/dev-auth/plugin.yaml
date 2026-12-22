@@ -2,7 +2,7 @@ name: auth
 version: 0.1.0
 author: traoreera
 description: "Backend d'authentification de TEST (jetons HMAC), pour les tests du moteur seulement. xauth (app/auth) est l'authentification du produit."
-framework_version: ">=2.9"
+framework_version: ">=2.11.0,<3.0.0"
 execution_mode: trusted
 entry_point: src/main.py
 

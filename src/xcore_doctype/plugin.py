@@ -7,6 +7,7 @@ au reload, xcore ne purge de `sys.modules` que le shim `xcore_plugin_xcore-docty
 from __future__ import annotations
 
 import weakref
+from dataclasses import replace
 
 import base64
 import os
@@ -32,6 +33,7 @@ from .api.backups import build_backups_router
 from .api.print import build_print_router
 from xcore_doctype.security.context import (
     ContextSettings,
+    resolve_scopes,
     RequestContext,
     install_api_key_auth_backend,
     ipc_operator,
@@ -72,6 +74,7 @@ from xcore_doctype.features.preferences import Preferences
 from xcore_doctype.document.hooks import ActionHooks, HookRegistry, HookSettings
 from xcore_doctype.core.registry import DocTypeChannel, DocTypeRegistry
 from xcore_doctype.security.sealing import Sealer
+from xcore_doctype.security.scopes import ScopeProviders
 from xcore_doctype.features.sources import DocumentSources
 
 
@@ -206,7 +209,10 @@ class Plugin(_MetaActions, _DocActions, _TagActions, _ShareActions, _ViewActions
     async def on_load(self) -> None:
         config = self.ctx.config or {}
         block = config.get("doctype") or {}
-        self._settings = ContextSettings.from_plugin_config(config)
+        # Les périmètres des plugins (#96) : le service se remplit à leur `on_load`, chaque porte le résout.
+        scopes = ScopeProviders(self.logger)
+        self._settings = replace(ContextSettings.from_plugin_config(config), scopes=scopes)
+        self.ctx.services[SCOPES_SERVICE] = scopes
 
         db = self.get_service("db")
         dialect = await ensure_async_database(db)  # D11 : échoue ici, clairement, sinon
@@ -496,6 +502,9 @@ class Plugin(_MetaActions, _DocActions, _TagActions, _ShareActions, _ViewActions
         if self.hook_registry is not None:
             self.hook_registry.clear()
             self.ctx.services.pop(HOOKS_SERVICE, None)
+        if self._settings is not None:
+            self._settings.scopes.clear()
+            self.ctx.services.pop(SCOPES_SERVICE, None)
             self.ctx.services.pop(SOURCES_SERVICE, None)
         if self.grant_catalog is not None:
             self.ctx.services.pop(GRANTS_SERVICE, None)
@@ -513,7 +522,7 @@ class Plugin(_MetaActions, _DocActions, _TagActions, _ShareActions, _ViewActions
 
     async def _run(self, action_name: str, op: Callable[[RequestContext], Awaitable[dict]]) -> dict:
         try:
-            ctx = RequestContext.from_ipc(self._settings)
+            ctx = await resolve_scopes(self._settings, RequestContext.from_ipc(self._settings))
             return ok(**await op(ctx))
         except DoctypeError as e:
             return error(e.message, e.code)

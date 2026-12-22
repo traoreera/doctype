@@ -66,3 +66,15 @@ masquée, nombre de jobs, état), ou au minimum une propriété `backend`.
 `EventBus.emit` n'annule rien et avale les erreurs de ses abonnés ; `call_plugin` est absent en sandbox ; les routes d'un plugin
 contournent le pipeline (ni `PermissionEngine`, ni rate limit, ni ContextVar) ; `permissions` absent d'un manifeste signifie `deny_all` ;
 la limite de 64 Kio d'une ligne IPC du worker sandbox doit répondre par une erreur plutôt que de rester muette.
+
+## 9. `__version__` non mis à jour depuis 2.11.0 (constaté le 11 décembre 2026, xcoreruntime 2.11.2)
+
+**Constat.** Le paquet publié `xcoreruntime` 2.11.2 (et le tag `v2.11.2`, `main` 5d786c2) contient `xcore/__version__.py` =
+`"2.11.0"`. Le chargeur compare `framework_version` d'un manifeste à cette valeur (`kernel/api/versioning.py`,
+`check_compatibility`) : un plugin qui exige `>=2.11.2` est rejeté (`incompatible framework version … current=2.11.0`) par la
+version même qu'il exige. Par ailleurs `check_compatibility` lève `ValueError` sur une version incomplète (`<3`).
+
+**Contournement actuel.** Manifestes en `>=2.11.0,<3.0.0` ; l'exigence 2.11.2 passe par la dépendance pip et par
+`xcore-doctype doctor`, qui lit la version du paquet (`importlib.metadata`). D32.
+
+**Demande.** Dériver `__version__` des métadonnées du paquet (ou le vérifier à la publication) ; accepter `<3` comme `<3.0.0`.

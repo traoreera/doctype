@@ -502,7 +502,7 @@ class TestPermissions:
         assert meta["submittable"] is True
         assert meta["rights"] == {
             "read": "all", "write": "all", "create": "all", "delete": "all", "submit": "all", "cancel": "all",
-            "import": "none", "export": "none", "print": "none", "email": "none",
+            "import": "none", "export": "none", "print": "none", "email": "none", "restore": "all",
         }
         assert env.svc.get_meta(WRITER, "Voucher")["rights"]["submit"] == "none"
         assert env.svc.get_meta(ALICE, "Ledger")["submittable"] is False
