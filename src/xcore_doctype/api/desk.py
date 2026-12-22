@@ -16,9 +16,6 @@ et une route ajoutée ici ne peut pas l'hériter par accident (voir `tests/integ
 
 from __future__ import annotations
 
-import base64
-import gzip
-import hashlib
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -31,6 +28,7 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Resp
 from xcore_doctype.features.desk_extensions import DeskExtensions
 from xcore_doctype.core.errors import ConfigurationError
 from xcore_doctype.features.pwa import PwaSettings
+from .desk_build import COMMON_HEADERS, DeskBuild, extension_file, missing
 
 DEFAULT_DIST = Path(__file__).resolve().parent.parent / "ui" / "dist"
 # Le dossier sous lequel xcore monte ce plugin : sert à situer le plugin `auth` sur le même préfixe que l'API.
@@ -39,36 +37,17 @@ _PLUGIN_NAME = "xcore-doctype"
 # au lieu de figer `/app/auth/login` (faux dès que `app.plugin_prefix` n'est pas `/app`).
 LOGIN_FROM_PREFIX = "auth"
 
-# Types de média explicites : `mimetypes` dépend du système (woff2 manque souvent) et son registre est global.
-_MEDIA = {
-    ".html": "text/html; charset=utf-8",
-    ".js": "text/javascript; charset=utf-8",
-    ".mjs": "text/javascript; charset=utf-8",
-    ".css": "text/css; charset=utf-8",
-    ".json": "application/json",
-    ".svg": "image/svg+xml",
-    ".png": "image/png",
-    ".ico": "image/x-icon",
-    ".woff2": "font/woff2",
-    ".woff": "font/woff",
-    ".ttf": "font/ttf",
-    ".txt": "text/plain; charset=utf-8",
-    ".webmanifest": "application/manifest+json; charset=utf-8",
-    ".map": "application/json",
-}
 
-
-def _accepts_gzip(header: str) -> bool:
-    """`Accept-Encoding` accepte-t-il gzip ? `gzip;q=0` est un refus ; `*` vaut pour gzip s'il n'est pas nommé."""
-    quality: dict[str, float] = {}
-    for part in header.lower().split(","):
-        coding, *params = (p.strip() for p in part.split(";"))
-        q = next((p[2:] for p in params if p.startswith("q=")), "1")
-        try:
-            quality[coding] = float(q)
-        except ValueError:
-            quality[coding] = 0.0  # illisible : le fichier tel quel convient toujours
-    return quality.get("gzip", quality.get("*", 0.0)) > 0
+def _checked_login_url(url: Any) -> str:
+    """La sentinelle, un chemin de la même origine, ou une URL http(s) : rien d'autre ne doit atteindre la CSP ni le navigateur."""
+    if url == LOGIN_FROM_PREFIX:
+        return url
+    parts = urlsplit(url) if isinstance(url, str) else None
+    relative = isinstance(url, str) and url.startswith("/") and not url.startswith("//")
+    absolute = parts is not None and parts.scheme in ("http", "https") and bool(parts.netloc)
+    if not (relative or absolute) or len(url) > 300 or any(c in url for c in "\r\n \t"):
+        raise ConfigurationError(f"doctype.desk.login_url doit être « {LOGIN_FROM_PREFIX} » (déduit du préfixe), un chemin (/app/auth/login) ou une URL http(s)")
+    return url
 
 
 @dataclass(frozen=True, slots=True)
@@ -103,16 +82,7 @@ class DeskSettings:
                 raise ConfigurationError("doctype.desk.enabled doit être un booléen")
             out["enabled"] = block["enabled"]
         if block.get("login_url") is not None:
-            url = block["login_url"]
-            if url == LOGIN_FROM_PREFIX:
-                out["login_url"] = url
-            else:
-                parts = urlsplit(url) if isinstance(url, str) else None
-                relative = isinstance(url, str) and url.startswith("/") and not url.startswith("//")
-                absolute = parts is not None and parts.scheme in ("http", "https") and bool(parts.netloc)
-                if not (relative or absolute) or len(url) > 300 or any(c in url for c in "\r\n \t"):
-                    raise ConfigurationError(f"doctype.desk.login_url doit être « {LOGIN_FROM_PREFIX} » (déduit du préfixe), un chemin (/app/auth/login) ou une URL http(s)")
-                out["login_url"] = url
+            out["login_url"] = _checked_login_url(block["login_url"])
         if "dist_dir" in block:
             if not isinstance(block["dist_dir"], str) or not block["dist_dir"]:
                 raise ConfigurationError("doctype.desk.dist_dir doit être un chemin")
@@ -131,69 +101,12 @@ class DeskSettings:
         return cls(**out)
 
 
-def _origin(url: str | None) -> str | None:
-    if url and url.startswith(("http://", "https://")):
-        parts = urlsplit(url)
-        return f"{parts.scheme}://{parts.netloc}"
-    return None
-
-
-def _csp(login_url: str | None, script_hashes: tuple[str, ...] = (), api_base: str | None = None) -> str:
-    """Politique stricte. Les styles en ligne restent permis : PrimeVue injecte ses feuilles de style à l'exécution.
-
-    `script_hashes` : l'empreinte de l'import map d'`index.html` (D28), le seul script en ligne permis ; jamais `'unsafe-inline'`.
-    `api_base` : une API servie sur une AUTRE origine (`mount_desk`) doit être nommée dans `connect-src`, comme la connexion — et dans
-    `script-src`, parce que les extensions JavaScript (D28) sont servies par le PLUGIN, donc depuis l'origine de l'API.
-    """
-    connect = ["'self'"]
-    for url in (login_url, api_base):
-        origin = _origin(url)
-        if origin and origin not in connect:
-            connect.append(origin)
-    api_origin = _origin(api_base)
-    scripts = ["'self'", *([api_origin] if api_origin else [])]
-    return "; ".join(
-        [
-            "default-src 'self'",
-            " ".join(["script-src", *scripts, *(f"'sha256-{h}'" for h in script_hashes)]),
-            "style-src 'self' 'unsafe-inline'",
-            "manifest-src 'self'",  # PWA : le manifeste vient du Desk, jamais d'une autre origine
-            "worker-src 'self'",  # PWA : le service worker vient du Desk (sans cette ligne, `script-src` l'autoriserait depuis l'API)
-            "img-src 'self' data:",
-            "font-src 'self' data:",
-            f"connect-src {' '.join(connect)}",
-            "object-src 'none'",
-            "base-uri 'self'",
-            "form-action 'self'",
-            "frame-ancestors 'none'",
-        ]
-    )
-
-
 def _login_url(configured: str | None, api_base: str) -> str | None:
     """Adresse de connexion servie au Desk. La sentinelle `auth` se déduit du préfixe réel de la requête (`/app/xcore-doctype` -> `/app/auth/login`)."""
     if configured != LOGIN_FROM_PREFIX:
         return configured
     prefix = api_base[: -len(f"/{_PLUGIN_NAME}")] if api_base.endswith(f"/{_PLUGIN_NAME}") else api_base
     return f"{prefix}/auth/login"
-
-
-_IMPORT_MAP = re.compile(r'<script type="importmap">(.*?)</script>', re.DOTALL)
-
-
-def inline_script_hashes(html: str) -> tuple[str, ...]:
-    """Les empreintes SHA-256 (base64) des import maps d'une page : ce que la CSP doit nommer pour que le navigateur les accepte."""
-    return tuple(base64.b64encode(hashlib.sha256(m.encode()).digest()).decode() for m in _IMPORT_MAP.findall(html))
-
-
-def _safe_file(root: Path, relative: str) -> Path | None:
-    """Le fichier `relative` sous `root`, ou `None` : traversée, lien symbolique qui sort, octet nul, absent."""
-    try:
-        target = (root / relative).resolve()
-    except (ValueError, OSError):  # octet nul, chemin trop long…
-        return None
-    # `resolve()` suit les liens symboliques : un lien qui sort du dossier est refusé comme une traversée.
-    return target if target.is_relative_to(root) and target.is_file() else None
 
 
 # Ce que contient le build (`vite.config.ts`) : `index.html`, `assets/` (noms hachés) et `shared/` (l'import map de D28).
@@ -216,7 +129,7 @@ def build_desk_router(
     `api_base` : l'adresse de l'API annoncée par `config.json`. None (le plugin) : déduite de l'URL de la requête, `at` retiré.
     `catch_all=False` : seulement `index.html`, `assets/` et `shared/` au lieu de `<at>/{chemin}` — monté à la racine d'une
     application, une route attrape-tout masquerait toutes les routes que l'application déclare APRÈS (FastAPI essaie dans l'ordre).
-    `extensions` None : pas de route `ext/` (le plugin passe toujours les siennes).
+    `extensions` None : aucune extension, la route `ext/` répond toujours « introuvable » (le plugin passe toujours les siennes).
     `realtime` : vrai quand le Desk peut ouvrir le flux temps réel d'xpulse (jugé à chaque `config.json` : l'ordre de chargement des
     plugins n'y change rien). Absent (mount_desk) : `config.json` renvoie à celui du PLUGIN (`extensions_from`), qui seul sait quelles
     extensions il sert et si xpulse est là — sinon un Desk monté ailleurs perdait toutes ses extensions (le défaut signalé le 4 nov.). Sans cette annonce le Desk demandait le flux partout, et un hôte sans xpulse
@@ -225,39 +138,9 @@ def build_desk_router(
     base = at.rstrip("/")
     if base and (not base.startswith("/") or "{" in base):
         raise ConfigurationError(f"chemin du Desk invalide : {at!r}")
-    dist = settings.dist_dir.resolve()
     extensions = extensions if extensions is not None else DeskExtensions()
+    build = DeskBuild(settings.dist_dir, settings.pwa, login_url=settings.login_url, api_base=api_base)
     router = APIRouter(include_in_schema=False)
-    common = {"X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer"}
-    # L'empreinte de l'import map se relit quand `index.html` change (un nouveau build sous un serveur qui tourne).
-    seen: dict[str, Any] = {"stamp": None, "hashes": ()}
-
-    def html_headers(index: Path) -> dict[str, str]:
-        stat = index.stat()
-        stamp = (stat.st_mtime_ns, stat.st_size)
-        if seen["stamp"] != stamp:
-            seen["hashes"], seen["stamp"] = inline_script_hashes(index.read_text(encoding="utf-8")), stamp
-        return {
-            **common,
-            "Content-Security-Policy": _csp(settings.login_url, seen["hashes"], api_base),
-            "X-Frame-Options": "DENY",
-            "Cache-Control": "no-cache",
-        }
-
-    def not_built() -> Response:
-        return JSONResponse(
-            {"detail": {"code": "desk_not_built", "msg": "Le Desk n'est pas construit : lancez `pnpm build` dans ui/."}},
-            status_code=503,
-            headers={**common, "Cache-Control": "no-store"},
-        )
-
-    def missing() -> Response:
-        return JSONResponse({"detail": {"code": "not_found", "msg": "Fichier introuvable"}}, status_code=404, headers=common)
-
-    def script_headers(headers: dict[str, str]) -> dict[str, str]:
-        # Le Desk Tauri importe ces modules depuis l'origine du serveur. Ils sont publics et sans cookies : le wildcard
-        # ouvre uniquement les scripts statiques, jamais les réponses de l'API.
-        return {**headers, "Access-Control-Allow-Origin": "*"}
 
     if base:
         leaf = base.rsplit("/", 1)[-1]
@@ -284,27 +167,19 @@ def build_desk_router(
                 # Monté hors du plugin : le Desk lit la liste des extensions (et `realtime`) dans le `config.json` du PLUGIN.
                 **({"extensions_from": f"{served}/desk/config.json"} if extensions_from else {}),
             },
-            headers={**common, "Cache-Control": "no-store"},
+            headers={**COMMON_HEADERS, "Cache-Control": "no-store"},
         )
-
-    def index_response(index: Path) -> Response:
-        # L'index porte le titre, la couleur de thème et l'icône du YAML (`pwa.py`) ; la CSP reste celle du fichier.
-        page = settings.pwa.page_head(index.read_text(encoding="utf-8"))
-        return Response(page, media_type=_MEDIA[".html"], headers=html_headers(index))
 
     @router.get(f"{base}/")
     async def desk_index() -> Response:
-        index = dist / "index.html"
-        if not index.is_file():
-            return not_built()
-        return index_response(index)
+        return build.index()
 
     # PWA : le manifeste et les icônes viennent du YAML (`pwa.py`), pour le plugin comme pour un Desk monté.
     @router.get(f"{base}/manifest.webmanifest")
     async def desk_manifest() -> Response:
         return JSONResponse(
             settings.pwa.manifest(),
-            headers={**common, "Cache-Control": "no-cache"},
+            headers={**COMMON_HEADERS, "Cache-Control": "no-cache"},
             media_type="application/manifest+json; charset=utf-8",
         )
 
@@ -314,74 +189,43 @@ def build_desk_router(
         if not 0 <= index < len(icons):
             return missing()
         icon = icons[index]
-        return FileResponse(icon.path, media_type=icon.media, headers={**common, "Cache-Control": "no-cache"})
+        return FileResponse(icon.path, media_type=icon.media, headers={**COMMON_HEADERS, "Cache-Control": "no-cache"})
 
-    if extensions is not None:
-
-        @router.get(base + "/ext/{plugin}/{asset_path:path}")
-        async def desk_extension_file(plugin: str, asset_path: str) -> Response:
-            # D28 : seulement l'extension d'un plugin que l'opérateur autorise ; inconnue et refusée répondent pareil.
-            ext = extensions.get(plugin)
-            target = _safe_file(ext.directory, asset_path) if ext is not None else None
-            media = _MEDIA.get(target.suffix.lower()) if target is not None else None
-            if target is None or media is None or media.startswith("text/html"):
-                return missing()  # ni type inconnu (servi comme quoi ?), ni page HTML (elle échapperait à la CSP du Desk)
-            headers = {**common, "Cache-Control": "no-cache"}
-            if media.startswith("text/javascript"):
-                headers = script_headers(headers)
-            return FileResponse(target, media_type=media, headers=headers)
-
-    packed: dict[Path, bytes] = {}  # borné : les seuls fichiers de `assets/`, que Vite nomme d'après leur contenu
-
-    def serve(asset_path: str, request: Request | None = None) -> Response:
-        target = _safe_file(dist, asset_path)
-        if target is None:
-            return missing() if dist.is_dir() else not_built()
-        if target == dist / "index.html":
-            return index_response(target)
-        if target.suffix.lower() == ".html":
-            # `desk/index.html` est le Desk lui-même : mêmes en-têtes que `desk/` (CSP avec l'empreinte de SON import map, X-Frame-Options),
-            # sinon il tournerait, extensions comprises, sans la politique de D28.
-            return FileResponse(target, media_type=_MEDIA[".html"], headers=html_headers(target))
-        hashed = target.parent.name == "assets"  # Vite nomme ces fichiers d'après leur contenu : cache sans limite
-        headers = {**common, "Cache-Control": "public, max-age=31536000, immutable" if hashed else "no-cache"}
-        media = _MEDIA.get(target.suffix.lower(), "application/octet-stream")
-        if media.startswith("text/javascript"):
-            headers = script_headers(headers)
-        if hashed and target.suffix.lower() in (".js", ".css"):
-            headers = {**headers, "Vary": "Accept-Encoding"}
-            if request is not None and _accepts_gzip(request.headers.get("accept-encoding", "")):
-                # Compressé une fois par fichier et par processus : le Desk pèse 3 à 4 fois moins, même sans proxy devant xcore.
-                if target not in packed:
-                    packed[target] = gzip.compress(target.read_bytes(), mtime=0)
-                return Response(packed[target], media_type=media, headers={**headers, "Content-Encoding": "gzip"})
-        return FileResponse(target, media_type=media, headers=headers)
+    @router.get(base + "/ext/{plugin}/{asset_path:path}")
+    async def desk_extension_file(plugin: str, asset_path: str) -> Response:
+        # D28 : seulement l'extension d'un plugin que l'opérateur autorise ; inconnue et refusée répondent pareil.
+        return extension_file(extensions.get(plugin), asset_path)
 
     if catch_all:
 
         @router.get(base + "/{asset_path:path}")
         async def desk_file(asset_path: str, request: Request) -> Response:
-            return serve(asset_path, request)
+            return build.file(asset_path, request.headers.get("accept-encoding", ""))
 
     else:
-
-        @router.get(f"{base}/index.html")
-        async def desk_index_file() -> Response:
-            return serve("index.html")
-
-        # PWA : le service worker est à la racine du Desk monté (les autres fichiers passent par `shared/`/`assets/`).
-        @router.get(f"{base}/sw.js")
-        async def desk_service_worker() -> Response:
-            return serve("sw.js")
-
-        def build_file(folder: str):
-            # Une fermeture, pas un paramètre par défaut : FastAPI ferait de `folder` un paramètre de requête choisi par le client.
-            async def desk_build_file(asset_path: str, request: Request) -> Response:
-                return serve(f"{folder}/{asset_path}", request)
-
-            return desk_build_file
-
-        for folder in BUILD_DIRS:
-            router.add_api_route(base + f"/{folder}/{{asset_path:path}}", build_file(folder), methods=["GET"])
+        _add_build_routes(router, base, build)
 
     return router
+
+
+def _add_build_routes(router: APIRouter, base: str, build: DeskBuild) -> None:
+    """Le build SANS route attrape-tout : la liste exacte de ce qu'il contient, pour ne masquer aucune route de l'application."""
+
+    @router.get(f"{base}/index.html")
+    async def desk_index_file() -> Response:
+        return build.file("index.html")
+
+    # PWA : le service worker est à la racine du Desk monté (les autres fichiers passent par `shared/`/`assets/`).
+    @router.get(f"{base}/sw.js")
+    async def desk_service_worker() -> Response:
+        return build.file("sw.js")
+
+    def build_file(folder: str):
+        # Une fermeture, pas un paramètre par défaut : FastAPI ferait de `folder` un paramètre de requête choisi par le client.
+        async def desk_build_file(asset_path: str, request: Request) -> Response:
+            return build.file(f"{folder}/{asset_path}", request.headers.get("accept-encoding", ""))
+
+        return desk_build_file
+
+    for folder in BUILD_DIRS:
+        router.add_api_route(base + f"/{folder}/{{asset_path:path}}", build_file(folder), methods=["GET"])

@@ -74,7 +74,7 @@ src/xcore_doctype/
 │   ├── http.py                  # l'assemblage des routeurs de l'API, un module par domaine :
 │   │                            #   meta · definitions · reports · flow_nodes · lists · trash · views · overrides · documents · devtools
 │   ├── apikeys.py               # /api-keys
-│   ├── files.py · collab.py · print.py · jobs.py · desk.py
+│   ├── files.py · collab.py · print.py · jobs.py · desk.py (routes) + desk_build.py (fichiers servis sous leurs gardes)
 │   └── actions/                 # les @action de plugin.py (1184) sortis par domaine :
 │                                #   meta.py · doc.py · print.py · collab.py · flow.py — agrégés par actions.py
 │

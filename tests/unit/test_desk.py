@@ -350,7 +350,7 @@ class TestExtensions:
 
     def test_the_path_guard_itself(self, ext_dir, tmp_path):
         """httpx normalise `..` avant d'envoyer : la garde se prouve donc aussi en direct, sur des chemins qui sortent vraiment."""
-        from xcore_doctype.api.desk import _safe_file
+        from xcore_doctype.api.desk_build import _safe_file
 
         (tmp_path / "plugins" / "sales" / "outside.js").write_text("x")
         root = ext_dir.resolve()

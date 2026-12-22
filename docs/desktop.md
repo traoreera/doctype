@@ -197,7 +197,7 @@ Liens profonds acceptés : `erp://oauth-callback` et `erp://invite?token=…` (m
 | Commodités de l'appareil (thème, récents, vue, colonnes) | `localStorage` de la WebView, comme au navigateur | — |
 
 **Extensions.** Une extension est un module JavaScript public que la page importe depuis le serveur. Depuis `tauri://localhost`,
-c'est un import d'une autre origine : `api/desk.py` ajoute `Access-Control-Allow-Origin: *` uniquement aux scripts statiques publics,
+c'est un import d'une autre origine : `api/desk_build.py` ajoute `Access-Control-Allow-Origin: *` uniquement aux scripts statiques publics,
 et `desktop:configure … --extensions` ajoute l'origine exacte du Desk à `script-src` dans `tauri.conf.json`. Il faut toujours
 `"extensions": true` dans `desk.json` et l'opérateur du serveur contrôle la liste des plugins annoncés. Un montage dont les scripts
 viennent d'une origine API différente doit aussi autoriser cette origine dans `script-src`. L'import n'a pas encore été validé dans
