@@ -17,6 +17,8 @@ import { t } from '@/i18n'
 import { childOf, resolveLinkFilters, type Row } from '@/lib/form'
 import { actionLabel, formatTimestamp, relativeTime } from '@/lib/format'
 import { piIcon } from '@/lib/icons'
+import { lazyView } from '@/lib/lazyview'
+import { pickerTarget } from '@/lib/pickers'
 import { supportsTags } from '@/lib/tags'
 import type { DocRecord } from '@/lib/types'
 import { useUsers } from '@/stores/users'
@@ -39,6 +41,8 @@ import { useRename } from './form/useRename'
 import { useSubmission } from './form/useSubmission'
 import { useUnsavedGuard } from './form/useUnsavedGuard'
 import { useWorkflow } from './form/useWorkflow'
+
+const RuleTry = lazyView(() => import('./form/RuleTry.vue'))
 
 /** La fiche d'un document : ce fichier en est le PLAN (qui tient quoi, et le gabarit) ; chaque sujet vit dans `form/`. */
 const props = defineProps<{
@@ -210,6 +214,7 @@ const frozenNotice = computed(() => (frozen.value && submittable.value ? (editab
                   :parent-values="values"
                   :original="original"
                   :parent-fields="meta.fields"
+                  :doctype="doctype"
                   :form-id="formId"
                   @update:model-value="edit(n, $event)"
                   @cell="(i, col, v) => editCell(n, i, col, v)"
@@ -224,6 +229,7 @@ const frozenNotice = computed(() => (frozen.value && submittable.value ? (editab
                   :unit="unitFor(fieldOf(n)!)"
                   :dynamic-target="dynamicTarget(fieldOf(n)!)"
                   :link-filters="resolveLinkFilters(fieldOf(n)!, values)"
+                  :picker-target="pickerTarget(fieldOf(n)!, values)"
                   :form-id="formId"
                   :doctype="doctype"
                   @update:model-value="edit(n, $event)"
@@ -235,6 +241,9 @@ const frozenNotice = computed(() => (frozen.value && submittable.value ? (editab
         </div>
         <button type="submit" hidden tabindex="-1" aria-hidden="true" />
       </form>
+
+      <!-- Une règle de notification s'essaie avec ce qui est à l'écran, enregistrée ou non. -->
+      <RuleTry v-if="doctype === 'Notification Rule' && writable && !embedded" :meta="meta" :values="values" />
 
       <!-- D28 : les panneaux que des extensions ajoutent à la fiche, chacun isolé (une erreur n'atteint pas la page). -->
       <section v-for="p in extPanels" :key="`${p.extension}:${p.title ?? ''}:${record!.name}`" class="desk-card form-section ext-panel" :data-extension="p.extension" data-testid="ext-panel">

@@ -9,6 +9,7 @@ import { describeError } from '@/composables/useNotify'
 import { t } from '@/i18n'
 import { ApiError } from '@/lib/api'
 import { fieldStates, mapServerErrors, quickEntryFields, startValues, creationPayload, validate, type Values } from '@/lib/form'
+import { pickerTarget } from '@/lib/pickers'
 import { useServices } from '@/lib/services'
 import type { DocRecord, DocTypeMeta } from '@/lib/types'
 import { useMeta } from '@/stores/meta'
@@ -117,6 +118,7 @@ async function save(): Promise<void> {
         :error="errors[f.fieldname]"
         :form-id="formId"
         :doctype="doctype"
+        :picker-target="pickerTarget(f, values)"
         @update:model-value="edit(f.fieldname, $event)"
       />
       <Message v-if="banner" severity="error" class="banner-error" data-testid="quick-banner">{{ banner }}</Message>

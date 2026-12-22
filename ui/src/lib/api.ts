@@ -1,4 +1,4 @@
-import type { AggregateQuery, AggregateResult, AssignmentItem, AssignmentStatus, AttachmentItem, AvailableMappings, AvailableTransitions, BulkResult, Collab, CommentItem, Connection, DetachTarget, DocData, DocRecord, DocTypeMeta, DocTypeSummary, FieldBase, FileLibraryQuery, FileLibraryResult, FileLink, FileMeta, Filters, FormOverride, GlobalSearchItem, HistoryResult, ImportResult, Job, JobStatus, LayoutScope, ListQuery, ListResult, MappedDraft, OrgPreferences, Person, PluginReportResult, PrintedDocument, PrintOverride, PrintTemplates, SavedView, SavedViewInput, SearchItem, SharedDoc, SharesResult, TagCount, TenantTranslations, TranslationCatalog, TrashResult, TreeResult, WorkflowDef, WorkflowOverride, Workspace, WorkspaceOverride } from './types'
+import type { AggregateQuery, AggregateResult, AssignmentItem, AssignmentStatus, AttachmentItem, AvailableMappings, AvailableTransitions, BulkResult, Collab, CommentItem, Connection, DetachTarget, DocData, DocRecord, DocTypeMeta, DocTypeSummary, FieldBase, FileLibraryQuery, FileLibraryResult, FileLink, FileMeta, Filters, FormOverride, GlobalSearchItem, HistoryResult, ImportResult, Job, JobStatus, LayoutScope, ListQuery, ListResult, MappedDraft, NotificationChoices, OrgPreferences, Person, PluginReportResult, PrintedDocument, PrintOverride, PrintTemplates, RuleTryInput, RuleTryResult, SavedView, SavedViewInput, SearchItem, SharedDoc, SharesResult, TagCount, TenantTranslations, TranslationCatalog, TrashResult, TreeResult, WorkflowDef, WorkflowOverride, Workspace, WorkspaceOverride } from './types'
 import type { DevDefinition } from './doctypebuilder'
 import { AuthenticatedClient, filenameFromDisposition } from './api/client'
 
@@ -585,6 +585,17 @@ export class ApiClient extends AuthenticatedClient {
   /** Relance une tâche ÉCHOUÉE. Réservé à qui porte le grant de la tâche. */
   retryJob(id: string): Promise<Job> {
     return this.call('POST', `/jobs/${encodeURIComponent(id)}/retry`)
+  }
+
+  // ── Règles de notification ──────────────────────────────────────
+  /** Ce qu'une règle peut employer sur cette installation : les canaux des plugins, l'état de l'e-mail. */
+  notificationChoices(): Promise<NotificationChoices> {
+    return this.call('GET', '/notification-choices')
+  }
+
+  /** Essayer une règle, enregistrée ou non : qui serait prévenu, de quoi, ou pourquoi rien ne partirait. `send` n'écrit qu'à l'appelant. */
+  tryNotificationRule(body: RuleTryInput): Promise<RuleTryResult> {
+    return this.call('POST', '/notification-rules/try', { body })
   }
 
   // ── Sauvegardes (process/sauvegarde.md) ─────────────────────────

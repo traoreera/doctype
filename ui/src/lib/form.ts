@@ -196,7 +196,7 @@ export function quickEntryFields(meta: DocTypeMeta): FieldMeta[] | null {
 
 /** Les types qui prennent toute la largeur d'un formulaire en deux colonnes : du texte long, du code, un tableau. */
 export const WIDE_TYPES: readonly string[] = ['LongText', 'TextEditor', 'Code', 'JSON', 'Table']
-export const isWide = (f: FieldMeta): boolean => WIDE_TYPES.includes(f.fieldtype)
+export const isWide = (f: FieldMeta): boolean => WIDE_TYPES.includes(f.fieldtype) || f.picker === 'condition'
 
 /**
  * Une section SANS titre et à une seule colonne est celle que personne n'a composée (les champs d'un type sans `layout`, ou ceux que le `layout` n'a pas placés) :

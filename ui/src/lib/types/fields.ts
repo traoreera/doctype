@@ -33,6 +33,9 @@ export const isDecimalType = (t: FieldType): boolean => t === 'Decimal' || t ===
 /** L'état exigé de la cible d'un lien : un état, une liste d'états, ou `not_cancelled` (brouillon ou soumis). */
 export type TargetStatus = 'draft' | 'submitted' | 'cancelled' | 'not_cancelled' | ('draft' | 'submitted' | 'cancelled')[]
 
+/** Ce qu'une aide à la saisie fait choisir (`components/pickers/`). */
+export type PickerKind = 'doctype' | 'field' | 'member' | 'condition' | 'template' | 'channel' | 'report'
+
 export interface FieldMeta {
   fieldname: string
   label?: string
@@ -58,6 +61,12 @@ export interface FieldMeta {
   /** Select : la liste des valeurs. Link : le nom du DocType cible. Table : le nom du DocType des lignes (voir `children`). Currency : le code ISO (EUR). */
   options?: string[] | string
   description?: string
+  /** Text (et LongText pour `template`) : une aide à la saisie. La valeur gardée est la même qu'à la frappe, le serveur la juge pareil. */
+  picker?: PickerKind
+  /** `field`, `condition`, `template` : le champ voisin qui contient le nom du type de document. */
+  picker_from?: string
+  /** `field` : les seuls types de champ à proposer. */
+  picker_types?: FieldType[]
   hidden: boolean
   in_list_view: boolean
   /** Montré mais jamais modifiable par l'utilisateur (le serveur refuse une mise à jour qui le change). */

@@ -8,6 +8,7 @@ import { useHost } from '@/lib/host'
 import type { FieldMeta } from '@/lib/types'
 import { useFiles } from '@/stores/files'
 import { useLinks } from '@/stores/links'
+import { useMeta } from '@/stores/meta'
 
 /**
  * Une valeur de champ, LISIBLE ET CLIQUABLE là où elle désigne quelque chose : un lien ouvre le document cité (par son titre), une adresse
@@ -21,7 +22,9 @@ const host = useHost()
 const notify = host.kind === 'desktop' ? useNotify() : null
 
 const empty = computed(() => props.value === null || props.value === undefined || props.value === '')
-const shown = computed(() => props.text ?? formatCell(props.field, props.value))
+/** Le nom technique d'un type (`Sales Order`) se lit par son libellé (« Commande »), quand la liste des types est connue. */
+const typeLabel = computed(() => (props.field.picker === 'doctype' ? useMeta().summaries?.find((d) => d.name === props.value)?.label : undefined))
+const shown = computed(() => typeLabel.value ?? props.text ?? formatCell(props.field, props.value))
 const target = computed(() => (props.field.fieldtype === 'Link' && typeof props.field.options === 'string' ? props.field.options : null))
 const href = computed(() => (props.field.fieldtype === 'Text' && typeof props.value === 'string' ? hrefFor(props.field.format, props.value) : null))
 const external = computed(() => props.field.format === 'url')
