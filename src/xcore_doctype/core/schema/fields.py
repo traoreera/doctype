@@ -339,7 +339,7 @@ def _check_options(f: FieldDef) -> None:
         if ftype == "Table" and f.in_list_view:
             raise ValueError(f"{name}: un champ Table ne peut pas figurer dans la liste (`in_list_view`)")
     elif ftype == "Currency":
-        if options is not None and (not isinstance(options, str) or not fieldtypes.CURRENCY_CODE_RE.match(options)):
+        if options is not None and (not isinstance(options, str) or not fieldtypes.CURRENCY_CODE_RE.fullmatch(options)):
             raise ValueError(f"{name}: `options` d'une Currency est un code ISO 4217 (EUR, USD…)")
     elif ftype == "Code":
         if options is not None and options not in fieldtypes.CODE_LANGUAGES:
@@ -457,7 +457,7 @@ def _default_matches(f: FieldDef) -> bool:
                 return False
             return True
         case "Color":
-            return isinstance(v, str) and bool(fieldtypes.COLOR_RE.match(v))
+            return isinstance(v, str) and bool(fieldtypes.COLOR_RE.fullmatch(v))
         case "Datetime":
             if v == fieldtypes.NOW:
                 return True  # l'instant de la création, posé par le service (document.py)
