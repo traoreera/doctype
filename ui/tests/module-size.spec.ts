@@ -16,7 +16,6 @@ const EXEMPT_DIRS = new Set(['i18n'])
 const WHITELIST = new Set([
   'lib/api.ts', // l'inventaire des routes : une classe plate, une méthode par route (le noyau et les plugins sont dans lib/api/)
   'lib/flowgraph.ts',
-  'stores/session.ts',
 ])
 
 const files = (dir: string): string[] =>

@@ -231,7 +231,7 @@ Tenu par `ui/tests/desktop-isolation.spec.ts` : en ajouter un ailleurs fait éch
 | `fetch(` | `extensions/loader.ts` (diagnostic d'un module introuvable) | passe par `Transport` (`transportProbe`) |
 | `import(url)` | `extensions/loader.ts` | reste (un module ne se charge pas autrement) ; l'hôte peut le refuser (`unavailable.extensions`) |
 | `EventSource` | nulle part | le flux passe déjà par `Transport.stream` |
-| `sessionStorage` | `stores/session.ts` (jetons, nonce OAuth) | `host.session` / `host.flow` ; web : `sessionStorage`, inchangé |
+| `sessionStorage` | `stores/session.ts` (jetons), `stores/session/oauth.ts` (nonce OAuth) | `host.session` / `host.flow` ; web : `sessionStorage`, inchangé |
 | `localStorage` + `BroadcastChannel` + `navigator.locks` | `lib/tabsync.ts` | inchangé au web (`host.tabs()`) ; le bureau a son coffre et son verrou |
 | `location.assign` | `LoginView` (OAuth), `FormView`, `ModulesView` ×2, `BillingReturnView` (paiement) | `host.leave` |
 | `window.open` | `NotificationsMenu` (lien externe d'une notification) | `host.openExternal` |

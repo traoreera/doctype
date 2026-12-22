@@ -166,7 +166,8 @@ tous les imports visent les chemins canoniques ; il n'y a plus de double chemin.
 
 Reste : **étape 4, l'UI** — le garde est posé (`ui/tests/module-size.spec.ts` : 600 `.ts`,
 1200 `.vue`, `i18n/` exempté comme les dictionnaires, liste blanche datée des 4 `.ts`
-pré-existants). Aucun `.vue` ne dépasse ; la découpe des `.vue` > 1200 n'a pas été nécessaire.
+pré-existants ; il en reste deux depuis que `lib/types.ts` et `stores/session.ts` sont découpés par domaine :
+`lib/api.ts`, l'inventaire des routes, et `lib/flowgraph.ts`). Aucun `.vue` ne dépasse ; la découpe des `.vue` > 1200 n'a pas été nécessaire.
 
 ## 7. Place réservée pour la suite (N2/N3)
 

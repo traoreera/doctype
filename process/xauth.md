@@ -125,7 +125,7 @@ Les quatre chemins qui émettent un jeton — `/login`, `/refresh`, `/select-ten
 et `tenant_id` ; **l'onboarding aussi depuis le 2 nov. 2026** (`/setup/create` et `/setup/join` l'omettaient, et le Desk,
 qui lit l'identité dans ce claim, affichait l'UUID jusqu'au premier renouvellement).
 
-`ui/src/stores/session.ts` couvre tout le flux d'xauth, dans cet ordre : `POST /login` **avec `tenant_id`** quand `ADMIN_…` gère plusieurs organisations (la réponse liste alors les
+`ui/src/stores/session.ts` (jetons et renouvellement ; la connexion, l'OAuth et les gestes de compte sont dans `stores/session/`) couvre tout le flux d'xauth, dans cet ordre : `POST /login` **avec `tenant_id`** quand `ADMIN_…` gère plusieurs organisations (la réponse liste alors les
 organisations, le Desk redemande) ; sinon MFA (`mfa_required` → `POST /verify-mfa` avec le code, le dialogue reste à l'écran) ; sinon compte sans organisation → page **`/onboarding`**
 (créer une organisation `POST /setup/create`, ou en rejoindre une `POST /setup/join`). Le jeton de rafraîchissement est utilisé (renouvellement tournant) ; l'URL de renouvellement et de
 déconnexion se déduit de `login_url` (`…/login` → `…/refresh`), sans second réglage. L'e-mail affiché vient du claim `email` du jeton (`ui/src/lib/token.ts:displayName`, repli sur
