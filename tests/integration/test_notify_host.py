@@ -116,6 +116,19 @@ async def test_xpulse_publishes_to_a_member_and_never_outside_the_organisation(t
         theirs.cancel()
 
 
+async def test_a_deactivated_member_is_out_of_reach_of_the_api_and_of_xpulse(tmp_path, monkeypatch):
+    """L'annuaire dit `active: false` : ni `/notify` ni `/tenant/publish` ne répondent un faux succès, et `/users` rend encore son nom."""
+    keys(tmp_path, monkeypatch)
+    members = {"acme": [m if m["id"] != RITA else {**m, "active": False} for m in MEMBERS["acme"]]}
+    async with boot_host(tmp_path, inline_plugins=with_system(), link_plugins=XPULSE, auth_members=members, auth_callers=["xcore-doctype", "xpulse"]) as h:
+        boss = h.token(sub=ADA, permissions=[*RULES, "xpulse:tenant:publish"])
+        assert (await _publish(h, boss)).status_code == 403
+        r = await h.http("POST", "/notify", token=boss, json={"users": [RITA], "message": "?"})
+        assert r.status_code == 422 and r.json()["detail"]["code"] == "unknown_user" and "désactivé" in r.text, r.text
+        assert (await h.http("GET", "/users", token=boss, params={"ids": RITA})).json()["items"][RITA]["name"] == "rita@acme.test"
+        assert sent(h) == []
+
+
 async def test_xpulse_says_the_directory_is_closed_rather_than_not_a_member(tmp_path, monkeypatch):
     """`xpulse` absent d'`allowed_callers` d'auth : la route répondait « User not in your organization » à propos de VRAIS membres."""
     keys(tmp_path, monkeypatch)
@@ -224,3 +237,27 @@ async def test_with_the_real_xauth_who_owns_an_organisation_writes_live_to_its_m
             assert r.status_code == 200, r.text
             assert await until(lambda: {"coucou", "Bonjour à tous"} <= {m.get("text") for m in hers}), hers
         assert (await h.client.post("/app/xpulse/publish", json={"user_id": rita["user_id"], "text": "x"}, headers=headers)).status_code == 403  # la plateforme
+
+
+@needs_xauth
+async def test_with_the_real_xauth_a_deactivated_member_stops_receiving(tmp_path, monkeypatch):
+    keys(tmp_path, monkeypatch)
+    async with boot_host(tmp_path, xauth=True, inline_plugins={**PLUGINS, **system_plugin()}, operator_doctypes=False) as h:
+        adm = await admin(h)
+        tenant, boss = adm["tenant_id"], adm["access_token"]
+        rita = await add_member(h, adm, *RITA_ACCOUNT, "shop:order:read")
+        asked = {"tenant_id": tenant, "user_id": rita["user_id"], "enabled": False}
+        done = await h.xcore.plugins.call("auth", "xauth.users.change.status", asked, caller="xcore-doctype")
+        assert done.get("status") is False, done  # xauth rend le nouvel état du compte
+        listed = (await h.xcore.plugins.call("auth", "xauth.users.list.tenant", {"tenant_id": tenant}, caller="xcore-doctype"))["users"]
+        if not all("active" in u for u in listed):
+            pytest.skip("xauth ne dit pas encore `active` dans xauth.users.list.tenant")
+        rule = {"document_type": "Order", "event": "Création", "recipients": [{"email": RITA_ACCOUNT[0]}], "subject": "{{ doc.title }}"}
+        assert (await h.http("POST", "/doc/Notification Rule", token=boss, tenant=tenant, json={"data": rule})).status_code == 201
+        assert (await h.http("POST", "/doc/Order", token=boss, tenant=tenant, json={"data": {"title": "SECRET"}})).status_code == 201
+        tried = (await h.http("POST", "/notification-rules/try", token=boss, tenant=tenant, json={"data": rule})).json()
+        assert tried["recipients"] == [] and "désactivé" in tried["reason"], tried
+        r = await h.http("POST", "/notify", token=boss, tenant=tenant, json={"users": [RITA_ACCOUNT[0]], "message": "coucou"})
+        assert r.status_code == 422, r.text
+        await h.xcore.plugins._loader.get("xcore-doctype")._instance.documents.notifications.settled()
+        assert await _bell(h, rita["access_token"]) == []  # son ancien jeton vit encore : c'est par lui que le contenu sortait

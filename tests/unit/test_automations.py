@@ -6,7 +6,7 @@ import pytest
 
 from tests.conftest import make_ctx
 from xcore_doctype.features.automations import Automations
-from xcore_doctype.security.directory import Person
+from xcore_doctype.security.directory import Directory as BaseDirectory, Person
 from xcore_doctype.document import DocumentService
 from xcore_doctype.core.errors import InvalidDefinition
 from xcore_doctype.core.registry import DocTypeRegistry
@@ -19,7 +19,7 @@ class Log:
     def error(self, *args, **kwargs): ...
 
 
-class Directory:
+class Directory(BaseDirectory):
     async def members(self, tenant_id):
         return [Person("u-rita", "rita@example.test"), Person("u-owner", "owner@example.test")]
 

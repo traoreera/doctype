@@ -8,7 +8,7 @@ import yaml
 from tests.conftest import make_ctx
 from xcore_doctype.features.auto_assignments import AutoAssignments, RULE_HOOK, make_assignment_rule_hook
 from xcore_doctype.features.collaboration import CollaborationService
-from xcore_doctype.security.directory import Person
+from xcore_doctype.security.directory import Directory as BaseDirectory, Person
 from xcore_doctype.document import DocumentService
 from xcore_doctype.core.errors import DocumentValidationError
 from xcore_doctype.document.hooks import HookRegistry
@@ -27,7 +27,7 @@ class Log:
         self.errors.append((args, kwargs))
 
 
-class Members:
+class Members(BaseDirectory):
     async def members(self, tenant_id):
         return [Person("u-rita", "rita@example.test"), Person("u-bob", "bob@example.test")]
 

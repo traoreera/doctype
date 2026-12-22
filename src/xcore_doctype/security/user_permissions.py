@@ -55,7 +55,7 @@ def make_user_permission_hooks(documents: "DocumentService", directory: Director
         if not isinstance(given, str) or not given.strip():
             return  # `member` est obligatoire : le schéma le refuse
         wanted = given.strip()
-        people = await directory.members(event.ctx.tenant_id)
+        people = await directory.everyone(event.ctx.tenant_id)  # un membre désactivé garde ses limites, prêtes pour son retour
         if people is None:
             # Pas d'annuaire (ou il ne répond pas) : la saisie EST l'identifiant comparé à l'appelant. Une adresse ne l'est jamais (l'identité est
             # un UUID) : l'accepter garderait une restriction qui ne restreint personne, en silence.

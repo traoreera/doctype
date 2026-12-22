@@ -14,7 +14,7 @@ import pytest
 from tests.conftest import make_ctx
 from xcore_doctype import system_plugin_dir
 from xcore_doctype.security.context import RequestContext
-from xcore_doctype.security.directory import Person
+from xcore_doctype.security.directory import Directory, Person
 from xcore_doctype.document import DocumentService
 from xcore_doctype.core.errors import DocumentValidationError, ValidationFailed
 from xcore_doctype.document.hooks import HookRegistry
@@ -73,11 +73,15 @@ class Log:
         self.warnings.append((msg, kw))
 
 
-class People:
+class People(Directory):
     def __init__(self, members):
         self.by_tenant = members
 
     async def members(self, tenant_id):
+        people = await self.everyone(tenant_id)
+        return None if people is None else [p for p in people if p.active]
+
+    async def everyone(self, tenant_id):
         return self.by_tenant.get(tenant_id) if self.by_tenant is not None else None
 
 
@@ -713,3 +717,16 @@ async def test_an_author_bounded_by_a_user_permission_cannot_broadcast_the_type(
         await e.svc.create(rita, "Notification Rule", {"rule_name": "espion", "document_type": "Ticket", "event": "Création",
                                                        "subject": "{{ name }} {{ doc.title }}", "recipients": [{"email": "rita@acme.test"}]})
     assert refused.value.code == "invalid_rule"
+
+
+async def test_a_deactivated_member_receives_nothing_by_any_source_of_a_rule(env):
+    """Rita est désactivée : nommée, citée par un champ, assignée ou auteur du document, la règle ne la prévient plus ; les autres, si."""
+    e = env(members={"acme": [Person(ADA, "ada@acme.test"), Person(RITA, "rita@acme.test", active=False), Person(LEO, "leo@acme.test")]})
+    await e.rule(ctx=EMAIL_ADMIN, channel="Cloche et e-mail", recipient_field="approver", notify_owner=True, notify_assignees=True, notify_actor=True,
+                 recipients=[{"email": "rita@acme.test"}, {"email": "ada@acme.test"}])
+    event = DocEvent("acme", "Ticket", "T-1", "create", {"title": "x", "approver": RITA}, None, RITA, LEO, assignees=(RITA, LEO))
+    [sent] = await e.rules.evaluate(event)
+    assert set(sent.user_ids) == {ADA, LEO} and set(sent.emails) == {"ada@acme.test", "leo@acme.test"}
+    # Ce qu'elle a fait avant porte toujours son nom, pas un identifiant.
+    [sent] = await e.rules.evaluate(DocEvent("acme", "Ticket", "T-1", "create", {"title": "x"}, None, LEO, RITA, assignees=()))
+    assert sent.subject == "Ticket T-1 créé par rita@acme.test"

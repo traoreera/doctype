@@ -27,6 +27,7 @@ from xcore_doctype.features.notifications.channels import ChannelNotifier, Chann
 from xcore_doctype.features.notifications.notifier import NoNotifier, XauthNotifier
 from xcore_doctype.features.notifications.plugin_notifier import PluginNotifier
 from xcore_doctype.features.notifications.realtime import RealtimeNotifier
+from xcore_doctype.security.context import RequestContext
 from xcore_doctype.security.directory import NoDirectory, Person
 
 ADA, RITA, CARL = "u-ada", "u-rita", "u-carl"
@@ -225,3 +226,20 @@ async def test_nothing_ever_raises_in_the_plugin(env):
     assert await PluginNotifier(e.chain, NoDirectory(), log).notify("acme", [RITA], title="x") == 0
     assert await PluginNotifier(e.chain, Broken(), log).notify("acme", [RITA], title="x") == 0
     assert await PluginNotifier(e.chain, NoDirectory(), log).notify("acme", None, title="x") == 0
+
+
+async def test_a_deactivated_member_is_neither_told_nor_offered_but_keeps_a_name(env):
+    e = env(directory=People({"acme": [MEMBERS[0], Person(RITA, "rita@acme.test", active=False), MEMBERS[2]]}))
+    await e.docs.create(READER, "Note", {"title": "x"}, name="CR 1")
+    system = RequestContext.system("acme", "test")
+    for who in (RITA, "rita@acme.test"):
+        for attempt in (e.collab.notify(ADMIN, users=[who], message="?"), e.collab.assign(system, "Note", "CR 1", assignee=who)):
+            with pytest.raises(ValidationFailed) as err:
+                await attempt
+            assert err.value.code == "unknown_user" and "désactivé" in str(err.value)
+    await e.collab.add_comment(READER, "Note", "CR 1", "Vu avec @rita@acme.test")
+    assert await PluginNotifier(e.chain, e.collab._directory).notify("acme", [RITA], title="x") == 0
+    assert e.xauth.calls == []
+    offered = [*(await e.collab.people(system, "Note"))["items"], *(await e.collab.mentionable(READER, "Note", "CR 1"))["items"]]
+    assert offered and RITA not in {p["id"] for p in offered}
+    assert (await e.collab.resolve(READER, [RITA]))["items"][RITA]["name"] == "rita@acme.test"

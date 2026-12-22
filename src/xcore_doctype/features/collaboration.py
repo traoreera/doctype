@@ -463,8 +463,8 @@ class CollaborationService:
         return f"#/app/{quote(doctype, safe='')}/{quote(name, safe='')}"
 
     async def _author(self, ctx: RequestContext) -> str:
-        members = await self._members(ctx)
-        found = next((p for p in members or [] if p.id == ctx.owner_id), None)
+        people = await self._directory.everyone(ctx.tenant_id)
+        found = next((p for p in people or [] if p.id == ctx.owner_id), None)
         return found.label if found else ctx.owner_id
 
     async def _mentioned(self, ctx: RequestContext, doctype: str, name: str, text: str) -> None:
@@ -618,14 +618,14 @@ class CollaborationService:
 
     async def resolve(self, ctx: RequestContext, ids: Any) -> dict[str, Any]:
         """De quoi AFFICHER des identifiants : `{id: {id, email, name}}`. Avec un annuaire, seuls les membres de l'organisation de l'appelant sont
-        connus (un identifiant d'une autre organisation est absent) ; sans annuaire, l'identifiant lui-même sert de nom."""
+        connus, ceux désactivés aussi (un identifiant d'une autre organisation est absent) ; sans annuaire, l'identifiant lui-même sert de nom."""
         self._docs._enter(ctx, "collab.users")
         if not isinstance(ids, (list, tuple)) or len(ids) > MAX_RESOLVE or not all(isinstance(i, str) and 0 < len(i) <= 255 for i in ids):
             raise ValidationFailed(f"ids : une liste d'au plus {MAX_RESOLVE} identifiants")
-        members = await self._members(ctx)
-        if members is None:
+        people = await self._directory.everyone(ctx.tenant_id)
+        if people is None:
             return {"items": {i: Person(i).as_dict() for i in ids}, "directory": False}
-        known = {p.id: p for p in members}
+        known = {p.id: p for p in people}
         return {"items": {i: known[i].as_dict() for i in ids if i in known}, "directory": True}
 
     async def _assignee(self, ctx: RequestContext, value: Any) -> str:
@@ -637,7 +637,9 @@ class CollaborationService:
             return who
         found = member_id(members, who)
         if found is None:
-            raise ValidationFailed(f"{who!r} n'est pas membre de cette organisation", code="unknown_user")
+            left = member_id(await self._directory.everyone(ctx.tenant_id) or [], who) is not None
+            why = "est désactivé dans cette organisation" if left else "n'est pas membre de cette organisation"
+            raise ValidationFailed(f"{who!r} {why}", code="unknown_user")
         return found
 
     # ── Pièces jointes ────────────────────────────────────────

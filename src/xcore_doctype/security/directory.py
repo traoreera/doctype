@@ -8,6 +8,9 @@ de plugin d'xcore, `ctx.caller`) pour :
 - **vérifier** qu'une personne assignée est bien membre de CETTE organisation ;
 - **afficher** un nom lisible (l'e-mail) là où un document porte un identifiant (auteur d'un commentaire, assigné, propriétaire…).
 
+Un membre DÉSACTIVÉ (`active: false`) n'entre plus dans l'organisation : on ne lui propose, ne lui confie et ne lui envoie plus rien
+(`members`), mais ce qu'il a écrit porte encore son nom (`everyone`).
+
 Sans xauth (un hôte de test, ou un plugin d'authentification qui n'expose pas cette action) l'annuaire est « indisponible » : on
 retombe sur les identités que l'organisation a déjà fait apparaître (`Query.people`), l'identifiant s'affiche tel quel et n'importe quel identifiant
 peut être assigné. L'annuaire est mis en cache quelques secondes par organisation (une frappe dans un champ de recherche ne doit pas faire un appel
@@ -32,6 +35,7 @@ class Person:
 
     id: str
     email: str | None = None
+    active: bool = True
 
     @property
     def label(self) -> str:
@@ -55,10 +59,14 @@ def member_id(members: list[Person], who: str) -> str | None:
 
 class Directory(Protocol):
     async def members(self, tenant_id: str) -> list[Person] | None:
-        """Les membres de l'organisation, ou `None` si aucun annuaire ne répond (on retombe sur les identités observées)."""
+        """Les membres ACTIFS de l'organisation, à qui l'on peut s'adresser, ou `None` si aucun annuaire ne répond (on retombe sur les identités observées)."""
+
+    async def everyone(self, tenant_id: str) -> list[Person] | None:
+        """Les mêmes et les membres désactivés : pour AFFICHER un nom, ou dire pourquoi quelqu'un ne reçoit rien."""
+        return await self.members(tenant_id)
 
 
-class NoDirectory:
+class NoDirectory(Directory):
     """`doctype.directory.provider: none` : jamais d'annuaire (identités observées seulement)."""
 
     async def members(self, tenant_id: str) -> list[Person] | None:
@@ -68,7 +76,7 @@ class NoDirectory:
 Call = Callable[[str, str, dict[str, Any], str], Awaitable[Any]]
 
 
-class XauthDirectory:
+class XauthDirectory(Directory):
     """Les membres d'une organisation d'après xauth, par un appel de plugin. Un échec (plugin absent, arrêté, lent, réponse inattendue) est
     « pas d'annuaire », jamais une erreur pour l'utilisateur."""
 
@@ -79,6 +87,10 @@ class XauthDirectory:
         self._cache: dict[str, tuple[float, list[Person] | None]] = {}
 
     async def members(self, tenant_id: str) -> list[Person] | None:
+        people = await self.everyone(tenant_id)
+        return None if people is None else [p for p in people if p.active]
+
+    async def everyone(self, tenant_id: str) -> list[Person] | None:
         now = self._clock()
         hit = self._cache.get(tenant_id)
         if hit is not None and hit[0] > now:
@@ -103,7 +115,8 @@ class XauthDirectory:
         for u in users:
             if isinstance(u, dict) and isinstance(u.get("id"), str) and u["id"]:
                 email = u.get("email")
-                people.setdefault(u["id"], Person(u["id"], email if isinstance(email, str) and email else None))
+                # Un xauth qui ne dit pas encore `active` : tout le monde l'est.
+                people.setdefault(u["id"], Person(u["id"], email if isinstance(email, str) and email else None, u.get("active") is not False))
         return sorted(people.values(), key=lambda p: p.label.lower())
 
     def _warn(self, message: str, **fields: Any) -> None:

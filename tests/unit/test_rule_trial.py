@@ -9,6 +9,7 @@ import pytest
 
 from tests.conftest import make_ctx
 from tests.unit.test_notification_rules import ADA, ADMIN, AGENT, EMAIL_ADMIN, LEO, RITA, RULES, TICKET, Bell, Env, Log
+from xcore_doctype.security.directory import Person
 from xcore_doctype.core.errors import NotFound, PermissionDenied, ValidationFailed
 from xcore_doctype.core.registry import DocTypeRegistry
 from xcore_doctype.document import DocumentService
@@ -201,3 +202,13 @@ async def test_without_the_system_plugin_there_is_nothing_to_try(db, tables):
         await try_rule(rules, ADMIN, RULE)
 
 
+
+
+async def test_the_trial_says_a_named_member_is_deactivated(env):
+    e = env(members={"acme": [Person(ADA, "ada@acme.test"), Person(RITA, "rita@acme.test", active=False), Person(LEO, "leo@acme.test")]})
+    await e.ticket(approver="rita@acme.test")
+    for rule in (RULE, {**RULE, "recipients": [], "recipient_field": "approver"}):
+        out = await try_rule(e.rules, ADMIN, rule)
+        assert out["recipients"] == [] and "rita@acme.test est désactivé" in out["reason"], out
+    out = await try_rule(e.rules, ADMIN, {**RULE, "recipients": [{"email": "rita@acme.test"}, {"email": "leo@acme.test"}]})
+    assert [r["id"] for r in out["recipients"]] == [LEO] and "rita@acme.test est désactivé" in out["reason"]

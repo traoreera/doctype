@@ -19,7 +19,7 @@ from tests.conftest import make_ctx
 from tests.unit.test_files import MemoryStore, _Log
 from xcore_doctype.features.files import files as F
 from xcore_doctype.features.collaboration import CollaborationService
-from xcore_doctype.security.directory import Person
+from xcore_doctype.security.directory import Directory as BaseDirectory, Person
 from xcore_doctype.document import DocumentService
 from xcore_doctype.core.errors import DocumentValidationError, NotFound, PermissionDenied, ValidationFailed
 from xcore_doctype.features.files.file_service import FileService
@@ -48,7 +48,7 @@ MEMBERS = [Person("hana-id", "hana@acme.test"), Person("olga-id", "olga@acme.tes
            Person("awa-id", "awa@acme.test"), Person("admin-id", "admin@acme.test")]
 
 
-class Directory:
+class Directory(BaseDirectory):
     def __init__(self, people):
         self.people = people
 

@@ -7,7 +7,7 @@ L'évaluation part en tâche de fond (`dispatch`), suivie par l'instance (`settl
 
 Ce qui part, et vers qui :
 - la cloche (`Notifier`, l'action `xauth.notify`) et/ou un e-mail (`Mailer`, l'extension `ext.email` de l'hôte ; absente, pas d'e-mail) ;
-- seulement à des MEMBRES de l'organisation (l'annuaire, `directory.py`) : l'auteur du document, les personnes assignées (« À faire » ouverts),
+- seulement à des MEMBRES ACTIFS de l'organisation (l'annuaire, `directory.py`) : l'auteur du document, les personnes assignées (« À faire » ouverts),
   un champ du document qui contient l'e-mail ou l'identifiant d'un membre, des membres nommés par la règle. La personne qui fait le changement
   n'est prévenue que si la règle le dit (`notify_actor`, coché sur une règle neuve ; une règle d'avant n'a pas la clé et ne la prévient pas) ;
 - un objet et un message en TEXTE BRUT, rendus par une substitution fermée (`{{ name }}`, `{{ doc.champ }}`… : aucun code, aucune expression).
@@ -173,12 +173,13 @@ class Delivery:
 @dataclass(frozen=True, slots=True)
 class Recipients:
     """Qui une règle désigne pour UN document. `ids` : ceux qui reçoivent. `actor_left_out` : la personne qui fait le changement était désignée,
-    la règle l'écarte. `strangers` : ce que la règle nomme et qui n'est membre de rien ici. `empty` : les sources qui ne désignent personne.
-    Les trois derniers n'envoient rien : ils disent pourquoi (l'essai d'une règle)."""
+    la règle l'écarte. `strangers` : ce que la règle nomme et qui n'est membre de rien ici. `gone` : des membres désactivés. `empty` : les
+    sources qui ne désignent personne. Les quatre derniers n'envoient rien : ils disent pourquoi (l'essai d'une règle)."""
 
     ids: tuple[str, ...]
     actor_left_out: bool = False
     strangers: tuple[str, ...] = ()
+    gone: tuple[str, ...] = ()
     empty: tuple[str, ...] = ()
 
 
@@ -505,7 +506,7 @@ class NotificationRules:
         target = await self.target(event.tenant_id, event.doctype)
         if target is None:
             return []
-        members = await self._directory.members(event.tenant_id)
+        members = await self._directory.everyone(event.tenant_id)  # les désactivés aussi : l'un d'eux a pu faire le changement
         assignees: list[str] | None = None
         sent: list[Delivery] = []
         for rule in rules:
@@ -621,14 +622,17 @@ class NotificationRules:
     def _recipients(
         self, rule: Mapping[str, Any], event: DocEvent, members: list[Person] | None, assignees: Sequence[str], target: Target,
     ) -> Recipients:
-        by_id = {p.id: p for p in members or []}
-        by_email = {p.email.lower(): p for p in members or [] if p.email}
+        active = [p for p in members or [] if p.active]
+        by_id = {p.id: p for p in active}
+        by_email = {p.email.lower(): p for p in active if p.email}
+        left = {key: p.label for p in members or [] if not p.active for key in (p.id, (p.email or p.id).lower())}
         wanted: list[str] = []
+        gone: list[str] = []
         strangers: list[str] = []
         empty: list[str] = []
         if rule.get("notify_owner"):
             wanted.extend([event.owner] if event.owner else [])
-            if not event.owner or (members is not None and event.owner not in by_id):
+            if not event.owner or (members is not None and event.owner not in by_id and event.owner not in left):
                 empty.append("l'auteur du document n'est pas membre de l'organisation")
         if rule.get("notify_assignees"):
             wanted.extend(assignees)
@@ -641,6 +645,8 @@ class NotificationRules:
                 found = by_id.get(value) or by_email.get(value.lower())
                 if found is not None:
                     wanted.append(found.id)
+                elif value in left or value.lower() in left:
+                    gone.append(left.get(value) or left[value.lower()])
                 elif members is None:
                     wanted.append(value)  # sans annuaire, un identifiant passe tel quel à la cloche (xauth ne prévient que ses membres)
                 else:
@@ -655,12 +661,13 @@ class NotificationRules:
             elif members is None:
                 empty.append("l'annuaire des membres ne répond pas")
             elif isinstance(email, str):
-                strangers.append(email)
-        ids = [u for u in dict.fromkeys(wanted) if u and u != "system" and (members is None or u in by_id)]  # l'annuaire répond : ses membres seulement
+                (gone if email.lower() in left else strangers).append(email)
+        gone.extend(left[u] for u in wanted if u in left)
+        ids = [u for u in dict.fromkeys(wanted) if u and u != "system" and (members is None or u in by_id)]  # l'annuaire répond : ses membres actifs seulement
         left_out = event.actor in ids and rule.get("notify_actor") is not True  # une règle d'avant n'a pas la clé : l'acteur n'est pas prévenu
         if left_out:
             ids.remove(str(event.actor))
-        return Recipients(tuple(ids[:MAX_RECIPIENTS]), left_out, tuple(dict.fromkeys(strangers)), tuple(dict.fromkeys(empty)))
+        return Recipients(tuple(ids[:MAX_RECIPIENTS]), left_out, *(tuple(dict.fromkeys(said)) for said in (strangers, gone, empty)))
 
     def _render(self, rule: Mapping[str, Any], event: DocEvent, members: list[Person] | None, ids: Sequence[str], target: Target) -> Delivery:
         """Ce qui part, pour ces destinataires : les adresses que l'annuaire leur connaît, l'objet et le message rendus."""

@@ -67,7 +67,7 @@ async def try_rule(rules: NotificationRules, ctx: RequestContext, data: Any, *, 
     out["matches"] = rules._applies(rule, event, target.definition)
     if not out["matches"]:
         why.append(f"La condition n'est pas remplie par {doc['name']}.")
-    members = await rules._directory.members(ctx.tenant_id)
+    members = await rules._directory.everyone(ctx.tenant_id)
     assignees = await rules._assignees(event) if rule.get("notify_assignees") else []
     who = rules._recipients(rule, replace(event, actor=None), members, assignees, target)  # le changement fait par quelqu'un d'AUTRE
     mine = rules._recipients(rule, event, members, assignees, target)  # et le même, fait par l'appelant
@@ -128,6 +128,7 @@ def _simulated(rule: Mapping[str, Any], doc: Mapping[str, Any], ctx: RequestCont
 def _nobody(who: Recipients) -> list[str]:
     """Pourquoi la règle ne prévient personne, ou quelqu'un de moins qu'elle ne le dit."""
     lost = [f"{s} n'est pas membre de l'organisation" for s in who.strangers]
+    lost += [f"{g} est désactivé dans l'organisation" for g in who.gone]
     if who.ids:
         return [f"{'; '.join(lost)}."] if lost else []
     return [f"Personne ne serait prévenu : {' ; '.join([*who.empty, *lost]) or 'la règle ne désigne personne'}."]
