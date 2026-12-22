@@ -84,8 +84,13 @@ SQLite :
 manque et retire ce qu'un type CHARGÉ ne déclare plus. Les index d'un type absent restent (son plugin est peut-être en panne). Une transaction
 par index, un seul processus à la fois ; un refus de la base se journalise (`document index not updated`) et n'arrête rien.
 
-- **Première mise à jour d'une grosse base** : pendant qu'un index se construit, les ENREGISTREMENTS attendent (les lectures continuent sous
-  PostgreSQL). Mesuré sur 172 500 documents, machine occupée : 6 s pour six index sous PostgreSQL, 13 s pour cinq sous SQLite. À faire hors
+- **Ce que la base refuse un moment se reprend** : un retrait, ou une pose arrêtée par un verrou, est retenté après 30 s, puis de moins en moins
+  souvent (une heure au plus). Une création refusée pour une valeur trop longue, elle, attend le prochain chargement.
+- **On n'attend pas un verrou** : tout ce qui arrive ferait la queue derrière. Une pose renonce après 2 s, un retrait après 0,3 s.
+- **Un nom repris par une organisation** pour un type à elle libère les index laissés par un plugin parti ; une **reprise de sauvegarde** écarte
+  ceux que d'anciennes valeurs dépassent, le gardien les repose ensuite s'il le peut.
+- **Première mise à jour d'une grosse base** : pendant qu'un index se construit, les ENREGISTREMENTS attendent ; les lectures continuent.
+  Sous SQLite, un enregistrement qui attend plus de 5 s ÉCHOUE (« database is locked ») : réglez `connect_args: {timeout: 60}` sur la base. Mesuré sur 172 500 documents, machine occupée : 6 s pour six index sous PostgreSQL, 13 s pour cinq sous SQLite. À faire hors
   des heures de saisie.
 - Les moteurs antérieurs refusent un YAML qui porte `indexes:` (clé inconnue) : mettre le moteur à jour d'abord, les plugins ensuite.
 
@@ -108,8 +113,8 @@ Trois index servent tout le monde, sans déclaration :
 
 ## 5. Limites connues
 
-- **`doctype.rls: true`** : PostgreSQL n'applique pas ces index sous une politique de sécurité (l'opérateur JSON n'est pas « leakproof »). Les
-  réponses sont justes, au temps d'avant. Le filtre par organisation de `Query` protège déjà sans la RLS, qui est éteinte par défaut.
+- **`doctype.rls: true`** : PostgreSQL n'applique pas ces index sous une politique de sécurité (l'opérateur JSON n'est pas « leakproof »). On n'en
+  pose donc pas, sauf celui de la liste ; les réponses sont justes, au temps d'avant. Le filtre par organisation de `Query` protège déjà sans la RLS, qui est éteinte par défaut.
 - Un champ ajouté par une organisation (`custom_…`) ou par une extension d'un autre plugin ne s'indexe pas.
 - Le nombre total d'une liste, la barre latérale et la recherche par morceau de texte restent proportionnels au nombre de documents.
 

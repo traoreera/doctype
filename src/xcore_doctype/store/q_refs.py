@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import re
 from datetime import UTC, datetime
 from typing import Any, Mapping, Sequence
 
-from sqlalchemy import and_, cast, delete, exists, func, insert, literal, select, update
+from sqlalchemy import and_, cast, delete, exists, func, insert, literal, or_, select, update
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.exc import IntegrityError
 
@@ -15,6 +16,8 @@ from xcore_doctype.security.permissions import Scope
 from xcore_doctype.store.indexes import citing_type, literal_path
 from xcore_doctype.store.qbase import CANCELLED, DRAFT, STATUS_WORDS, StoredDoc
 from .qbase import _typed, _utc, UNION_CHUNK  # noqa: F401
+
+_INTEGER = re.compile(r"0|-?[1-9][0-9]{0,17}")
 
 
 class _Refs:
@@ -99,7 +102,12 @@ class _Refs:
             # Contenance JSONB du DOCUMENT : `data @> '{"items": [{"item": "X"}]}'`. Elle porte sur la colonne entière, et non sur
             # `data -> 'items'`, pour se lire dans l'index des liens (indexes.py). Les noms de champs viennent d'une définition validée.
             wanted: dict[str, Any] = {fieldname: name, **({type_field: target} if type_field else {})}
-            return cast(self._t.c.data, JSONB).contains(wanted if table is None else {table: [wanted]})
+            data = cast(self._t.c.data, JSONB)
+            if table is not None:
+                return data.contains({table: [wanted]})
+            # Un champ autrefois numérique, devenu un lien, garde le NOMBRE 5 pour la cible « 5 » : la liste le montre, il cite donc aussi.
+            as_number = {**wanted, fieldname: int(name)} if _INTEGER.fullmatch(name) else None
+            return data.contains(wanted) if as_number is None else or_(data.contains(wanted), data.contains(as_number))
         if table is None:
             # Le champ en littéral : un index déclaré qui commence par ce lien sert la recherche (SQLite n'a pas d'index de contenance).
             cond = self._t.c.data[literal_path(fieldname)].as_string() == name

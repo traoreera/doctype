@@ -56,6 +56,7 @@ class TenantDocTypeDefinitions:
         self._compile({**stored, name: candidate})
         async with self._documents._query(ctx) as q:
             await q.put_override(KIND_TENANT_DOCTYPE, name, owner="org", config={"definition": candidate})
+        self._documents.on_types()  # un plugin parti a pu laisser des index sous ce nom : ils ne sont pas faits pour ce type
         return {"name": name, "definition": candidate, "views": definition.available_views(), "grants": sorted(definition.grant_specs())}
 
     def _normalize(self, ctx: RequestContext, raw: Any) -> tuple[dict[str, Any], DocTypeDef]:

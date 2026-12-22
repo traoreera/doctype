@@ -17,10 +17,14 @@ par la base. Les colonnes JSON traversent intactes.
 
 from __future__ import annotations
 
+from contextlib import nullcontext
 from datetime import datetime
 from typing import Any
 
 from sqlalchemy import DateTime, func, insert, select
+from sqlalchemy.exc import DBAPIError
+
+from xcore_doctype.store.indexes import drop_declared
 
 
 # Tables système sauvegardées, par nom logique. `documents` est traitée à part (une ligne par document, groupée par type).
@@ -144,7 +148,17 @@ class _BackupStore:
                 if isinstance(value, str):
                     row[column] = datetime.fromisoformat(value)
             prepared.append(row)
-        await self._session.execute(insert(table), prepared)
+        undoable = name == "documents" and self._session.get_bind().dialect.name == "postgresql"
+        try:
+            async with self._session.begin_nested() if undoable else nullcontext():
+                await self._session.execute(insert(table), prepared)
+        except DBAPIError as error:
+            # Une archive garde des valeurs d'AVANT la définition actuelle, sans les rejuger : trop longues pour un index déclaré depuis, elles
+            # feraient échouer toute la reprise. L'index s'efface (54000 : limite de PostgreSQL dépassée), le gardien le reposera s'il le peut.
+            if not undoable or getattr(error.orig, "sqlstate", None) != "54000":
+                raise
+            await drop_declared(self._session, (row["doctype"] for row in prepared))
+            await self._session.execute(insert(table), prepared)
         return len(prepared)
 
     async def table_count(self, name: str) -> int:

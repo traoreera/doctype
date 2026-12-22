@@ -34,6 +34,7 @@ NAMING_TABLE = "xdt_naming_series"
 VERSION_TABLE = "xdt_version"
 SAVED_VIEW_TABLE = "xdt_saved_view"
 OVERRIDE_TABLE = "xdt_layout_override"
+TENANT_DOCTYPE = "doctype_definition"  # le `kind` d'un type de document qu'une organisation a créé à l'écran
 FILE_TABLE = "xdt_file"
 COMMENT_TABLE = "xdt_comment"
 ASSIGNMENT_TABLE = "xdt_assignment"

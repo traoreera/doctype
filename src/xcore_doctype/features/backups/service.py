@@ -278,6 +278,7 @@ class BackupService:
             raise ValidationFailed(str(e), code="backup_foreign_tenant") from None
         except ArchiveError as e:
             raise ValidationFailed(str(e), code="backup_unreadable") from None
+        self._documents.on_types()  # la reprise a pu écarter un index que d'anciennes valeurs dépassaient
         if allow_foreign and self._log is not None:
             self._log.info("backup restored from another organisation", tenant=ctx.tenant_id, actor=ctx.owner_id)
         return report.as_dict()

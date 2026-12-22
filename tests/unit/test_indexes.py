@@ -4,6 +4,8 @@ Les preuves portent sur les instructions que `Query` émet vraiment, rejouées s
 nulle part ailleurs, tout répond juste et reste lent.
 """
 
+import asyncio
+import time
 from datetime import UTC, datetime
 from decimal import Decimal
 
@@ -15,9 +17,9 @@ from xcore_doctype.core.builder import CompiledDocType
 from xcore_doctype.core.errors import InvalidDefinition
 from xcore_doctype.core.schema import parse_definition
 from xcore_doctype.security.permissions import Scope
-from xcore_doctype.store.indexes import LINKS_INDEX, IndexKeeper, owner_prefix
+from xcore_doctype.store.indexes import LINKS_INDEX, IndexKeeper, document_indexes, owner_prefix
 from xcore_doctype.store.query import Query
-from xcore_doctype.store.tables import DOCUMENT_TABLE, LIST_INDEX
+from xcore_doctype.store.tables import DOCUMENT_TABLE, LIST_INDEX, TENANT_DOCTYPE
 
 EVERYTHING = Scope.everything("read")
 NOW = datetime(2026, 1, 1, tzinfo=UTC)
@@ -179,6 +181,142 @@ async def test_close_requests_make_one_pass_and_a_late_one_is_not_lost(db, table
     assert len(passes) == 2 and mine(await names(db), types[1])
 
 
+async def test_an_index_that_could_not_be_dropped_is_tried_again_and_a_refused_creation_is_not(db, tables, monkeypatch):
+    """Un index à retirer qui reste fait refuser, sous PostgreSQL, une longue valeur que le type chargé permet désormais."""
+    await keeper(db, compiled("Un")).apply()
+    k = IndexKeeper(db, db.engine.dialect.name, lambda: [compiled("Un", indexes=[]).definition], delay=0.01, retry=0.01)
+    execute, tries = k._execute, []
+
+    async def busy(name, *ddl):
+        if ddl[0].startswith("DROP") and tries.append(name) is None and len(tries) <= 3:
+            return await execute(name, "DROP INDEX nulle part")
+        return await execute(name, *ddl)
+
+    monkeypatch.setattr(k, "_execute", busy)
+    k.request()
+    await k.settled()
+    assert len(tries) == 5 and not mine(await names(db), compiled("Un"))
+
+    tries.clear()
+    k = IndexKeeper(db, db.engine.dialect.name, lambda: [compiled("Un").definition], delay=0.01, retry=0.01)
+    execute = k._execute
+
+    async def refused(name, *ddl):
+        if "voucher_no" not in name:
+            return await execute(name, *ddl)
+        tries.append(name)
+        return await execute(name, "CREATE INDEX nulle part")
+
+    monkeypatch.setattr(k, "_execute", refused)
+    k.request()
+    await k.settled()
+    assert len(tries) == 1
+
+
+async def test_a_new_request_does_not_wait_for_the_next_try_and_a_closed_keeper_starts_nothing(db, tables, monkeypatch):
+    k = IndexKeeper(db, db.engine.dialect.name, lambda: [], delay=0.01, retry=3600)
+    passes = []
+
+    async def apply():
+        passes.append(1)
+        if len(passes) > 1:
+            k._unfinished = False
+
+    monkeypatch.setattr(k, "apply", apply)
+    k.request()
+    while not passes:
+        await asyncio.sleep(0.01)
+    await asyncio.sleep(0.05)
+    k.request()
+    await asyncio.wait_for(k.settled(), 5)
+    assert len(passes) == 2
+    await k.close()
+    k.request()
+    assert k._task.done()
+
+
+async def test_the_indexes_of_a_plugin_that_left_do_not_bind_an_organisation_s_type_of_the_same_name(db, tables):
+    left, other = compiled("Contrat"), compiled("Autre")
+    await keeper(db, left, other).apply()
+    await keeper(db).apply()
+    assert len(mine(await names(db), left)) == 2
+    async with db.session() as session:
+        await Query(session, make_ctx("acme"), tables).put_override(TENANT_DOCTYPE, "Contrat", owner="org", config={"definition": {}})
+    await keeper(db).apply()
+    assert not mine(await names(db), left) and len(mine(await names(db), other)) == 2
+
+
+async def test_a_restore_is_not_refused_by_an_index_declared_since(db, tables):
+    """L'archive garde les valeurs d'avant la définition actuelle : ici un texte autrefois libre, devenu un lien indexé."""
+    t = compiled()
+    await fill(db, tables, t)
+    async with db.session() as session:
+        q = Query(session, make_ctx("acme"), tables)
+        rows = await q.dump_table("documents")
+    odd = "".join(chr(0x4E00 + (i * 7919) % 20000) for i in range(4000))
+    rows[0]["data"] = {**rows[0]["data"], "account": odd}
+    await keeper(db, t, compiled("Autre")).apply()
+    async with db.session() as session:
+        q = Query(session, make_ctx("reprise"), tables)
+        assert await q.restore_table("documents", rows) == len(rows)
+    async with db.session() as session:
+        assert (await Query(session, make_ctx("reprise"), tables).get(t.definition.name, rows[0]["name"], scope=EVERYTHING)).data["account"] == odd
+    found = await names(db)
+    assert len(mine(found, compiled("Autre"))) == 2
+    assert len(mine(found, t)) == (0 if db.engine.dialect.name == "postgresql" else 2)
+    log = Log()
+    await keeper(db, t, log=log).apply()  # la base refuse celui que la vieille valeur dépasse, et repose l'autre
+    assert db.engine.dialect.name == "sqlite" or (len(log.warnings) == 1 and len(mine(await names(db), t)) == 1)
+
+
+async def test_dropping_an_index_behind_a_long_reading_does_not_freeze_the_others(db, tables):
+    if db.engine.dialect.name == "sqlite":
+        pytest.skip("SQLite n'a pas de file d'attente de verrous")
+    await keeper(db, compiled("Un")).apply()
+    log = Log()
+    async with db.session() as reading:
+        await reading.execute(text(f"SELECT count(*) FROM {DOCUMENT_TABLE}"))
+        started = time.perf_counter()
+        _, dropped = await keeper(db, compiled("Un", indexes=[]), log=log).apply()
+        assert not dropped and len(log.warnings) == 2 and time.perf_counter() - started < 3
+    assert len((await keeper(db, compiled("Un", indexes=[])).apply())[1]) == 2
+
+
+async def test_the_indexes_are_found_when_the_tables_are_not_in_the_first_schema(db, tables):
+    if db.engine.dialect.name == "sqlite":
+        pytest.skip("SQLite n'a pas de schémas")
+    await keeper(db, compiled("Un")).apply()
+    async with db.session() as session:
+        await session.execute(text("CREATE SCHEMA IF NOT EXISTS devant"))
+        await session.execute(text("SET LOCAL search_path = devant, public"))
+        assert LIST_INDEX in await document_indexes(session)
+        await session.execute(text("DROP SCHEMA devant"))
+
+
+async def test_a_writer_gets_its_turn_between_two_indexes(db, tables, monkeypatch):
+    if db.engine.dialect.name == "postgresql":
+        pytest.skip("PostgreSQL met les écrivains en file")
+    pauses, real = [], asyncio.sleep
+
+    async def sleep(seconds):
+        pauses.append(seconds)
+        await real(0)
+
+    monkeypatch.setattr("xcore_doctype.store.indexes.asyncio.sleep", sleep)
+    created, _ = await keeper(db, compiled()).apply()
+    assert len([p for p in pauses if p >= 0.2]) == len(created) == 2
+
+
+async def test_under_row_security_only_the_list_s_index_is_kept(db, tables):
+    """PostgreSQL ne se sert d'aucun index sur du JSON sous une politique de sécurité : ils ne feraient que ralentir les écritures."""
+    t = compiled()
+    await keeper(db, t).apply()
+    await IndexKeeper(db, db.engine.dialect.name, lambda: [t.definition], rls=db.engine.dialect.name == "postgresql").apply()
+    found = await names(db)
+    assert LIST_INDEX in found
+    assert db.engine.dialect.name == "sqlite" or (not mine(found, t) and LINKS_INDEX not in found)
+
+
 async def test_the_query_layer_leaves_the_engine_s_metadata_alone(db, tables):
     await keeper(db, compiled()).apply()
     assert {i.name for i in tables.documents.indexes} == {LIST_INDEX}
@@ -319,6 +457,18 @@ READS = [
     ({"account": ["!=", "C1"]}, "name", False), ({"voucher_no": ["like", "f-1"]}, "modified", True), ({"status": "Clos"}, "workflow_state", True),
     ({"rank": [">", 2**40 + 100]}, "rank", True), ({"debit": ["<", "9.00"]}, "debit", False),
 ]
+
+
+async def test_a_number_that_became_a_link_still_cites_its_target(db, tables):
+    """`item` était un entier dans une version passée du type : le document garde 5, la cible s'appelle « 5 ». La supprimer est refusé."""
+    t = compiled()
+    async with db.session() as session:
+        q = Query(session, make_ctx("acme"), tables)
+        for name, value in (("nombre", 5), ("texte", "5"), ("autre", 50), ("zero", "05")):
+            await q.insert(t.definition.name, name, {"account": value})
+        refs = [(t.definition.name, "account", None)]
+        assert sorted(d.name for d in await q.referrers_of("Compte", "5", refs)) == ["nombre", "texte"]
+        assert await q.references_to("Compte", "5", refs) and not await q.references_to("Compte", "500", refs)
 
 
 async def test_an_index_never_changes_an_answer(db, tables):

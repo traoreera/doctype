@@ -352,7 +352,8 @@ class Plugin(_MetaActions, _DocActions, _TagActions, _ShareActions, _ViewActions
         self.grant_catalog = catalog
         self.ctx.services[GRANTS_SERVICE] = catalog
         # Les index que les DocTypes déclarent (`indexes:`) : posés en tâche de fond après chaque chargement, jamais pendant (indexes.py).
-        self.index_keeper = IndexKeeper(db, dialect, lambda: [registry.get(n).definition for n in registry.names()], self.logger)
+        self.index_keeper = IndexKeeper(db, dialect, lambda: [registry.get(n).definition for n in registry.names()], self.logger, rls=rls)
+        self.documents.on_types = self.index_keeper.request
         self.index_keeper.request()
         # ...et y apportent leurs propres DocTypes (module == leur nom, voir registry.DocTypeChannel).
         self.ctx.services[REGISTRY_SERVICE] = DocTypeChannel(

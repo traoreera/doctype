@@ -41,7 +41,8 @@ def _entry_bytes(defn: DocTypeDef, name: str) -> int:
     if field.fieldtype in _TEXTUAL_BYTES:
         return _TEXTUAL_BYTES[field.fieldtype]
     if field.fieldtype == "Select":
-        return max(len(option.encode()) for option in field.options or [""])
+        # Une organisation peut ajouter ses propres valeurs à la liste (80 caractères au plus) : on compte tout de suite la plus longue possible.
+        return max(80 * 4, *(len(option.encode()) for option in field.options or [""]))
     if field.fieldtype == "Text" and field.format in _FORMAT_BYTES:
         return _FORMAT_BYTES[field.format]
     if field.fieldtype == "Text":

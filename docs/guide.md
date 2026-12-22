@@ -71,6 +71,7 @@ services:
     default:
       type: sqlite+aio           # ou postgresql+aio ; « sqlite » seul est l'adaptateur SYNCHRONE : refusé
       url: sqlite+aiosqlite:///./xcore.db
+      connect_args: { timeout: 60 }   # SQLite seulement : attendre son tour 60 s pour écrire, au lieu d'échouer après 5
 ```
 
 Un déploiement PostgreSQL qui a déjà tourné avec `isolate_db: true` a ses tables `xdt_*` dans le schéma `default`, pas dans `public`.
@@ -513,7 +514,8 @@ indexes:
 - Champs admis : liens, `Select`, dates et heures, un `Text` avec `format` (sauf `url`), et `docstatus`, `workflow_state`, `creation`,
   `modified`, `owner`. Un texte libre, un nombre ou un montant est refusé au chargement, avec la raison.
 - Un index ne change jamais une réponse. S'il manque ou que la base le refuse (`document index not updated` au journal), on lit lentement.
-- Pendant qu'un index se construit sur une grosse table, les enregistrements attendent : faites la première mise à jour hors des heures de saisie.
+- Pendant qu'un index se construit sur une grosse table, les enregistrements attendent (sous SQLite, 5 s au plus sans le
+  réglage `connect_args` de 1.3) : faites la première mise à jour hors des heures de saisie.
 - Mettez le moteur à jour AVANT le plugin : une version qui ne connaît pas `indexes:` refuse le YAML.
 
 La mesure, les pièges et les limites : `process/index-declares.md`.

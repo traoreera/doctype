@@ -14,7 +14,7 @@ import asyncio
 import hashlib
 from typing import Any, Callable, Iterable, Mapping
 
-from sqlalchemy import Index, Table, bindparam, literal, text
+from sqlalchemy import Index, Table, bindparam, literal, select, text
 from sqlalchemy.dialects import postgresql, sqlite
 from sqlalchemy.schema import CreateIndex
 from sqlalchemy.types import JSON
@@ -22,13 +22,16 @@ from sqlalchemy.types import JSON
 from xcore_doctype.core.builder import Filter
 from xcore_doctype.core.schema import DocTypeDef
 from xcore_doctype.core.schema.index_def import SYSTEM_INDEXABLE
-from xcore_doctype.store.tables import DOCUMENT_TABLE, LIST_INDEX, build_system_tables
+from xcore_doctype.store.tables import DOCUMENT_TABLE, LIST_INDEX, TENANT_DOCTYPE, build_system_tables
 
 DECLARED = "xdx_"
 LINKS_INDEX = "ix_xdt_document_links"
 # Posés par une version antérieure : l'un dans un ordre que PostgreSQL ne lit pas pour la liste, l'autre jamais lu par aucune requête.
 RETIRED = ("ix_xdt_document_list", "ix_xdt_document_data_gin")
 _DIALECTS = {"postgresql": postgresql, "sqlite": sqlite}
+_BUSY = ("locknotavailable", "deadlock", "database is locked", "database table is locked")
+MAX_RETRY = 3600.0
+YIELD = 0.25
 _LOCK = 7_318_204_511  # un seul processus pose des index à la fois (PostgreSQL)
 
 
@@ -84,20 +87,46 @@ def declared(table: Table, defn: DocTypeDef, dialect: str) -> dict[str, str]:
     return out
 
 
+async def document_indexes(session: Any) -> set[str]:
+    """Les index de la table des documents, dans le schéma où elle est VRAIMENT (pas forcément le premier du `search_path`)."""
+    query = (
+        "SELECT c.relname FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid WHERE i.indrelid = to_regclass(:t)"
+        if session.get_bind().dialect.name == "postgresql"
+        else "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = :t"
+    )
+    return set((await session.execute(text(query), {"t": DOCUMENT_TABLE})).scalars())
+
+
+async def drop_declared(session: Any, doctypes: Iterable[str]) -> list[str]:
+    """Retire, dans CETTE transaction, les index déclarés de ces types : pour une reprise de données que l'un d'eux refuse. Le gardien les repose."""
+    prefixes = tuple({owner_prefix(d) for d in doctypes})
+    names = sorted(n for n in await document_indexes(session) if n.startswith(prefixes))
+    for name in names:
+        await session.execute(text(f"DROP INDEX IF EXISTS {name}"))
+    return names
+
+
 class IndexKeeper:
     """Accorde les index de la base aux DocTypes chargés : pose ceux qui manquent, retire ceux qu'un type CHARGÉ ne déclare plus.
 
     Les index d'un type absent restent : son plugin est peut-être en panne ou en attente d'un frère, et ses documents sont toujours là.
-    `request()` part après chaque chargement ; les demandes rapprochées n'en font qu'une."""
+    Sauf si une organisation a repris ce nom pour un type à elle : ses valeurs n'ont pas à tenir dans l'index d'un autre.
+    `request()` part après chaque chargement ; les demandes rapprochées n'en font qu'une. Sous RLS, PostgreSQL ne lit aucun index sur du JSON :
+    on n'en pose pas, et on retire ceux d'avant."""
 
-    def __init__(self, db: Any, dialect: str, types: Callable[[], Iterable[DocTypeDef]], logger: Any = None, *, delay: float = 1.0) -> None:
-        self._db, self._dialect, self._types, self._log, self._delay = db, dialect, types, logger, delay
+    def __init__(
+        self, db: Any, dialect: str, types: Callable[[], Iterable[DocTypeDef]], logger: Any = None, *,
+        rls: bool = False, delay: float = 1.0, retry: float = 30.0,
+    ) -> None:  # fmt: skip
+        self._db, self._dialect, self._types, self._log, self._rls, self._delay, self._retry = db, dialect, types, logger, rls, delay, retry
         self._task: asyncio.Task[None] | None = None
-        self._again = False
+        self._asked = asyncio.Event()
+        self._closed = False
+        self._unfinished = False
 
     def request(self) -> None:
-        if self._task is not None and not self._task.done():
-            self._again = True
+        self._asked.set()
+        if self._closed or (self._task is not None and not self._task.done()):
             return
         try:
             self._task = asyncio.get_running_loop().create_task(self._run())
@@ -109,35 +138,48 @@ class IndexKeeper:
             await asyncio.wait([self._task])
 
     async def close(self) -> None:
+        self._closed = True
         if self._task is not None and not self._task.done():
             self._task.cancel()
             await asyncio.wait([self._task])
 
     async def _run(self) -> None:
+        tries = 0
         while True:
-            self._again = False
+            self._asked.clear()
             await asyncio.sleep(self._delay)
-            if self._again:
+            if self._asked.is_set():
                 continue
+            self._unfinished = True
             try:
                 await self.apply()
             except Exception as error:
                 self._warn("document indexes not checked", error)
-            if not self._again:
+            if self._asked.is_set():
+                continue
+            if not self._unfinished:
                 return
+            # Un index à RETIRER qui reste peut faire refuser une valeur désormais permise : on y revient, de plus en plus rarement.
+            try:
+                await asyncio.wait_for(self._asked.wait(), min(self._retry * 2**tries, MAX_RETRY))
+                tries = 0
+            except TimeoutError:
+                tries += 1
 
     async def apply(self) -> tuple[list[str], list[str]]:
         """Rend `(posés, retirés)`. Une transaction par index : la base ne reste pas verrouillée le temps de tous, un refus n'annule que le sien."""
         table = build_system_tables().documents  # à part : un `Index` s'attache à sa table, il entrerait dans les métadonnées du moteur
         types = [d for d in self._types() if not d.istable and d.source is None]
         wanted = self._engine_indexes(table)
-        for defn in types:
+        for defn in () if self._rls else types:
             wanted |= declared(table, defn, self._dialect)
         have = await self._existing()
-        owned = tuple(owner_prefix(d.name) for d in types)
+        self._unfinished = False
+        owned = (DECLARED,) if self._rls else tuple(owner_prefix(n) for n in {d.name for d in types} | await self._organisations_own())
         created = [n for n, ddl in wanted.items() if n not in have and await self._execute(n, ddl)]
         replaced = LIST_INDEX in have or LIST_INDEX in created  # l'ancien index de la liste ne part qu'une fois le nouveau en place
-        stale = [n for n in have if n not in wanted and (n.startswith(owned) or (n in RETIRED and replaced))]
+        gone = (*RETIRED, LINKS_INDEX) if self._rls else RETIRED
+        stale = [n for n in have if n not in wanted and (n.startswith(owned) or (n in gone and replaced))]
         dropped = [n for n in stale if await self._execute(n, f"DROP INDEX IF EXISTS {n}")]
         # Sans statistiques sur ces expressions, la base ne sait pas qu'un index est sélectif. PostgreSQL les tient ensuite à jour lui-même ;
         # SQLite ne le fait jamais : on les refait à chaque passage, sur un échantillon (moins d'une milliseconde).
@@ -152,32 +194,40 @@ class IndexKeeper:
     def _engine_indexes(self, table: Table) -> dict[str, str]:
         recent = next(i for i in table.indexes if i.name == LIST_INDEX)
         out = {LIST_INDEX: str(CreateIndex(recent, if_not_exists=True).compile(dialect=_DIALECTS[self._dialect].dialect()))}
-        if self._dialect == "postgresql":
+        if self._dialect == "postgresql" and not self._rls:
             # « Qui cite ce document ? », jusque dans les lignes des tables (`_points_to`) : la contenance JSONB. SQLite n'a pas d'équivalent.
             out[LINKS_INDEX] = f"CREATE INDEX IF NOT EXISTS {LINKS_INDEX} ON {DOCUMENT_TABLE} USING gin (data jsonb_path_ops)"
         return out
 
-    async def _existing(self) -> set[str]:
-        query = (
-            "SELECT indexname FROM pg_indexes WHERE tablename = :t AND schemaname = current_schema()"
-            if self._dialect == "postgresql"
-            else "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = :t"
-        )
+    async def _organisations_own(self) -> set[str]:
+        """Les noms des types qu'une organisation a créés à l'écran, toutes organisations confondues : des noms, aucune donnée."""
+        t = build_system_tables().overrides
         async with self._db.session() as session:
-            return set((await session.execute(text(query), {"t": DOCUMENT_TABLE})).scalars())
+            return set((await session.execute(select(t.c.target).where(t.c.kind == TENANT_DOCTYPE).distinct())).scalars())
+
+    async def _existing(self) -> set[str]:
+        async with self._db.session() as session:
+            return await document_indexes(session)
 
     async def _execute(self, name: str, *statements: str) -> bool:
         try:
             async with self._db.session() as session:
                 if self._dialect == "postgresql":
                     await session.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": _LOCK})
-                    # Poser un index attend les écritures en cours, et les suivantes attendent derrière lui : plutôt renoncer que figer la saisie.
-                    await session.execute(text("SET LOCAL lock_timeout = '10s'"))
+                    # Tout ce qui arrive attend DERRIÈRE une instruction qui attend son verrou : les écritures derrière une pose, et jusqu'aux
+                    # lectures derrière un retrait, qu'une longue lecture suffit à retenir. On renonce donc vite, et on revient plus tard.
+                    wait = "300ms" if statements[0].startswith("DROP") else "2s"
+                    await session.execute(text(f"SET LOCAL lock_timeout = '{wait}'"))
                 connection = await session.connection()
                 for statement in statements:
                     await connection.exec_driver_sql(statement)
+            if self._dialect == "sqlite" and statements[0].startswith("CREATE"):
+                await asyncio.sleep(YIELD)  # un écrivain qui attend la base n'y revient que tous les dixièmes de seconde : lui laisser son tour
             return True
         except Exception as error:
+            # Un refus de la base sur la CRÉATION se répéterait à l'identique, au prix d'une construction à chaque essai ; un verrou, non.
+            if statements[0].startswith("DROP") or any(sign in str(error).lower() for sign in _BUSY):
+                self._unfinished = True
             self._warn("document index not updated", error, index=name)
             return False
 
