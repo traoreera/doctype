@@ -8,7 +8,7 @@ import yaml
 from tests.conftest import make_ctx
 from xcore_doctype.features.auto_assignments import AutoAssignments, RULE_HOOK, make_assignment_rule_hook
 from xcore_doctype.features.collaboration import CollaborationService
-from xcore_doctype.security.directory import Person
+from xcore_doctype.security.directory import Directory as BaseDirectory, Person
 from xcore_doctype.document import DocumentService
 from xcore_doctype.core.errors import DocumentValidationError
 from xcore_doctype.document.hooks import HookRegistry
@@ -27,7 +27,7 @@ class Log:
         self.errors.append((args, kwargs))
 
 
-class Members:
+class Members(BaseDirectory):
     async def members(self, tenant_id):
         return [Person("u-rita", "rita@example.test"), Person("u-bob", "bob@example.test")]
 
@@ -126,3 +126,31 @@ async def test_a_fixed_assignee_must_be_an_organisation_member(env):
         })
     assert err.value.code == "invalid_assignment_rule"
     assert any(item["field"] == "assignee" for item in err.value.details)
+
+
+async def test_a_rule_reads_the_fields_the_organisation_added(env):
+    """Le formulaire propose les champs ajoutés à l'écran, puisque `/meta` les rend : la règle doit les accepter ET s'en servir."""
+    documents, collaboration, assignments, _, _ = env
+    added = [{"fieldname": "custom_floor", "fieldtype": "Text", "label": "Étage"}, {"fieldname": "custom_who", "fieldtype": "Text", "label": "Suivi par"}]
+    await documents.save_form_override(ADMIN, "Ticket", {"added": added})
+    rule = {"rule_name": "Troisième étage", "document_type": "Ticket", "event": "Création", "condition": "custom_floor == '3'", "assignee_field": "custom_who"}
+    await documents.create(ADMIN, "Assignment Rule", rule)
+    for floor, assigned in (("3", ["u-rita"]), ("2", [])):
+        made = await documents.create(AGENT, "Ticket", {"title": "x", "custom_floor": floor, "custom_who": "rita@example.test"})
+        await assignments.settled()
+        assert [a["assignee"] for a in (await collaboration.get(AGENT, "Ticket", made["name"]))["assignments"]] == assigned
+    elsewhere = make_ctx("globex", "u-gus", permissions=RULE_GRANTS + TICKET_GRANTS)
+    with pytest.raises(DocumentValidationError) as err:  # une autre organisation n'a pas ces champs
+        await documents.create(elsewhere, "Assignment Rule", rule)
+    assert {d["field"] for d in err.value.details} == {"condition", "assignee_field"}
+
+
+async def test_a_condition_on_an_amount_is_refused_with_the_name_seen_on_the_screen(env):
+    documents, *_ = env
+    documents._registry.register(parse_definition({
+        **TICKET, "name": "Order", "fields": [{"fieldname": "grand_total", "fieldtype": "Currency", "decimals": 2, "label": "Montant"}]}), owner="helpdesk")
+    with pytest.raises(DocumentValidationError) as err:
+        await documents.create(ADMIN, "Assignment Rule", {"rule_name": "x", "document_type": "Order", "event": "Création", "condition": "grand_total > 1000",
+                                                          "assignee": "u-rita"})
+    [said] = [d["msg"] for d in err.value.details if d["field"] == "condition"]
+    assert said.startswith("« Montant »") and "grand_total" not in said

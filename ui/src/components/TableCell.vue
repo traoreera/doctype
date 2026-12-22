@@ -4,6 +4,7 @@ import LinkField from '@/components/LinkField.vue'
 import { t } from '@/i18n'
 import { formatCell } from '@/lib/format'
 import type { Row } from '@/lib/form'
+import { pickerTarget } from '@/lib/pickers'
 import type { FieldMeta } from '@/lib/types'
 
 /**
@@ -24,6 +25,8 @@ const props = defineProps<{
   unit?: string | null
   dynamicTarget?: string | null
   linkFilters?: ReturnType<typeof import('@/lib/form').resolveLinkFilters>
+  /** Le type du document qui porte la table : c'est pour LUI qu'on cherche des membres. */
+  doctype?: string
   /** Pour les identifiants de test de la grille (`fetched-0-amount`) : l'index de la ligne. */
   index: number
   /** L'identifiant de test de l'erreur, fourni par la table : il porte la clé de la cellule (`error-items.0.qty`). */
@@ -56,6 +59,8 @@ const value = () => props.row[props.column.fieldname]
         :invalid="!!error"
         :dynamic-target="dynamicTarget"
         :link-filters="linkFilters"
+        :doctype="doctype"
+        :picker-target="pickerTarget(column, row)"
         @update:model-value="emit('update', $event)"
       />
       <span v-if="unit" class="unit" :data-testid="`unit-${index}-${column.fieldname}`">{{ unit }}</span>

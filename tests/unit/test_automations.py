@@ -6,7 +6,7 @@ import pytest
 
 from tests.conftest import make_ctx
 from xcore_doctype.features.automations import Automations
-from xcore_doctype.security.directory import Person
+from xcore_doctype.security.directory import Directory as BaseDirectory, Person
 from xcore_doctype.document import DocumentService
 from xcore_doctype.core.errors import InvalidDefinition
 from xcore_doctype.core.registry import DocTypeRegistry
@@ -19,7 +19,7 @@ class Log:
     def error(self, *args, **kwargs): ...
 
 
-class Directory:
+class Directory(BaseDirectory):
     async def members(self, tenant_id):
         return [Person("u-rita", "rita@example.test"), Person("u-owner", "owner@example.test")]
 
@@ -263,7 +263,7 @@ async def test_the_load_refuses_exactly_what_the_write_refuses(env, kind, value,
 ])
 def test_the_refusal_of_a_value_gives_the_reason_of_its_field(kind, value, reason):
     refusal = load_refusal(one_field(VALUES[kind][0], value, kind=kind.split()[0]))
-    assert refusal and "'it'" in refusal and reason in refusal and refusal.count("Value error") == 1  # celui de la définition, pas un second devant la raison
+    assert refusal and "'it'" in refusal and reason in refusal and "Value error" not in refusal  # le préfixe anglais de pydantic ne précède plus nos phrases
 
 
 @pytest.mark.parametrize("kind, extra, value, works", [

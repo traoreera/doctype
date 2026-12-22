@@ -119,6 +119,8 @@ doctype:
   enforce_tenant_binding: true   # false SEULEMENT si tenancy.enabled est false
   tenant_claim: tenant_id
   timezone: Africa/Abidjan       # fuseau des séries de numérotation ({YYYY}…) et de « aujourd'hui »
+  language: fr                   # fr | en : l'écran de connexion, et une organisation qui n'a pas choisi sa langue
+  # translations_dirs: [./translations]   # les traductions de VOS DocTypes d'opérateur
   rls: false                     # PostgreSQL : Row Level Security en plus (rôle de connexion ordinaire exigé)
   doctypes_dirs: []              # VOS DocTypes d'opérateur (les plugins apportent les leurs autrement, §2)
   directory:   { provider: xauth }           # annuaire des membres (assignations, mentions) ; none pour s'en passer
@@ -215,6 +217,7 @@ Un montant est un `Decimal`/`Currency` (avec `decimals:`), jamais un `Number` : 
 | Numérotation sans trou | `naming: { series: "FA-{YYYY}-{#####}" }` (ou `prompt`, `{field: code}`, `hash`) |
 | Champ visible/obligatoire/en lecture seule selon une condition | `depends_on`, `mandatory_depends_on`, `read_only_depends_on` (`"statut == 'Rendu'"`) |
 | Lien vers un autre type | `fieldtype: Link, options: Client` (+ `link_filters`, `target_status`) |
+| Aider à remplir un champ texte qui attend un nom technique | `picker: doctype` (un type), `field` / `condition` / `template` avec `picker_from: <champ du type>`, `member`, `channel`, `report` : le Desk propose un choix, la valeur reste un texte que vos hooks jugent |
 | Lignes (un tableau dans le document) | `fieldtype: Table, options: Ligne Facture` + un DocType `istable: true` |
 | Valeur copiée d'un document lié | `fetch_from: client.adresse` |
 | Calcul | `compute: "qty * rate"`, `"total + taxes - remise"`, `"sum(items.amount)"` |
@@ -295,6 +298,67 @@ blocks:
 Blocs : `header`, `paragraph`, `spacer`, `shortcut`, `number_card`, `chart`, `quick_list`, `card`, `extension`. Chaque utilisateur ne
 voit que ce qu'il a le droit de lire. Un fichier avec `contributes_to: <autre module>` à la place de `name` ajoute des blocs à
 l'espace d'un autre plugin.
+
+#### Traduire ses textes (`translations/<langue>.yaml`)
+
+Un plugin s'écrit dans UNE langue, la sienne ; un catalogue par autre langue traduit ses libellés. La clé est le texte source, tel que le
+YAML l'écrit :
+
+```yaml
+# translations/en.yaml, pour un plugin écrit en français
+messages:
+  Emprunt: Loan
+  Rendu le: Returned on
+context:
+  "Livre|Neuf": New              # « Type|texte » : seulement dans ce type ; il gagne sur la clé simple
+```
+
+Les catalogues de tous les plugins se réunissent : un mot court qui a ailleurs un autre sens s'écrit en contexte. Les valeurs stockées ne
+changent jamais, seul leur libellé (options, états, actions). Un texte sans traduction s'affiche tel quel ; pour savoir lesquels :
+
+```bash
+xcore-doctype i18n ./mon_module --lang en                                   # la liste ; sort 1 s'il en manque (pour la CI)
+xcore-doctype i18n ./mon_module --lang en --stub > /tmp/en.yaml             # un catalogue à compléter
+xcore-doctype i18n ./app/* --lang fr                                        # tout un hôte
+```
+
+Un texte identique dans les deux langues se dit en l'écrivant (`Code: Code`). **La langue affichée** est celle que la personne a choisie
+(« Mon profil »), sinon celle de l'organisation (Paramètres › Général), sinon celle de l'installation (`doctype.language`, §1.5). Une
+organisation corrige aussi un libellé pour elle seule, à l'écran (Paramètres › Traductions). Les messages d'erreur ont
+leur propre catalogue, ci-dessous.
+
+#### Traduire ses messages d'erreur (`translations/errors/<langue>.yaml`)
+
+Un refus s'écrit dans le code, en français, sans fonction de traduction : `raise DocumentValidationError(f"{doctype} « {name} » introuvable")`.
+Le serveur traduit la phrase **finie** quand elle sort de l'API, dans la langue de la requête (`Accept-Language`). Le catalogue donne la
+phrase du code, chaque valeur insérée remplacée par un trou numéroté dans l'ordre :
+
+```yaml
+# translations/errors/en.yaml
+Titre obligatoire: Title required
+"{1} « {2} » introuvable": "{1:t} “{2}” not found"
+```
+
+`{2}` recopie la valeur, c'est une donnée. `{1:t}` la traduit aussi : le libellé d'un type ou d'un champ, un morceau de phrase qui a sa
+propre entrée, ou une liste de ceux-ci. Entre deux phrases qui conviennent, celle qui a le plus de texte fixe gagne. Une phrase sans entrée
+part en français. Écrivez une phrase entière dans une f-string : un `.format()` à trous nommés ne se reconnaît pas, un mot seul que le code
+insère (`"soumis"`) a besoin de sa propre entrée, et une phrase presque sans texte fixe (« Compte {1} ») s'écrit en face d'elle-même, sinon elle
+traduirait à moitié d'autres messages. Le `code` de l'erreur ne change jamais : c'est lui qu'un programme lit. Une entrée fautive arrête le chargement.
+
+```bash
+xcore-doctype i18n ./mon_module --lang en --errors ./mon_module/src            # les phrases du code sans traduction, avec leur ligne
+xcore-doctype i18n ./mon_module --lang en --errors ./mon_module/src --stub     # un catalogue à compléter
+```
+
+Les écritures du Desk passent par l'API du moteur : rien d'autre à faire. Pour les **routes à vous**, branchez la même sortie :
+
+```python
+registry = self.get_service("doctype_registry")
+router = APIRouter(dependencies=[Depends(registry.localized_errors())])   # ce que vos routes refusent
+registry.translate_error("Titre obligatoire", "en")                       # une phrase que vous renvoyez vous-même
+```
+
+Un appel IPC rend toujours le message d'origine : c'est un autre plugin qui le lit.
 
 ### 2.5 Un gabarit d'impression (`print/standard.yaml`)
 
@@ -448,6 +512,7 @@ Le contrat complet, porte par porte, et ses limites : `process/champs-reserves.m
 | `doctype_jobs` | **tâches de fond avec reprise, et tâches récurrentes** (`daily_at=`, `every=`) : `register(plugin, tâche, coroutine)` puis `await jobs.enqueue(tenant, "<plugin>.<tâche>", payload, key=…)`, voir ci-dessous |
 | `doctype_documents` | **lire** en contexte système, nommé par sa raison : `system(tenant, raison).list(…) / .get(…) / .find(…) / .sum(…)` |
 | `doctype_sources` | brancher une source externe pour un DocType virtuel (`source: <nom>`) |
+| `doctype_notifier` | **prévenir quelqu'un** (sa cloche) : `await notifier.notify(tenant, [id ou e-mail], title=…, message=…, link=…)`, voir §3.6 |
 | `doctype_channels` | déclarer un **canal de notification** (WhatsApp, SMS…) : `register(plugin, nom, coroutine, listen_all=…)`, voir §3.6 |
 
 Méthodes du *writer* : `get`, `list`, `create`, `update`, `submit`, `cancel`, `amend`, `transition`, `delete`, et `ensure(doctype,
@@ -644,7 +709,25 @@ setup(desk) {
 sortir (`..`, `//`, une URL complète) est refusé avant tout envoi. Pour lire ou écrire des documents depuis l'extension, `api` (le
 client du moteur) suffit ; une route n'est utile que pour ce que l'API ne fait pas (un service externe, une action IPC, un calcul).
 
-### 3.6 Les canaux de notification : WhatsApp, SMS, Slack…
+### 3.6 Prévenir quelqu'un, et les canaux de notification (WhatsApp, SMS, Slack…)
+
+Deux façons de prévenir un membre depuis un plugin, selon ce qui doit rester :
+
+| | Ce que voit le destinataire | Quand |
+|---|---|---|
+| `doctype_notifier` | une notification **durable** : dans sa cloche jusqu'à ce qu'il la lise, même s'il était absent ; elle passe aussi aux canaux `listen_all` | « votre export est prêt », « la paie est à valider » |
+| `xpulse.publish` (§3.7) | un message **éphémère**, en direct dans un Desk ouvert ; rien dans la cloche | une progression, « Koné vous écrit », un signal à une extension |
+
+```python
+notifier = self.get_service("doctype_notifier")
+prevenus = await notifier.notify(tenant, ["rita@acme.test", user_id], title="Votre export est prêt", link="#/app/Export/EXP-1")
+```
+
+`tenant` vient du contexte (`docs.context.tenant_id`), jamais du corps d'une requête : seuls SES membres reçoivent, un inconnu est ignoré.
+Rien ne lève ; le nombre rendu dit combien de personnes ont été prévenues (0 : la cloche n'a pas sonné). Aucun droit n'est vérifié : c'est
+le code du plugin qui parle. Quand c'est un UTILISATEUR qui écrit, passez par `POST <prefix>/xcore-doctype/notify` (ou l'action
+`doc.notify`) : `{users, message, title?, doctype?, name?}`. Il faut lire le document cité (ou, sans document, pouvoir écrire une règle de
+notification), le serveur signe du nom de l'expéditeur, et une cloche qui n'a pas sonné répond 502 `notification_not_sent`.
 
 Le moteur prévient les gens par la cloche (xauth) et l'e-mail. Un plugin y ajoute **son** canal par le service `doctype_channels` :
 
@@ -666,14 +749,14 @@ class Plugin(AutoDispatchMixin, TrustedBase):
 ```
 
 Ce que reçoit `envoyer` (une `Notification`, gelée) : `tenant_id`, `user_ids`, `title`, `message`, `link` (`#/app/<type>/<nom>`),
-`kind` (`RULE`, `ASSIGNMENT`, `MENTION`, `SHARE`), `emails` (les adresses que l'annuaire connaît), `doctype` et `name` (le document
+`kind` (`RULE`, `ASSIGNMENT`, `MENTION`, `SHARE`, `MESSAGE`), `emails` (les adresses que l'annuaire connaît), `doctype` et `name` (le document
 concerné, s'il y en a un), `rule` (le nom de la règle). **Jamais le contenu du document** : s'il vous le faut, relisez-le par
 `doctype_documents.system(n.tenant_id, "whatsapp").get(n.doctype, n.name)`.
 
 Deux façons de recevoir :
 
-- **`listen_all=True`** : tout ce qui fait sonner la cloche (assignations, @mentions, partages, règles au canal « Cloche »), juste après elle ;
-- **une règle qui nomme le canal** : dans Paramètres › Général › Règles de notification, le champ « Canal d'un plugin » (`whatsapp`) ;
+- **`listen_all=True`** : tout ce qui fait sonner la cloche (assignations, @mentions, partages, messages, règles au canal « Cloche »), juste après elle ;
+- **une règle qui nomme le canal** : dans Paramètres › Général › Règles de notification, le champ « Autre canal » (`whatsapp`), dans « Options » ;
   le canal « Canal du plugin seul » n'envoie QUE là (ni cloche, ni e-mail). Un nom qu'aucun plugin chargé ne fournit est refusé à
   l'enregistrement de la règle, avec la liste de ceux qui existent ; un plugin déchargé depuis est journalisé, la cloche part quand même.
   Un canal qui écoute tout ET que la règle nomme la reçoit une seule fois.
@@ -704,6 +787,18 @@ avant garde son manifeste et répond `ipc_denied` : `xcore-doctype install` le s
 ils appartiennent au moteur). `data` : un objet JSON de 8 Ko au plus, sans les clés d'enveloppe (`user_id`, `tenant_id`, `event_type`,
 `text`, `channel`). Le texte est échappé par xpulse ; `data` ne l'est pas : affichez-le comme du TEXTE (Vue le fait), jamais en HTML.
 Un message à l'organisation est vu par TOUS ses membres : n'y mettez rien qu'un membre sans droit ne doive voir.
+Un appel fait pour une organisation (depuis une requête, un hook, une tâche) ne diffuse que chez elle : `tenant-<une autre>`, `system` et
+`broadcast` répondent `invalid_channel`.
+
+Par HTTP, qui administre une organisation (grants `xpulse:tenant:publish|broadcast`) écrit en direct à un de ses membres
+(`POST <prefix>/xpulse/tenant/publish` `{user_id, text}`, jamais sur un canal de diffusion) ou à tous (`/tenant/broadcast`). Le premier lit
+l'annuaire d'xauth : `xpulse` doit figurer dans les `allowed_callers` d'`auth`, sinon 503. Un xpulse déjà installé garde son `plugin.yaml` :
+ajoutez-y `default_roles: [tenant_admin]` sous ces deux grants pour que les propriétaires d'organisation les reçoivent
+(`xcore-doctype install` et `doctor` signalent les deux oublis, sans toucher à vos fichiers).
+
+**Sans `event_type`, le Desk affiche le texte lui-même** : une alerte à l'écran (« Message pour vous », « Message à toute
+l'organisation »), sans extension à écrire. Elle n'est gardée nulle part : pour ce qui doit rester, faites sonner la cloche. Avec un
+`event_type`, rien ne s'affiche tout seul : c'est l'extension qui décide.
 
 L'extension écoute par `desk.realtime` :
 
@@ -799,6 +894,10 @@ curl -X POST "$BASE/app/xflow/flows" -H "Authorization: Bearer $TOKEN" -H "Conte
   }]
 }'
 ```
+
+Une étape n'agit que dans l'organisation du flux : elle ne peut appeler ni `auth`, ni `xpulse`, ni `xlicense`, ni `xflow` (ils servent
+toutes les organisations), ni passer un `tenant_id` étranger. xflow le refuse au déploiement, et à l'exécution pour un flux déjà déployé.
+Pour prévenir quelqu'un, l'étape appelle `doc.notify`.
 
 L'étape `doc.save` écrit avec les droits de l'approbateur : sans `achats:purchase_order:write`, elle échoue (et l'exécution le dit),
 elle ne contourne rien. Les autres déclencheurs d'xflow restent disponibles : un **événement** du bus

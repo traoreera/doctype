@@ -79,11 +79,11 @@ class _Overrides:
             try:
                 self._registry.with_custom_fields(doctype, added)
             except InvalidDefinition as e:
-                raise ValidationFailed(f"champ ajouté invalide : {e.message}", code="invalid_custom_field") from None
+                raise ValidationFailed(f"champ ajouté invalide : {e}", code="invalid_custom_field") from None
         try:
             self._registry.with_custom_fields(doctype, cleaned.get("added") or [], cleaned.get("options") or {})
         except InvalidDefinition as e:
-            raise ValidationFailed(f"options de champ invalides : {e.message}", code="invalid_select_options") from None
+            raise ValidationFailed(f"options de champ invalides : {e}", code="invalid_select_options") from None
         async with self._query(ctx) as q:
             found = await q.get_override(KIND_FORM, doctype)
             self._check_rule_author(write, compiled, (found or {}).get("config"), cleaned, restricted=await q.restricted(write))

@@ -11,9 +11,8 @@ from xcore_doctype.security.context import RequestContext
 from xcore_doctype.document import DocumentService, TenantServiceProxy
 from xcore_doctype.core.errors import DoctypeError, DocumentValidationError
 from xcore_doctype.core.expr import ExprError, compile_expr, evaluate, referenced_fields
-from xcore_doctype.features.notifications.notification_rules import DocEvent
+from xcore_doctype.features.notifications.notification_rules import DocEvent, Target, incomparable, target_of
 from xcore_doctype.security.permissions import scope_for
-from xcore_doctype.core.schema import DECIMAL_TYPES
 
 RULE_DOCTYPE = "Assignment Rule"
 RULE_HOOK = "doctype.assignment_rule"
@@ -22,17 +21,19 @@ RULES_TTL = 30.0
 EVENTS = {"Création": "create", "Modification": "update", "Soumission": "submit", "Annulation": "cancel"}
 
 
-def assignment_rule_problems(registry: Any, data: Mapping[str, Any]) -> list[dict[str, str]]:
+def assignment_rule_problems(data: Mapping[str, Any], target: Target | None) -> list[dict[str, str]]:
+    """Les défauts d'une règle. `target` : son type TEL QUE L'ORGANISATION LE VOIT (`target_of`), champs ajoutés compris, puisque ce sont ceux
+    que le formulaire propose ; `None` : inconnu."""
     problems: list[dict[str, str]] = []
 
     def bad(field: str, message: str) -> None:
         problems.append({"field": field, "msg": message, "type": "invalid_assignment_rule"})
 
     doctype = data.get("document_type")
-    if not isinstance(doctype, str) or not registry.has(doctype):
+    if target is None:
         bad("document_type", "Type de document inconnu")
         return problems
-    definition = registry.get(doctype).definition
+    definition = target.definition
     if doctype == RULE_DOCTYPE or definition.istable or definition.single or definition.source is not None:
         bad("document_type", "Une assignation cible un DocType stocké, non unique, et pas une règle d'assignation")
         return problems
@@ -50,9 +51,8 @@ def assignment_rule_problems(registry: Any, data: Mapping[str, Any]) -> list[dic
         except ExprError as error:
             bad("condition", str(error))
         else:
-            opaque = sorted(field for field in used if fields[field].fieldtype in ("Table", "Password", "JSON", *DECIMAL_TYPES))
-            if opaque:
-                bad("condition", f"{', '.join(opaque)} ne peut pas servir dans une condition")
+            if opaque := incomparable(used, fields, target.field_label):
+                bad("condition", opaque)
             elif any(fields[field].read_grants is not None for field in used):
                 bad("condition", "Une condition ne peut pas lire un champ réservé")
 
@@ -78,12 +78,11 @@ def make_assignment_rule_hook(
     documents: DocumentService, collaboration: CollaborationService | TenantServiceProxy
 ) -> Callable[[Any], Any]:
     async def validate(event: Any) -> None:
-        service = await documents.for_context(event.ctx)
-        problems = assignment_rule_problems(service._registry, event.data)
-        if not problems and not event.ctx.is_system:
-            target = service._registry.get(event.data["document_type"]).definition
-            read, write = scope_for(target, event.ctx, "read"), scope_for(target, event.ctx, "write")
-            async with service._query(event.ctx) as q:
+        target = await target_of(documents, event.ctx, event.data.get("document_type"))
+        problems = assignment_rule_problems(event.data, target)
+        if not problems and target is not None and not event.ctx.is_system:
+            read, write = scope_for(target.definition, event.ctx, "read"), scope_for(target.definition, event.ctx, "write")
+            async with documents._query(event.ctx) as q:
                 read_restricted, write_restricted = await q.restricted(read), await q.restricted(write)
             if read.level != "all" or read_restricted or write.level != "all" or write_restricted:
                 problems.append({"field": "document_type", "msg": "Il faut lire et écrire tous les documents de ce type", "type": "invalid_assignment_rule"})
@@ -152,16 +151,17 @@ class AutoAssignments:
         if not rules:
             return 0
         system = RequestContext.system(event.tenant_id, "automatic assignment")
-        service = await self._docs.for_context(system)
-        compiled = service._registry.get(event.doctype)
+        target = await target_of(self._docs, system, event.doctype)
+        if target is None:
+            return 0
         assigned = 0
         for rule in rules:
-            if assignment_rule_problems(service._registry, rule):
+            if assignment_rule_problems(rule, target):
                 self._warn("invalid automatic assignment rule ignored", rule=rule.get("rule_name"), doctype=event.doctype)
                 continue
             if EVENTS.get(rule.get("event")) != event.kind:
                 continue
-            if not self._condition(rule, compiled.definition, event.data):
+            if not self._condition(rule, target.definition, event.data):
                 continue
             field = rule.get("assignee_field")
             member = event.data.get(field) if field else rule.get("assignee")

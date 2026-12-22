@@ -8,7 +8,7 @@ import yaml
 from tests.conftest import make_ctx
 from xcore_doctype import system_plugin_dir
 from xcore_doctype.security.context import RequestContext
-from xcore_doctype.security.directory import Person
+from xcore_doctype.security.directory import Directory as BaseDirectory, Person
 from xcore_doctype.document import DocumentService
 from xcore_doctype.features.email_reports import EmailReports, RULE_HOOK, make_email_report_hook
 from xcore_doctype.core.errors import DoctypeError, DocumentValidationError
@@ -29,7 +29,7 @@ class Log:
         self.errors.append((args, kwargs))
 
 
-class Members:
+class Members(BaseDirectory):
     async def members(self, tenant_id):
         return [Person("u-rita", "rita@example.test")]
 

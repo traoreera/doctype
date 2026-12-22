@@ -1,0 +1,1259 @@
+# Les messages d'erreur en anglais : phrase du code (valeurs insérées = {1}, {2}…) → traduction ({1:t} : la valeur se traduit aussi).
+' (`!=` ne se dit pas sur une ligne : il faudrait « aucune ligne », pas « au moins une »)': ' (`!=` cannot be used on a row: it would have to mean “no row”, not “at least one”)'
+' et ': ' and '
+' et {1} autres': ' and {1} others'
+' ou ': ' or '
+500 caractères au plus: 500 characters at most
+</{1}> ferme une balise qui n'est pas ouverte: </{1}> closes a tag that is not open
+'<div> : seulement un bloc incorporé (data-block) ou un saut de page (data-page-break)': '<div>: only an embedded block (data-block) or a page break (data-page-break)'
+'<div> : un bloc incorporé ou un saut de page n''a pas de contenu': '<div>: an embedded block or a page break has no content'
+'<ol> : start doit être un entier': '<ol>: start must be an integer'
+'<table> : data-borders doit être all ou none': '<table>: data-borders must be all or none'
+'<table> : data-style doit être {1}': '<table>: data-style must be {1}'
+'<{1}> : colwidth doit être une liste d''entiers': '<{1}>: colwidth must be a list of integers'
+'<{1}> : l''attribut {2} n''est pas permis': '<{1}>: the attribute {2} is not allowed'
+'<{1}> : la propriété de style {2} n''est pas permise ici': '<{1}>: the style property {2} is not allowed here'
+'<{1}> : {2} doit être un entier de 1 à 20': '<{1}>: {2} must be an integer from 1 to 20'
+'<{1}> : {2}: {3} n''est pas une valeur permise': '<{1}>: {2}: {3} is not an allowed value'
+Accès refusé: Access denied
+Agrégat: Aggregate
+'Ajouter ou retirer un champ change ce que tous saisissent : réservé à qui peut modifier TOUS les documents de {1}': 'Adding or removing a field changes what everyone fills in: reserved for those who can edit ALL the documents of {1:t}'
+'Annulation impossible : {1} {2} est cité par des documents soumis ({3}) — annulez-les d''abord': 'Cannot cancel: {1:t} {2} is cited by submitted documents ({3:t}); cancel them first'
+'Arbre trop profond : plus de {1} niveaux': 'Tree too deep: more than {1} levels'
+Archive absente ou trop volumineuse: Archive missing or too large
+Archive illisible: Archive unreadable
+Aucun champ de ce nom ni de ce libellé: No field with this name or label
+Aucun destinataire n'a d'adresse e-mail.: No recipient has an e-mail address.
+Aucun document {1} ne s'appelle {2}: No {1:t} document is called {2}
+'Aucun document « {1} » pour essayer la règle : créez-en un, puis recommencez.': 'No “{1:t}” document to try the rule on: create one, then try again.'
+'Aucun plugin ne fournit le canal « {1} » (disponibles : {2})': 'No plugin provides the channel “{1}” (available: {2:t})'
+'Aucun secret enregistré : saisissez-le': 'No secret saved: enter it'
+'Aucun serveur d''e-mail (SMTP) n''est configuré : les messages ne partent pas': 'No e-mail server (SMTP) is configured: messages are not sent'
+'CSV illisible (ligne {1}) : {2}': 'The CSV cannot be read (line {1}): {2}'
+Canal du plugin seul: Plugin channel only
+'Ce brouillon cite un document dans un état que son lien refuse : corrigez-le avant de le soumettre': 'This draft cites a document in a state that its link refuses: correct it before submitting it'
+'Ce brouillon ne respecte plus la définition : corrigez-le avant de le soumettre': 'This draft no longer follows the definition: correct it before submitting it'
+'Ce champ compose le nom du document : il est obligatoire': 'This field is part of the document name: it is required'
+'Ce champ est réservé en lecture (droits par champ) : une règle de notification le diffuserait à qui ne le lit pas': 'This field is read-restricted (field permissions): a notification rule would send it to people who cannot read it'
+Ce champ ne s'importe pas (table, mot de passe, fichier ou valeur copiée d'un autre document): This field cannot be imported (table, password, file or value copied from another document)
+Ce champ ne se modifie pas en lot: This field cannot be changed in bulk
+Ce champ ne se surveille pas: This field cannot be watched
+'Ce document ne cite plus ce fichier (il a changé depuis) : rechargez la liste': 'This document no longer cites this file (it has changed since): reload the list'
+'Ce document ne respecte plus la définition : corrigez-le avant cette transition': 'This document no longer follows the definition: correct it before this transition'
+'Ce libellé désigne plusieurs champs : utilisez le nom du champ': 'This label matches several fields: use the field name'
+Ce parent créerait une boucle dans l'arborescence: This parent would create a loop in the tree
+Ce serveur n'a pas d'extension d'e-mail: This server has no e-mail extension
+Ce type de fichier est refusé par le stockage de la plateforme: The platform's storage refuses this type of file
+Ce type ne déclenche pas de notification (table enfant, type virtuel ou règle de notification): This type does not trigger notifications (child table, virtual type or notification rule)
+'Ce type nomme lui-même ses documents : retirez la colonne du nom pour créer': 'This type names its documents itself: remove the name column to create'
+Cette définition a déjà des documents et ne peut plus être modifiée: This definition already has documents and can no longer be changed
+'Cette valeur est déjà utilisée : {1}': 'This value is already used: {1}'
+Champ en lecture seule: Read-only field
+'Champ figé : le document est soumis': 'Frozen field: the document is submitted'
+Champ inconnu: Unknown field
+Champ inconnu dans ce type: Unknown field in this type
+Champ non modifiable une fois renseigné: This field cannot be changed once it is filled in
+Champ obligatoire: Required field
+'Champ réservé : vous ne pouvez pas le lire': 'Reserved field: you cannot read it'
+'Champ réservé : vous ne pouvez pas le modifier': 'Reserved field: you cannot change it'
+Chaque destinataire doit être membre de l'organisation et avoir une adresse e-mail: Every recipient must be a member of the organisation and have an e-mail address
+Chemin de stockage refusé: Storage path refused
+Choisissez d'abord le type de document visé: Choose the target document type first
+Choisissez une fréquence quotidienne, hebdomadaire ou mensuelle: Choose a daily, weekly or monthly frequency
+Clé d'API invalide: Invalid API key
+Clé introuvable: Key not found
+Colonne en double: Duplicate column
+Créer/modifier {label}: Create/edit {label}
+Créés par mois: Created per month
+'Des documents se trouvent encore dans : {1} — faites-les d''abord passer dans un autre état': 'Some documents are still in: {1}. Move them to another state first'
+'DocType inconnu (son plugin doit être chargé avant : `requires`)': 'unknown DocType (its plugin must be loaded first: `requires`)'
+'DocType inconnu : {1}': 'Unknown DocType: {1}'
+DocType {1} introuvable: DocType {1} not found
+DocType {1} pas encore chargé: DocType {1} not loaded yet
+Document introuvable dans la corbeille: Document not found in the trash
+Donnez un nom au document: Give the document a name
+Données invalides: Invalid data
+DynamicLink: DynamicLink
+Envoyer {label} par e-mail: Send {label} by e-mail
+Erreur interne: Internal error
+'Fermer ces transitions n''y laisserait aucune sortie : {1} — un document s''y échouerait sans recours': 'Closing these transitions would leave no way out of: {1:t} — a document would be stuck there for good'
+Fichier introuvable: File not found
+'Fichier introuvable : téléversez-le d''abord': 'File not found: upload it first'
+'Fichier trop gros : {1} millions de caractères au plus par import': 'File too large: {1} million characters at most per import'
+Fichier trop volumineux pour le stockage de la plateforme: The file is too large for the platform's storage
+Filtre: Filter
+Gabarit {1} introuvable pour {2}: Template {1} not found for {2:t}
+'HTML refusé : {1}': 'HTML refused: {1:t}'
+Il faut le grant email sur tous les documents de ce type pour envoyer des notifications par e-mail: You need the email permission on all the documents of this type to send notifications by e-mail
+Il faut lire et écrire tous les documents de ce type: You must be able to read and write all the documents of this type
+Il faut lire tous les documents du rapport et posséder le droit email sur le type: You must be able to read all the documents of the report and have the email permission on the type
+Il faut pouvoir créer tous les documents de ce type: You must be able to create all the documents of this type
+Il faut pouvoir lire TOUS les documents de ce type pour en diffuser le contenu: You must be able to read ALL the documents of this type to send out their content
+Il faut un champ texte ou lien de ce type (qui contient l'e-mail ou l'identifiant d'un membre): It must be a text or link field of this type (holding a member's e-mail or identifier)
+'Image attendue : PNG, JPEG, GIF ou WebP (le contenu est vérifié, pas le nom)': 'Expected an image: PNG, JPEG, GIF or WebP (the content is checked, not the name)'
+Indiquez de 1 à {1} adresses distinctes, séparées par une virgule: Give 1 to {1} different addresses, separated by a comma
+Indiquez exactement un membre fixe ou un champ destinataire: 'Give exactly one of the two: a fixed member or a recipient field'
+Inutile de partager un document avec soi-même: There is no need to share a document with yourself
+JSON imbriqué trop profondément: JSON nested too deeply
+JSON trop gros ({1} octets au plus): JSON too large (at most {1} bytes)
+JSON trop profond ({1} niveaux au plus): JSON nested too deeply (at most {1} levels)
+JSON valide attendu: expected valid JSON
+L'administrateur ne peut pas écrire l'un des champs fournis: The administrator cannot write one of the given fields
+'L''annuaire ne répond pas : désignez le membre par son identifiant, ou réessayez plus tard': 'The directory does not respond: give the member''s identifier, or try again later'
+'L''automate de {1} vaut pour tous ses documents : seul qui peut les modifier TOUS le resserre': 'The workflow of {1:t} applies to all its documents: only those who can edit them ALL can tighten it'
+L'en-tête du fichier ne correspond pas au type: The header of the file does not match the type
+L'envoi de rapports doit être planifié par période: Report delivery must be scheduled by period
+L'essai n'a pas pu vous être envoyé.: The test could not be sent to you.
+L'extension de messagerie a refusé le rapport: The e-mail extension refused the report
+L'extension de messagerie n'est pas disponible: The e-mail extension is not available
+L'impression PDF demande le paquet « {1} » (pip install {2}): PDF printing needs the package “{1}” (pip install {2})
+L'intervalle doit être compris entre 1 et 365: The interval must be between 1 and 365
+L'objet doit faire de 1 à 160 caractères, sans retour à la ligne: The subject must be 1 to 160 characters long, with no line break
+L'occurrence récurrente a disparu: The recurring occurrence has disappeared
+La bibliothèque d'envoi d'e-mails n'est pas installée sur ce serveur: The e-mail sending library is not installed on this server
+La cloche est coupée dans la configuration du serveur.: The bell is switched off in the server configuration.
+La condition n'est pas remplie par {1}.: '{1} does not meet the condition.'
+La création a échoué; vérifiez la règle et ses données.: The creation failed; check the rule and its data.
+La création de l'occurrence doit être transactionnelle: The occurrence must be created in a transaction
+La langue doit être un code de deux lettres, par exemple `fr` ou `en`: The language must be a two-letter code, for example `fr` or `en`
+'La notification n''a pas pu être envoyée : personne n''a été prévenu. Réessayez dans un instant': 'The notification could not be sent: nobody was notified. Try again in a moment'
+? 'La phrase d''une sauvegarde lancée à la main ne va jamais en base : le serveur a redémarré depuis le dépôt, relancez la sauvegarde'
+: 'The passphrase of a backup started by hand is never stored in the database: the server has restarted since the backup was queued, start the backup again'
+La phrase secrète doit faire au moins {1} caractères: The passphrase must be at least {1} characters long
+'La politique {1} n''a pas de phrase secrète : renseignez-la pour les sauvegardes planifiées': 'Policy {1} has no passphrase: enter one for scheduled backups'
+La prochaine date ne peut précéder la date de départ: The next date cannot be before the start date
+La règle d'assignation est incomplète ou incohérente: The assignment rule is incomplete or inconsistent
+La règle d'envoi de rapport est incomplète ou incohérente: The report delivery rule is incomplete or inconsistent
+La règle d'envoi de rapport est invalide: The report delivery rule is invalid
+La règle de notification est incomplète ou incohérente: The notification rule is incomplete or inconsistent
+La règle de récurrence est incomplète ou incohérente: The recurrence rule is incomplete or inconsistent
+La règle de récurrence n'existe plus: The recurrence rule no longer exists
+'La règle est désactivée : rien ne part tant qu''elle n''est pas active.': 'The rule is disabled: nothing is sent until it is enabled.'
+La règle n'est plus active pour cette date: The rule is no longer active for this date
+'La sauvegarde {1} n''a pas d''archive : elle a échoué': 'Backup {1} has no archive: it failed'
+La sauvegarde {1} ne désigne pas le stockage de cette organisation: Backup {1} does not point to this organisation's storage
+La tâche de documents récurrents doit être planifiée par période: The recurring documents job must be scheduled by period
+Le CSV dépasse la taille maximale des pièces jointes: The CSV exceeds the maximum attachment size
+'Le Desk : documents, listes et tableaux de bord de l''organisation.': 'The Desk: the organisation''s documents, lists and dashboards.'
+'Le Desk n''est pas construit : lancez `pnpm build` dans ui/.': 'The Desk is not built: run `pnpm build` in ui/.'
+Le DocType doit avoir un nom: The DocType must have a name
+Le DocType du rapport n'est plus chargé: The DocType of the report is no longer loaded
+Le catalogue de l'organisation est invalide: The organisation's catalogue is invalid
+Le catalogue dépasse {1} octets: The catalogue exceeds {1} bytes
+Le champ calculé {1} ne peut pas être fourni par une récurrence: The computed field {1} cannot be given by a recurrence
+Le champ {1} est réservé et ne peut pas être mémorisé dans une récurrence: The field {1} is reserved and cannot be stored in a recurrence
+Le destinataire doit venir d'un champ Texte ou Lien: The recipient must come from a Text or Link field
+Le destinataire fixe doit être un identifiant ou un e-mail valide: The fixed recipient must be a valid identifier or e-mail
+Le document cible n'a pas été créé ({1}): The target document was not created ({1})
+Le fichier de la sauvegarde {1} est absent du stockage: The file of backup {1} is missing from storage
+Le fichier est vide: The file is empty
+'Le fichier est vide : il faut au moins un en-tête et une ligne': 'The file is empty: it needs at least a header and one row'
+'Le fichier n''a que son en-tête : aucune ligne à importer': 'The file only has its header: no row to import'
+'Le gabarit de {1} sert à imprimer TOUS ses documents : seul qui peut les modifier tous le change': 'The template of {1:t} prints ALL its documents: only those who can edit them all can change it'
+Le message contient un caractère qui retourne le sens du texte: The message contains a character that reverses the direction of the text
+Le nom du document reprend « {1} » de ce {2}, qui est vide: The document name uses “{1:t}” from this {2:t}, which is empty
+Le nom dépasse {1} caractères: The name exceeds {1} characters
+Le nom ne commence ni ne finit par une espace: The name cannot start or end with a space
+'Le nom ne peut contenir ni / \ ? # %, ni caractère de contrôle': 'The name cannot contain / \ ? # % or a control character'
+Le nouveau nom est le nom actuel: The new name is the current name
+Le rapport contient un champ non publiable: The report contains a field that cannot be published
+Le rapport ne porte pas sur un DocType stocké: The report is not about a stored DocType
+Le rapport refuse un filtre non déclaré: The report refuses a filter it does not declare
+Le rapport utilise un champ réservé: The report uses a reserved field
+Les DocTypes d'organisation n'acceptent ni source virtuelle ni hooks: Organisation DocTypes accept neither a virtual source nor hooks
+Les dates doivent être des dates ISO valides: The dates must be valid ISO dates
+Les données de la règle de récurrence sont introuvables: The data of the recurrence rule was not found
+Les données du document récurrent sont introuvables: The data of the recurring document was not found
+'Les données ne suivent pas le schéma de l''état {1} : {2}': 'The data does not follow the schema of the printable report {1}: {2:t}'
+Les données à créer doivent être un objet: The data to create must be an object
+Les e-mails des règles sont coupés dans la configuration du serveur: Rule e-mails are switched off in the server configuration
+Les filtres doivent respecter les filtres déclarés par le rapport: The filters must follow the filters declared by the report
+Les tâches de fond ne sont pas disponibles sur cette installation: Background jobs are not available on this installation
+'Les tâches de fond ne tournent pas sur ce serveur : la sauvegarde ne peut pas être déposée': 'Background jobs do not run on this server: the backup cannot be queued'
+Message de {1}: Message from {1}
+Mettre à jour exige une colonne « name » (le document visé): An update requires a “name” column (the target document)
+NaN et infini ne sont pas du JSON: NaN and infinity are not JSON
+Nom de canal invalide (minuscules, chiffres, _): Invalid channel name (lower case, digits, _)
+Nommez le canal du plugin qui doit envoyer la notification: Name the plugin channel that must send the notification
+'Non traitée : l''import a atteint sa durée maximale, réimportez cette ligne': 'Not processed: the import reached its maximum duration, import this row again'
+? 'Obligatoire, lecture seule et valeur par défaut s''imposent à tous : seul qui peut modifier TOUS les documents de {1} les règle (champs : {2})'
+: 'Required, read-only and default value apply to everyone: only those who can edit ALL the documents of {1:t} can set them (fields: {2})'
+PDF attendu (le contenu est vérifié, pas le nom): Expected a PDF (the content is checked, not the name)
+Par {1}: By {1:t}
+Par état: By status
+Permission utilisateur incohérente: Inconsistent user permission
+'Personne n''est prévenu : cochez l''auteur ou les personnes assignées, nommez un champ ou des membres': 'Nobody is notified: tick the author or the assignees, name a field or members'
+'Personne ne serait prévenu : {1}.': 'Nobody would be notified: {1:t}.'
+Première page seulement: First page only
+'RLS actif : nommez l''organisation (tenant) à contrôler': 'RLS is active: name the organisation (tenant) to check'
+? 'Rapport : {1}
+
+  Échéance : {2}
+
+  Lignes jointes : {3} sur {4}'
+: 'Report: {1:t}
+
+  Scheduled date: {2}
+
+  Rows attached: {3} of {4}'
+Rapport plugin inconnu: Unknown plugin report
+Rapport {1} introuvable: Report {1} not found
+Restaurer {label} depuis la corbeille: Restore {label} from the trash
+Réservé à qui peut modifier tous les documents du type: Reserved for those who can edit every document of this type
+Seule une tâche échouée se relance: Only a failed job can be run again
+Somme: Sum
+'Suppression impossible : {1} {2} est utilisé par {3}': 'Cannot delete: {1:t} {2} is used by {3:t}'
+'Suppression impossible : {1} {2} est {3} (seul un brouillon se supprime)': 'Cannot delete: {1:t} {2} is {3:t} (only a draft can be deleted)'
+'TenantMiddleware n''est pas installé : ajoutez `xcore.setup(app)` dans main.py (voir `xcore-doctype doctor`)': 'TenantMiddleware is not installed: add `xcore.setup(app)` to main.py (see `xcore-doctype doctor`)'
+Tri: Sorting
+Type de document inconnu: Unknown document type
+Tâche introuvable: Job not found
+'Tâche {1} inconnue : son plugin la déclare par doctype_jobs.register(…)': 'Unknown job {1}: its plugin declares it with doctype_jobs.register(…)'
+Un autre DocType de l'organisation le référence: Another DocType of the organisation refers to it
+Un autre DocType de l'organisation utilise cette table: Another DocType of the organisation uses this table
+Un champ réservé ne peut pas désigner un destinataire: A reserved field cannot name a recipient
+Un destinataire n'est plus membre de l'organisation: A recipient is no longer a member of the organisation
+Un nom est un texte non vide: A name is non-empty text
+Un ou plusieurs rapports n'ont pas pu être envoyés: One or more reports could not be sent
+Un type de document connu, dont les documents sont gardés ici: A known document type whose documents are kept here
+Un type de document connu, dont les documents sont gardés ici (ni réglage, ni type virtuel, ni table enfant): A known document type whose documents are kept here (not a setting, a virtual type or a child table)
+Une assignation cible un DocType stocké, non unique, et pas une règle d'assignation: An assignment targets a stored DocType that is neither a single document nor an assignment rule
+Une condition ne peut pas lire un champ réservé: A condition cannot read a reserved field
+Une définition d'organisation doit appartenir au module `custom`: An organisation definition must belong to the module `custom`
+Une définition de DocType de l'organisation est invalide: A DocType definition of the organisation is invalid
+Une occurrence ne peut être créée que par le planificateur: Only the scheduler can create an occurrence
+Une récurrence vise un DocType stocké, non unique, et pas un document de récurrence: A recurrence targets a stored DocType that is neither a single document nor a recurrence document
+Une tâche de cette clé est déjà en attente ou en cours: A job with this key is already pending or running
+'Une valeur ne peut pas commencer par « {1} » : c''est la forme d''un secret chiffré': 'A value cannot start with “{1}”: this is the form of an encrypted secret'
+Valeur illisible: Value cannot be read
+Valeur trop longue pour être unique ({1} caractères au plus): Value too long to be unique (at most {1} characters)
+'Value error, ': 'Value error, '
+Vous ne pouvez pas faire cette transition sur un document dont vous êtes l'auteur: You cannot make this transition on a document of which you are the author
+'Vous ne pouvez pas modifier : {1}': 'You cannot change: {1}'
+'Vous ne serez pas prévenu de vos propres changements : la règle écarte la personne qui fait le changement.': 'You will not be notified of your own changes: the rule leaves out the person who makes the change.'
+Vous recevez ce message parce qu'une règle de notification de votre organisation vous désigne.: You receive this message because a notification rule of your organisation names you.
+Vue: View
+'`)` attendue': expected `)`
+'`]` attendu': expected `]`
+'`action` est obligatoire': '`action` is required'
+'`assign` indique `assignee` ou `assignee_field`, mais pas les deux': '`assign` gives `assignee` or `assignee_field`, but not both'
+'`between` : la première borne dépasse la seconde': '`between`: the first bound is greater than the second'
+'`between` exige deux bornes, [de, à], comprises toutes les deux': '`between` requires two bounds, [from, to], both included'
+'`bucket` et `periods` exigent un regroupement (`group_by`)': '`bucket` and `periods` require a grouping (`group_by`)'
+'`bucket` n''a de sens que pour une date : {1} se regroupe par valeur': '`bucket` only makes sense for a date: {1} is grouped by value'
+'`collapsed` exige `collapsible: true`': '`collapsed` requires `collapsible: true`'
+'`color` n''a pas de sens pour `kind: {1}` (plusieurs teintes : la palette du Desk) ; il colore les barres ou la courbe': '`color` makes no sense for `kind: {1}` (several colours: the Desk palette); it colours the bars or the line'
+'`compute` : {1} termes au plus (déclarez un champ intermédiaire)': '`compute`: at most {1} terms (declare an intermediate field)'
+'`compute` attend une expression : `a * b`, `a + b - c` ou `sum(table.champ)`': '`compute` expects an expression: `a * b`, `a + b - c` or `sum(table.field)`'
+? '`compute` n''accepte que trois formes : `a * b` (produit de deux champs), `a + b - c` (somme signée) ou `sum(table.champ)` (somme d''une colonne de lignes) — reçu {1}'
+: '`compute` accepts only three forms: `a * b` (product of two fields), `a + b - c` (signed sum) or `sum(table.field)` (sum of a column of rows); received {1}'
+'`data` doit être un objet': '`data` must be an object'
+'`doctype` est obligatoire dans un espace de travail': '`doctype` is required in a workspace'
+'`doctype` n''a pas de sens ici (ce tableau de bord parle de {1})': '`doctype` makes no sense here (this dashboard is about {1})'
+'`document` et `reference` ne peuvent pas être le même champ': '`document` and `reference` cannot be the same field'
+'`field` n''a pas de sens avec `function: count`': '`field` makes no sense with `function: count`'
+'`filters.docstatus` : {1} n''est pas soumettable, son état est toujours « brouillon »': '`filters.docstatus`: {1} is not submittable, its status is always “draft”'
+'`filters.name` n''est pas permis dans un bloc (filtrer sur l''identifiant d''un document n''a pas de sens ici)': '`filters.name` is not allowed in a block (filtering on a document''s identifier makes no sense here)'
+'`function: {1}` exige `field` (un champ Number ou Decimal)': '`function: {1}` requires `field` (a Number or Decimal field)'
+'`group_by2` (le second axe) exige `group_by` (le premier)': '`group_by2` (the second axis) requires `group_by` (the first)'
+'`in` exige une liste d''au plus {1} valeurs': '`in` requires a list of at most {1} values'
+'`in` exige une liste de 1 à {1} étiquettes': '`in` requires a list of 1 to {1} tags'
+'`kind: {1}` montre la part de chacun dans un total : `function` doit être count ou sum (pas {2}), ou choisir bar / line': '`kind: {1}` shows each part of a total: `function` must be count or sum (not {2}), or choose bar / line'
+'`like` exige un texte de 1 à {1} caractères': '`like` requires text of 1 to {1} characters'
+'`name` doit être le nom d''un document': '`name` must be the name of a document'
+'`notify` indique `recipient` ou `recipient_field`, mais pas les deux': '`notify` gives `recipient` or `recipient_field`, but not both'
+'`periods` n''a de sens que pour un regroupement par date': '`periods` only makes sense when grouping by date'
+'`permissions` d''un champ : donnez `read` et/ou `write` (une liste de grants ; `[]` = personne)': '`permissions` of a field: give `read` and/or `write` (a list of grants; `[]` = nobody)'
+? '`permissions` est un objet {read, write, create, delete, submit, cancel, import, export, print, email, restore} dont chaque clé liste des grants ; l''ancienne liste de lignes {grant, read, write…} n''existe plus (process/phase1.md §7)'
+: '`permissions` is an object {read, write, create, delete, submit, cancel, import, export, print, email, restore} whose keys each hold a list of grants; the former list of rows {grant, read, write…} no longer exists (process/phase1.md §7)'
+'`send` doit être un booléen': '`send` must be a boolean'
+'`version` (entier >= 1) est obligatoire': '`version` (integer >= 1) is required'
+'`version` (entier >= 1) est obligatoire pour une mise à jour': '`version` (integer >= 1) is required for an update'
+'`{1}` ne réserve rien : tout utilisateur identifié l''a (retirez `permissions` du champ)': '`{1}` reserves nothing: every identified user has it (remove `permissions` from the field)'
+abandonnée après {1} essais interrompus: abandoned after {1} interrupted attempts
+'action en lot inconnue : {1} (permises : {2})': 'unknown bulk action: {1} (allowed: {2})'
+'added.{1}.fieldname: doit commencer par `{2}` (un champ ajouté par une organisation ne masque jamais un champ du type)': 'added.{1}.fieldname: must start with `{2}` (a field added by an organisation never hides a field of the type)'
+'added.{1}.fieldtype: {2} ne peut pas être ajouté par une organisation (permis : {3})': 'added.{1}.fieldtype: {2} cannot be added by an organisation (allowed: {3})'
+'added.{1}: clés inconnues {2}': 'added.{1}: unknown keys {2}'
+'added.{1}: doit être un objet': 'added.{1}: must be an object'
+'added.{1}: {2} ajouté deux fois': 'added.{1}: {2} added twice'
+'added.{1}: {2} existe déjà dans ce type': 'added.{1}: {2} already exists in this type'
+adresse e-mail attendue: expected an e-mail address
+adresse web attendue (http:// ou https://): expected a web address (http:// or https://)
+'allow_rename: n''a pas de sens avec {1} (le nom n''est pas libre)': 'allow_rename: makes no sense with {1} (the name is not free)'
+annulé: cancelled
+appel de plugin indisponible: plugin call unavailable
+archive illisible (zip invalide): the archive cannot be read (invalid zip)
+archive invalide: invalid archive
+archive trop courte: archive too short
+assignation introuvable: assignment not found
+attribut interdit {1} sur <{2}>: attribute {1} is not allowed on <{2}>
+au moins une zone (left, center ou right): at least one zone (left, center or right)
+au plus {1} décimale{2}: at most {1} decimal{2}
+au plus {1} nœuds par organisation: at most {1} nodes per organisation
+au plus {1} onglets ({2}): at most {1} tabs ({2})
+aucun: none
+'aucun : aucun plugin chargé n''en déclare': 'none: no loaded plugin declares one'
+aucun nœud de l'organisation pour cette action: no node of the organisation for this action
+aucune: none
+'automations.{1}.on: événements sans doublons': 'automations.{1}.on: events must not be repeated'
+'automations.{1}.set: champ inconnu {2}': 'automations.{1}.set: unknown field {2}'
+'automations.{1}.set: type {2} refusé pour {3}': 'automations.{1}.set: type {2} refused for {3}'
+'automations.{1}.set: valeur refusée pour {2} ({3}) : {4}': 'automations.{1}.set: value refused for {2} ({3}): {4:t}'
+'automations.{1}.set: valeur {2} absente des options de {3}': 'automations.{1}.set: value {2} is not among the options of {3}'
+'automations.{1}.set: {2} est en lecture seule, une automatisation ne peut pas le changer': 'automations.{1}.set: {2} is read-only, an automation cannot change it'
+'automations.{1}.set: {2} est figé pour l''un des événements': 'automations.{1}.set: {2} is frozen for one of the events'
+'automations.{1}.set: {2} est réservé ou calculé': 'automations.{1}.set: {2} is restricted or computed'
+'automations.{1}.when: {2}': 'automations.{1}.when: {2:t}'
+'automations.{1}.when: {2} ({3}) n''est pas utilisable': 'automations.{1}.when: {2} ({3}) cannot be used'
+'automations.{1}.when: {2} est réservé en lecture': 'automations.{1}.when: {2} is read-restricted'
+'automations.{1}: champ de modèle interdit {2}': 'automations.{1}: field not allowed in a template: {2}'
+'automations.{1}: placeholder invalide; utilisez {{ name }}, {{ doctype }}, {{ owner }} ou {{ doc.champ }}': 'automations.{1}: invalid placeholder; use {{ name }}, {{ doctype }}, {{ owner }} or {{ doc.field }}'
+'automations.{1}: {2} doit être un champ Texte ou Lien': 'automations.{1}: {2} must be a Text or Link field'
+'automations.{1}: {2} est réservé en lecture': 'automations.{1}: {2} is read-restricted'
+'automations: les noms doivent être uniques dans le DocType': 'automations: names must be unique in the DocType'
+'automations: un DocType enfant ou virtuel n''a pas d''événements documentaires du moteur': 'automations: a child or virtual DocType has no document events from the engine'
+balise </{1}> sans ouverture: tag </{1}> without an opening tag
+balise <{1}/> mal formée: malformed tag <{1}/>
+balise <{1}> jamais fermée: tag <{1}> never closed
+balise interdite <{1}>: tag not allowed <{1}>
+balise tronquée ou « < » brut: truncated tag or raw “<”
+'blob manquant dans l''archive : {1}/{2}': 'blob missing from the archive: {1}/{2}'
+'bloc incorporé : data-block est imbriqué trop profondément': 'embedded block: data-block is nested too deeply'
+'bloc incorporé : data-block n''est pas du JSON': 'embedded block: data-block is not JSON'
+'bloc incorporé : seulement un tableau des lignes, des totaux, une grille de champs ou un QR code': 'embedded block: only a table of rows, totals, a grid of fields or a QR code'
+'bloc incorporé invalide : {1}': 'invalid embedded block: {1:t}'
+'bloc qui vise un DocType inconnu : {1}': 'block that targets an unknown DocType: {1}'
+'bloc qui vise {1} : c''est un DocType enfant': 'block that targets {1}: it is a child DocType'
+'bloc qui vise {1} : c''est un DocType enfant (ses lignes n''ont pas de liste)': 'block that targets {1}: it is a child DocType (its rows have no list)'
+brouillon: draft
+'bucket inconnu {1} (permis : {2})': 'unknown bucket {1} (allowed: {2})'
+'c''est un DocType de lignes (ses lignes se compilent avec chaque parent) : étendez le parent': 'it is a row DocType (its rows are compiled with each parent): extend the parent'
+c'est un DocType virtuel (ses documents vivent chez sa source): it is a virtual DocType (its documents live in its source)
+'calcul en boucle entre les champs : {1}': 'circular calculation between the fields: {1}'
+ce n'est pas une archive .xdtbk: this is not an .xdtbk archive
+ce plugin l'étend déjà (une extension par DocType): this plugin already extends it (one extension per DocType)
+? 'cette archive est celle de l''organisation {1}, pas de {2} : confirmez la reprise d''une archive d''une autre organisation pour la restaurer ici'
+: 'this archive belongs to organisation {1}, not {2}: to restore it here, confirm that you want to use an archive from another organisation'
+champ: field
+champ Select, Link, Boolean, Date, ou docstatus / owner / creation / modified: Select, Link, Boolean or Date field, or docstatus / owner / creation / modified
+'champ ajouté invalide : {1}': 'invalid added field: {1:t}'
+champ inconnu {1}: unknown field {1}
+'champ obligatoire manquant : {1}': 'missing required field: {1}'
+'champ(s) inconnu(s) : {1}': 'unknown field(s): {1}'
+? 'champs Link invalides :
+
+  {1}'
+: 'invalid Link fields:
+
+  {1:t}'
+'champs inconnus : {1}': 'unknown fields: {1}'
+'champs obligatoires pour détacher le fichier d''un champ : {1}': 'required fields to detach the file of a field: {1}'
+chiffre de contrôle invalide pour un code-barres {1}: invalid check digit for a barcode of type {1}
+clés textuelles attendues: expected text keys
+'code-barres Code 128 attendu : caractères imprimables ASCII': 'expected a Code 128 barcode: printable ASCII characters'
+'code-barres Code 39 attendu : chiffres, majuscules et - . espace $ / + %': 'expected a Code 39 barcode: digits, capital letters and - . space $ / + %'
+'code-barres {1} attendu : {2} chiffres': 'expected a barcode of type {1}: {2} digits'
+'columns: la somme des largeurs dépasse 100 %': 'columns: the widths add up to more than 100%'
+commentaire interdit: comments are not allowed
+commentaire introuvable: comment not found
+condition trop imbriquée (maximum {1} niveaux): condition nested too deeply (maximum {1} levels)
+condition trop longue (maximum {1} caractères): condition too long (maximum {1} characters)
+condition vide: empty condition
+'config : clés inconnues {1}': 'config: unknown keys {1}'
+config doit être un objet: config must be an object
+'config.columns : 50 colonnes au plus': 'config.columns: at most 50 columns'
+'config.columns : champ inconnu {1}': 'config.columns: unknown field {1}'
+config.columns doit être une liste de noms de champs: config.columns must be a list of field names
+config.descending doit être un booléen: config.descending must be a boolean
+'config.order_by : tri impossible sur {1}': 'config.order_by: cannot sort by {1}'
+content (bloc incorporé): content (embedded block)
+'content : le texte du fichier CSV': 'content: the text of the CSV file'
+contenu à sceller invalide: invalid content to seal
+'couleur attendue : #rrggbb en minuscules': 'expected a colour: #rrggbb in lower case'
+'created_from: deux déclarations pour la même source': 'created_from: two declarations for the same source'
+'created_from: un DocType enfant ne se crée pas, il est une ligne de son parent': 'created_from: a child DocType is not created, it is a row of its parent'
+'created_from: un DocType virtuel n''est pas écrit par le moteur': 'created_from: a virtual DocType is not written by the engine'
+'created_from: un document unique ne se crée pas depuis un autre': 'created_from: a single document is not created from another one'
+'css_extra ne peut pas contenir `</style` : il fermerait la feuille de style': 'css_extra cannot contain `</style`: it would close the style sheet'
+'daily_at : une heure « HH:MM » sur 24 heures (ex. "02:30")': 'daily_at: a 24-hour “HH:MM” time (e.g. "02:30")'
+'data : les champs à modifier, au moins un': 'data: the fields to change, at least one'
+date ISO attendue (AAAA-MM-JJ): expected an ISO date (YYYY-MM-DD)
+date attendue (AAAA-MM-JJ ou JJ/MM/AAAA): expected a date (YYYY-MM-DD or DD/MM/YYYY)
+date-heure ISO attendue (AAAA-MM-JJThh:mm:ssZ): expected an ISO date and time (YYYY-MM-DDThh:mm:ssZ)
+date-heure ISO en UTC attendue (AAAA-MM-JJThh:mm:ssZ): expected an ISO date and time in UTC (YYYY-MM-DDThh:mm:ssZ)
+date-heure inexistante: this date and time does not exist
+day | month | year, pour l'axe temporel: day | month | year, for the time axis
+de 1 à 8 mesures: from 1 to 8 measures
+definition doit être un objet: definition must be an object
+des hooks de ce DocType sont indisponibles: some hooks of this DocType are unavailable
+des hooks s'appellent en chaîne au-delà de {1} niveaux: hooks call each other in a chain beyond {1} levels
+'deux entrées de l''archive portent le même nom : {1}': 'two entries of the archive have the same name: {1}'
+'deux trous qui se suivent ne se distinguent pas : un seul trou les réunit': 'two holes in a row cannot be told apart: use a single hole for both'
+'docstatus : une liste d''états parmi 0 (brouillon), 1 (soumis) et 2 (annulé)': 'docstatus: a list of states among 0 (draft), 1 (submitted) and 2 (cancelled)'
+doctype doit être un texte (le nom d'un DocType): doctype must be text (the name of a DocType)
+'doctype et name vont ensemble : le type ET le nom du document': 'doctype and name go together: the type AND the name of the document'
+doctype, name, field et file_id sont des textes: doctype, name, field and file_id must be text
+doctype.secret_key doit faire au moins {1} caractères: doctype.secret_key must be at least {1} characters long
+'doctype_writer.system : nommez le plugin (self.ctx.name)': 'doctype_writer.system: name the plugin (self.ctx.name)'
+'document : {1}': 'document: {1:t}'
+document trop volumineux pour le hook {1} ({2} octets, maximum {3}): document too large for the hook {1} ({2} bytes, maximum {3})
+données invalides: invalid data
+'dossier d''espaces de travail introuvable : {1}': 'workspaces folder not found: {1}'
+'dossier d''extensions introuvable : {1}': 'extensions folder not found: {1}'
+'dossier d''états imprimables introuvable : {1}': 'printable reports folder not found: {1}'
+'dossier de DocTypes introuvable : {1}': 'DocTypes folder not found: {1}'
+'dossier de gabarits d''impression introuvable : {1}': 'print templates folder not found: {1}'
+du DocType cible: of the target DocType
+'du DocType des lignes (`istable: true`)': 'of the row DocType (`istable: true`)'
+due_date doit être une date AAAA-MM-JJ: due_date must be a YYYY-MM-DD date
+due_date n'est pas une date valide: due_date is not a valid date
+durée attendue (secondes ou h:mm:ss): expected a duration (seconds or h:mm:ss)
+'durée attendue : un nombre entier de secondes': 'expected a duration: a whole number of seconds'
+durée de 0 seconde à 100 ans attendue: expected a duration from 0 seconds to 100 years
+'décimal attendu (ex. « 12.5 ») : sans exposant, sans espace, sans « + »': 'expected a decimal (e.g. “12.5”): no exponent, no space, no “+”'
+'décimal attendu : une chaîne (« 12.5 ») ou un entier (un nombre à virgule est inexact, il est refusé)': 'expected a decimal: a string (“12.5”) or an integer (a floating-point number is inexact, it is refused)'
+décimal exact: an exact decimal
+décimal fini attendu (NaN et Infinity sont refusés): expected a finite decimal (NaN and Infinity are refused)
+décimales différentes ({1} contre {2} dans la source): different numbers of decimals ({1} against {2} in the source)
+déclaration interdite: declaration not allowed
+décrire un nœud d'automatisation demande le droit de déployer des automatisations: describing an automation node requires the permission to deploy automations
+définition invalide: invalid definition
+délai dépassé: timed out
+en lecture: can view
+en écriture: can edit
+enfant: child
+'ensure : donnez la clé du document, `unique=<champ>` OU `name=`': 'ensure: give the key of the document, `unique=<field>` OR `name=`'
+'ensure : la clé {1} doit être renseignée': 'ensure: the key {1} must be filled in'
+? 'ensure : {1}.{2} n''est pas un champ `unique: true` — sans contrainte en base, deux tâches simultanées créeraient deux documents'
+: 'ensure: {1}.{2} is not a `unique: true` field; without a constraint in the database, two simultaneous jobs would create two documents'
+entier attendu: expected an integer
+entier trop grand (±{1} au plus): integer too large (at most ±{1})
+espace {1} introuvable: workspace {1} not found
+est désactivé dans cette organisation: is disabled in this organisation
+'every : de {1} à {2} secondes': 'every: {1} to {2} seconds'
+'fichier absent du stockage : {1} ({2}) — la sauvegarde serait incomplète': 'file missing from storage: {1} ({2}) — the backup would be incomplete'
+'fieldname dupliqué : {1}': 'duplicate fieldname: {1}'
+'fieldname réservé : {1}': 'reserved fieldname: {1}'
+'fields.{1}.default: ce n''est pas une valeur de {2} (écriture stricte)': 'fields.{1}.default: this is not a value of type {2} (strict writing)'
+'fields.{1}.default: pas de valeur par défaut ici ({2})': 'fields.{1}.default: no default value here ({2:t})'
+'fields.{1}.hidden: doit être un booléen': 'fields.{1}.hidden: must be a boolean'
+'fields.{1}.mandatory: doit être un booléen': 'fields.{1}.mandatory: must be a boolean'
+'fields.{1}.mandatory: le champ est obligatoire dans la définition (un habillage ne fait que resserrer)': 'fields.{1}.mandatory: the field is required in the definition (a customisation can only tighten)'
+'fields.{1}.mandatory: un champ caché ne peut pas être obligatoire (personne ne pourrait le remplir)': 'fields.{1}.mandatory: a hidden field cannot be required (nobody could fill it in)'
+'fields.{1}.mandatory: un champ en lecture seule ne peut pas être obligatoire (personne ne pourrait le remplir)': 'fields.{1}.mandatory: a read-only field cannot be required (nobody could fill it in)'
+'fields.{1}.mandatory: un champ que sa condition verrouille (`read_only_depends_on`) ne peut pas être obligatoire': 'fields.{1}.mandatory: a field locked by its condition (`read_only_depends_on`) cannot be required'
+'fields.{1}.mandatory: un habillage ne le rend pas obligatoire ({2})': 'fields.{1}.mandatory: a customisation does not make it required ({2:t})'
+'fields.{1}.read_only: doit être un booléen': 'fields.{1}.read_only: must be a boolean'
+'fields.{1}.read_only: le champ est en lecture seule dans la définition (un habillage ne fait que resserrer)': 'fields.{1}.read_only: the field is read-only in the definition (a customisation can only tighten)'
+'fields.{1}.read_only: un champ obligatoire sans valeur par défaut ne se verrouille pas (personne ne pourrait le remplir)': 'fields.{1}.read_only: a required field without a default value cannot be locked (nobody could fill it in)'
+'fields.{1}.read_only: un champ rendu obligatoire par sa condition (`mandatory_depends_on`) ne se verrouille pas': 'fields.{1}.read_only: a field made required by its condition (`mandatory_depends_on`) cannot be locked'
+'fields.{1}.read_only: un habillage ne le verrouille pas ({2})': 'fields.{1}.read_only: a customisation does not lock it ({2:t})'
+'fields.{1}.{2}: du texte non vide': 'fields.{1}.{2}: non-empty text'
+'fields.{1}: `{2}` n''est pas permis dans une extension (il changerait ce que fait le DocType de son propriétaire)': 'fields.{1}: `{2}` is not allowed in an extension (it would change how its owner''s DocType behaves)'
+'fields.{1}: champ inconnu': 'fields.{1}: unknown field'
+'fields.{1}: clés inconnues {2}': 'fields.{1}: unknown keys {2}'
+'fields.{1}: doit être un objet': 'fields.{1}: must be an object'
+'fields.{1}: le nom d''un champ ajouté commence par {2} (le plugin qui l''apporte)': 'fields.{1}: the name of an added field starts with {2} (the plugin that brings it)'
+'fields.{1}: un champ {2} ne s''ajoute pas par une extension': 'fields.{1}: an extension cannot add a field of type {2}'
+'fields: {1} est aussi dans `exclude`': 'fields: {1} is also in `exclude`'
+filters doit être un objet: filters must be an object
+filters doit être un objet JSON: filters must be a JSON object
+filters n'est pas du JSON valide: filters is not valid JSON
+'filtre impossible sur un champ Table : {1}': 'cannot filter on a Table field: {1}'
+filtre invalide sur {1}: invalid filter on {1}
+'filtre invalide sur {1} : {2}': 'invalid filter on {1}: {2:t}'
+'filtre sur des champs inconnus : {1}': 'filter on unknown fields: {1}'
+'filtre sur un champ inconnu : {1}': 'filter on an unknown field: {1}'
+filtres JSON appliqués à la recherche: JSON filters applied to the search
+fin de condition attendue: expected the end of the condition
+fin de la condition: end of the condition
+flottant: a float
+fonction inconnue {1}: unknown function {1}
+'format d''archive inconnu : {1} (attendu {2})': 'unknown archive format: {1} (expected {2})'
+gabarit d'impression: print template
+'gabarit d''impression : le corps doit être un objet': 'print template: the body must be an object'
+'gabarit d''impression invalide : {1}': 'invalid print template: {1:t}'
+gabarit en brouillon: draft template
+gabarit fabriqué de {1}: generated template of {1:t}
+habillage d'automate: workflow customisation
+'habillage d''automate : `states` et `added` sont des listes': 'workflow customisation: `states` and `added` are lists'
+'habillage d''automate : `transitions` doit être un objet {action: retouches}': 'workflow customisation: `transitions` must be an object {action: tweaks}'
+'habillage d''automate : clé inconnue {1} (seuls {2})': 'workflow customisation: unknown key {1} (only {2})'
+'habillage d''automate : le corps doit être un objet': 'workflow customisation: the body must be an object'
+'habillage d''automate : {1} transitions retouchées au plus': 'workflow customisation: {1} tweaked transitions at most'
+'habillage d''automate : {1} états et {2} transitions ajoutés au plus': 'workflow customisation: {1} states and {2} transitions added at most'
+'habillage d''automate invalide : {1}': 'invalid workflow customisation: {1:t}'
+habillage d'espace: workspace customisation
+'habillage d''espace : `name` et `schema_version` viennent de la cible, pas du corps': 'workspace customisation: `name` and `schema_version` come from the target, not from the body'
+'habillage d''espace : le corps doit être un objet': 'workspace customisation: the body must be an object'
+'habillage d''espace invalide : {1}': 'invalid workspace customisation: {1:t}'
+habillage d'impression: print customisation
+habillage de formulaire: form customisation
+'habillage de formulaire : `added` doit être une liste': 'form customisation: `added` must be a list'
+'habillage de formulaire : `fields` doit être un objet': 'form customisation: `fields` must be an object'
+'habillage de formulaire : `layout` doit être une liste': 'form customisation: `layout` must be a list'
+'habillage de formulaire : `options` doit être un objet': 'form customisation: `options` must be an object'
+'habillage de formulaire : clés inconnues {1}': 'form customisation: unknown keys {1}'
+'habillage de formulaire : layout.{1} clés inconnues {2}': 'form customisation: layout.{1} unknown keys {2}'
+'habillage de formulaire : layout.{1} doit être un objet': 'form customisation: layout.{1} must be an object'
+'habillage de formulaire : layout.{1}.columns doit être une liste': 'form customisation: layout.{1}.columns must be a list'
+'habillage de formulaire : layout.{1}.tab : un nom d''onglet de 1 à 60 caractères': 'form customisation: layout.{1}.tab: a tab name of 1 to 60 characters'
+'habillage de formulaire : le corps doit être un objet': 'form customisation: the body must be an object'
+'habillage de formulaire invalide : {1}': 'invalid form customisation: {1:t}'
+'habillage de formulaire trop volumineux : au plus {1} champs ajoutés': 'form customisation too large: at most {1} added fields'
+'habillage de formulaire trop volumineux : au plus {1} champs retouchés': 'form customisation too large: at most {1} tweaked fields'
+habillage de tableau de bord: dashboard customisation
+? 'habillage de tableau de bord : `blocks` est une liste de 1 à {1} blocs (pour retrouver le tableau généré, retirez l''habillage)'
+: 'dashboard customisation: `blocks` is a list of 1 to {1} blocks (to get the generated dashboard back, remove the customisation)'
+'habillage de tableau de bord : clés inconnues {1}': 'dashboard customisation: unknown keys {1}'
+'habillage de tableau de bord : le corps doit être un objet': 'dashboard customisation: the body must be an object'
+'habillage de tableau de bord invalide : {1}': 'invalid dashboard customisation: {1:t}'
+habillage de {1}: customisation of {1:t}
+heure attendue (hh:mm ou hh:mm:ss): expected a time (hh:mm or hh:mm:ss)
+'heure attendue : hh:mm:ss (00:00:00 à 23:59:59)': 'expected a time: hh:mm:ss (00:00:00 to 23:59:59)'
+? 'hooks.{1}: `action:` interdit (les hooks sandboxés précèdent la transaction, D21 : ils ne peuvent ni la rejoindre ni suivre le commit)'
+: 'hooks.{1}: `action:` is not allowed (sandboxed hooks run before the transaction, D21: they can neither join it nor follow the commit)'
+'hooks.{1}: hook dupliqué {2}': 'hooks.{1}: duplicate hook {2}'
+'hooks.{1}: nom de hook invalide {2}': 'hooks.{1}: invalid hook name {2}'
+'hooks.{1}: référence d''action invalide {2} (attendu action:plugin.action)': 'hooks.{1}: invalid action reference {2} (expected action:plugin.action)'
+identifiant de fichier attendu (téléversez le fichier d'abord): expected a file identifier (upload the file first)
+'ids : une liste d''au plus {1} identifiants': 'ids: a list of at most {1} identifiers'
+'ids : une liste d''au plus {1} identifiants de fichier': 'ids: a list of at most {1} file identifiers'
+'il appartient déjà à ce plugin : modifiez sa définition': 'it already belongs to this plugin: change its definition'
+'image : data-wrap doit être {1}': 'image: data-wrap must be {1}'
+'image : une position (left/top) n''existe que pour une image « devant le texte »': 'image: a position (left/top) only exists for an image “in front of the text”'
+'image_field: champ inconnu {1}': 'image_field: unknown field {1}'
+'image_field: {1} est un {2}, il faut une Image': 'image_field: {1} is of type {2}, it must be an Image'
+inconnu (enregistrez-le avant celui-ci): is unknown (register it before this one)
+instruction interdite: instructions are not allowed
+is_default doit être un booléen: is_default must be a boolean
+'istable: {1} est un champ Table, les tables imbriquées ne sont pas prises en charge': 'istable: {1} is a Table field, nested tables are not supported'
+'istable: {1} est un champ {2} : les fichiers ne sont pas pris en charge dans les lignes d''une table': 'istable: {1} is a field of type {2}: files are not supported in the rows of a table'
+? 'istable: {1} n''a pas de sens pour un DocType enfant (ses lignes héritent des droits, des hooks et de la mise en page du parent)'
+: 'istable: {1} makes no sense for a child DocType (its rows inherit the permissions, hooks and layout of the parent)'
+'istable: {1}.{2} : pas pris en charge dans les lignes (une ligne n''a pas d''identité propre)': 'istable: {1}.{2}: not supported in rows (a row has no identity of its own)'
+? 'istable: {1}: `permissions` n''est pas pris en charge sur un champ de ligne (une ligne n''a pas d''identité : impossible de lui rendre une cellule que l''appelant n''a pas reçue). Réservez le champ Table du parent : ses lignes le suivent'
+: 'istable: {1}: `permissions` is not supported on a row field (a row has no identity: the caller could not be given back a cell they did not receive). Reserve the Table field of the parent: its rows follow it'
+'istable: {1}: `picker: {2}` n''est pas pris en charge dans les lignes (permis : {3})': 'istable: {1}: `picker: {2}` is not supported in rows (allowed: {3})'
+'istable: {1}: le défaut `today` n''est pas pris en charge dans les lignes': 'istable: {1}: the default `today` is not supported in rows'
+'istable: {1}: le préfixe `{2}` est réservé aux conditions qui lisent le document parent': 'istable: {1}: the prefix `{2}` is reserved for conditions that read the parent document'
+'keep_days : de 1 à {1} jours': 'keep_days: 1 to {1} days'
+'key : un texte de 1 à {1} caractères': 'key: text of 1 to {1} characters'
+l'action {1} est déclarée deux fois: the action {1} is declared twice
+l'annuaire des membres ne répond pas: the member directory does not respond
+l'auteur du document n'est pas membre de l'organisation: the document's author is not a member of the organisation
+'l''organisation contient déjà des documents : la restauration remplit une organisation vierge': 'the organisation already contains documents: a restore fills an empty organisation'
+'l''égalité est impossible sur {1} (permis : {2})': 'equality cannot be used on {1} (allowed: {2:t})'
+l'état {1} est déjà déclaré: the printable report {1} is already declared
+l'événement {1} doit commencer par « {2}. »: the event {1} must start with “{2}.”
+l'événement {1} est déclaré deux fois: the event {1} is declared twice
+la balise <{1}> n'est pas permise dans un gabarit: the tag <{1}> is not allowed in a template
+la colonne: the column
+la contribution d'espace: the workspace contribution
+la ligne {1} n'existe pas dans {2} {3}: line {1} does not exist in {2:t} {3}
+la règle ne désigne personne: the rule names nobody
+la règle écarte l'auteur du document: the rule leaves out the document's author
+la source de ce DocType a répondu de travers: the source of this DocType gave an unusable answer
+la source de ce DocType est indisponible: the source of this DocType is unavailable
+la source de ce DocType ne répond pas: the source of this DocType is not responding
+la source {1} appartient au plugin {2}: source {1} belongs to plugin {2}
+la série doit contenir exactement un compteur {#####} (trouvé {1}): the series must contain exactly one counter {#####} (found {1})
+la série dépasse {1} caractères: the series exceeds {1} characters
+la série est vide: the series is empty
+la traduction cite le trou {{1}}, que la clé n'a pas: the translation cites hole {{1}}, which the key does not have
+'label attendu : 1 à {1} caractères': expected a label of 1 to {1} characters
+label doit être un texte de 1 à 140 caractères: label must be text of 1 to 140 characters
+'langue inconnue : {1} (permises : {2})': 'unknown language: {1} (allowed: {2})'
+'layout.{1}.columns.{2}: une liste de champs non vide': 'layout.{1}.columns.{2}: a non-empty list of fields'
+'layout.{1}: champ inconnu {2}': 'layout.{1}: unknown field {2}'
+'layout.{1}: champ placé deux fois {2}': 'layout.{1}: field placed twice {2}'
+'layout.{1}: entre 1 et 4 colonnes': 'layout.{1}: between 1 and 4 columns'
+'layout.{1}: le champ caché {2} ne peut pas être placé': 'layout.{1}: the hidden field {2} cannot be placed'
+'layout: champ inconnu {1}': 'layout: unknown field {1}'
+'layout: champ placé deux fois {1}': 'layout: field placed twice {1}'
+'layout: le champ caché {1} ne peut pas être placé': 'layout: the hidden field {1} cannot be placed'
+'layout: {1}': 'layout: {1:t}'
+le DocType {1} n'a pas de champ {2}: the DocType {1} has no field {2}
+le Select ne propose pas toutes les valeurs de la source: the Select does not offer all the values of the source
+le canal {1} appartient déjà au plugin {2}: channel {1} already belongs to plugin {2}
+le champ: the field
+le champ {1} a des options sans être une liste (select): the field {1} has options but is not a list (select)
+le champ {1} est une liste (select) sans options: the field {1} is a list (select) without options
+le champ « {1} » est vide: the field “{1:t}” is empty
+le chiffrement des secrets n'est pas configuré (doctype.secret_key): secret encryption is not configured (doctype.secret_key)
+'le compteur est limité à {1} # (trouvé {2})': 'the counter is limited to {1} # (found {2})'
+le contenu contient un caractère nul: the content contains a null character
+le contenu d'un gabarit est du texte (HTML): the content of a template is text (HTML)
+le contenu dépasse {1} caractères: the content exceeds {1} characters
+le document compte plus de {1} balises: the document has more than {1} tags
+le document est imbriqué trop profondément (plus de {1} niveaux): the document is nested too deeply (more than {1} levels)
+le format {1} n'est pas celui de la source: the format {1} is not the format of the source
+le hook {1} a renvoyé un `doc` qui n'est pas un objet: the hook {1} returned a `doc` that is not an object
+le hook {1} a renvoyé un document invalide: the hook {1} returned an invalid document
+le hook {1} est indisponible: the hook {1} is unavailable
+le hook {1} n'a pas répondu à temps: the hook {1} did not answer in time
+le nom d'une vue doit etre un texte: the name of a view must be text
+le nom d'une vue doit faire de 1 a 140 caracteres: the name of a view must have 1 to 140 characters
+le nom d'une vue ne doit pas contenir de caractere de controle: the name of a view must not contain a control character
+le nom de l'amendement dépasse {1} caractères: the name of the amendment exceeds {1} characters
+le système: the system
+les N dernières périodes, l'actuelle comprise (regroupement par date): the last N periods, including the current one (grouping by date)
+les comparaisons ne se chaînent pas, utilisez `and`: comparisons cannot be chained, use `and`
+les deux axes doivent être deux champs différents: the two axes must be two different fields
+'les données d''un état sont un objet {champ: valeur}': 'the data of a printable report is an object {field: value}'
+les fichiers que ce DocType cite: the files that this DocType cites
+les filtres de /list: the filters of /list
+les sections de l'onglet {1} doivent se suivre: the sections of the tab {1} must follow each other
+les trous de la clé se numérotent {1}, {2}… dans l'ordre, sans « :t »: the holes of the key are numbered {1}, {2}… in order, without “:t”
+letterhead doit être un texte (le nom d'un papier à en-tête, ou « none »): letterhead must be text (the name of a letterhead, or “none”)
+'limit : de 1 à {1}': 'limit: from 1 to {1}'
+limit doit être entre 1 et {1}: limit must be between 1 and {1}
+liste trop longue (maximum {1} éléments): list too long (maximum {1} items)
+'manifest.json : le décompte des documents ne correspond pas au contenu': 'manifest.json: the document count does not match the content'
+'manifest.json : le nombre de fichiers ne correspond pas au contenu': 'manifest.json: the number of files does not match the content'
+'manifest.json : {1} contient une entrée invalide': 'manifest.json: {1} contains an invalid entry'
+'manifest.json : {1} doit être un entier positif': 'manifest.json: {1} must be a positive integer'
+'manifest.json : {1} doit être un objet': 'manifest.json: {1} must be an object'
+'manifest.json : {1} manquant ou invalide': 'manifest.json: {1} is missing or invalid'
+manifest.json absent de l'archive: manifest.json is missing from the archive
+manifest.json illisible: manifest.json cannot be read
+manifest.json invalide: manifest.json is invalid
+'match: il faut `provider` ou `principal_attr`, l''un des deux': 'match: requires `provider` or `principal_attr`, one of the two'
+'max_attempts : de 1 à 50': 'max_attempts: 1 to 50'
+'max_versions: exige `track_changes: true` (sans historique, rien à purger)': 'max_versions: requires `track_changes: true` (without history, there is nothing to purge)'
+'message : {1} caractères au plus avec un titre (la signature est ajoutée)': 'message: {1} characters at most with a title (the signature is added)'
+'mesure invalide {1} : « count » ou « sum|avg|min|max:champ »': 'invalid measure {1}: “count” or “sum|avg|min|max:field”'
+'mesures séparées par des virgules : count, sum:champ, avg:champ, min:champ, max:champ': 'measures separated by commas: count, sum:field, avg:field, min:field, max:field'
+'mode : {1}': 'mode: {1}'
+mode développeur désactivé: developer mode is off
+'module {1} est un namespace réservé d''auth : les grants déduits ne pourraient pas être déclarés': 'module {1} is a namespace reserved by auth: the derived grants could not be declared'
+n'est pas membre de cette organisation: is not a member of this organisation
+'n''est pas un DocType enfant (`istable: true`)': 'is not a child DocType (`istable: true`)'
+'names : une liste d''au plus {1} noms': 'names: a list of at most {1} names'
+'names : une liste de 1 à {1} noms': 'names: a list of 1 to {1} names'
+'naming.field: champ inconnu {1}': 'naming.field: unknown field {1}'
+'naming.field: {1} doit être `required: true`, sans `depends_on`, de type {2}': 'naming.field: {1} must be `required: true`, without `depends_on`, of type {2}'
+'naming.field: {1} ne peut pas être rempli par `fetch_from` (le nom doit exister avant l''écriture)': 'naming.field: {1} cannot be filled by `fetch_from` (the name must exist before the document is written)'
+'naming.series: {1}': 'naming.series: {1:t}'
+'naming.template: accolade hors d''un jeton `{champ}` ou `{lien.champ}` (minuscules, chiffres, `_`)': 'naming.template: brace outside a token `{field}` or `{link.field}` (lower-case letters, digits, `_`)'
+'naming.template: au moins un jeton `{champ}` ou `{lien.champ}` (un nom fixe nommerait UN seul document)': 'naming.template: at least one token `{field}` or `{link.field}` (a fixed name would name ONE single document)'
+'naming.template: champ inconnu {1}': 'naming.template: unknown field {1}'
+'naming.template: {1} doit être de type {2} (c''est un {3})': 'naming.template: {1} must be of type {2} (it is of type {3})'
+'naming.template: {{1}.{2}} exige que {3} soit un Link (c''est un {4})': 'naming.template: {{1}.{2}} requires {3} to be a Link (it is of type {4})'
+'nom de canal invalide : {1} (minuscules, chiffres, _ ; 32 caractères au plus)': 'invalid channel name: {1} (lower case, digits, _; 32 characters at most)'
+'nombre ambigu (virgule ET point) : écrivez 1234.5 ou 1234,5': 'ambiguous number (comma AND point): write 1234.5 or 1234,5'
+nombre attendu: expected a number
+nombre d'étoiles différent ({1} contre {2}): different numbers of stars ({1} against {2})
+nombre entier attendu: expected a whole number
+nombre fini attendu: expected a finite number
+nombre fini attendu (NaN et Infinity sont refusés): expected a finite number (NaN and Infinity are refused)
+note de 0 à {1} attendue: expected a rating from 0 to {1}
+numéro de téléphone attendu (chiffres, espaces, + ( ) . -): expected a phone number (digits, spaces, + ( ) . -)
+? 'nœud d''automatisation :
+
+  {1}'
+: 'automation node:
+
+  {1:t}'
+'nœud inconnu : {1}': 'unknown node: {1}'
+'objet JSON d''égalités, ex. {"type": "Entreprise"}': 'JSON object of equalities, e.g. {"type": "Entreprise"}'
+objet ou tableau JSON attendu: expected a JSON object or array
+'offset : un entier positif': 'offset: a positive integer'
+offset doit être un entier positif ou nul: offset must be a positive integer or zero
+'options de champ invalides : {1}': 'invalid field options: {1:t}'
+'options.{1}.{2}: texte de 1 à 80 caractères': 'options.{1}.{2}: text of 1 to 80 characters'
+'options.{1}.{2}: valeur déjà présente': 'options.{1}.{2}: value already present'
+'options.{1}: au plus 100 valeurs texte': 'options.{1}: at most 100 text values'
+'options.{1}: champ Select inconnu': 'options.{1}: unknown Select field'
+opérateur inconnu {1}: unknown operator {1}
+'opérateur {1} impossible sur une étiquette (permis : {2})': 'operator {1} cannot be used on a tag (allowed: {2})'
+'opérateur {1} impossible sur {2} (permis : {3}){4}': 'operator {1} cannot be used on {2} (allowed: {3:t}){4:t}'
+opérateur {1} impossible sur {2} ({3}): operator {1} cannot be used on {2} ({3})
+oui ou non attendu (oui/non, vrai/faux, 1/0): expected yes or no (yes/no, true/false, 1/0)
+pagination de rapport invalide: invalid report pagination
+pas de réponse en {1} s: no response within {1} s
+'payload : pas du JSON ({1})': 'payload: not JSON ({1})'
+'payload : un objet JSON': 'payload: a JSON object'
+'payload : {1} octets, {2} au plus (portez des identifiants, relisez le reste)': 'payload: {1} bytes, {2} at most (send identifiers, read the rest again)'
+periods doit être entre 1 et {1} (découpage {2}): periods must be between 1 and {1} (bucket {2})
+permissions doit être un objet: permissions must be an object
+'permissions.{1}: entrée dupliquée {2}': 'permissions.{1}: duplicate entry {2}'
+'permissions.{1}: un grant est cité deux fois': 'permissions.{1}: a grant is cited twice'
+? 'permissions: `match` est gelé (aucun backend d''auth ne fournit d''attribut ou de scope par utilisateur) ; utilisez `if_owner`, voir process/phase1.md §7'
+: 'permissions: `match` is frozen (no auth backend provides a per-user attribute or scope); use `if_owner`, see process/phase1.md §7'
+'permissions: match sur un champ inconnu {1}': 'permissions: match on an unknown field {1}'
+'permissions: match sur {1} ({2}) impossible, types acceptés : {3}': 'permissions: match on {1} ({2}) is not possible, accepted types: {3}'
+'permissions: {1} a un {2} contradictoire ({3} / {4})': 'permissions: {1} has a contradictory {2} ({3} / {4})'
+personne n'est assigné à ce document: nobody is assigned to this document
+phrase secrète absente: passphrase missing
+phrase secrète incorrecte ou archive altérée: wrong passphrase or altered archive
+pièce jointe: attachment
+pièce jointe introuvable: attachment not found
+'plugin {1}: extension du Desk déjà déclarée': 'plugin {1}: Desk extension already declared'
+'plugin {1}: son nom ne peut pas apporter d''état imprimable': 'plugin {1}: its name does not allow it to bring printable reports'
+'plugin {1}: son nom ne peut pas apporter de gabarit d''impression': 'plugin {1}: its name does not allow it to bring print templates'
+'plugin {1}: son nom ne peut pas nommer une extension du Desk (minuscules, chiffres et `_`)': 'plugin {1}: its name cannot name a Desk extension (lower case, digits and `_`)'
+'plugin {1}: son nom ne peut pas préfixer des champs ajoutés (attendu : minuscules, chiffres et `_`)': 'plugin {1}: its name cannot be used as a prefix for added fields (expected: lower-case letters, digits and `_`)'
+? 'plugin {1}: son nom ne peut pas servir de `module` (attendu : minuscules, chiffres et `_`, comme le premier segment d''un grant d''auth)'
+: 'plugin {1}: its name cannot be used as a `module` (expected: lower-case letters, digits and `_`, like the first segment of an auth grant)'
+'plugin {1}: son nom ne peut pas servir de module d''espace de travail': 'plugin {1}: its name cannot be used as a workspace module'
+'plus de {1} documents {2} répondent : resserrez les filtres (une période plus courte)': 'more than {1} {2:t} documents match: narrow the filters (a shorter period)'
+plus de {1} valeurs: more than {1} values
+'plus de {1} {2} citent déjà {3} : le reste à faire n''est plus calculable': 'more than {1} {2:t} already cite {3}: what remains to be done can no longer be calculated'
+'position {1}: caractère inattendu {2}': 'position {1}: unexpected character {2}'
+'position {1}: entier trop grand (maximum 2^53)': 'position {1}: integer too large (maximum 2^53)'
+'position {1}: {2} (trouvé : {3})': 'position {1}: {2:t} (found: {3:t})'
+'position {1}: échappement inconnu \{2}': 'position {1}: unknown escape \{2}'
+pourcentage de 0 à 100 attendu: expected a percentage from 0 to 100
+'props : au plus {1} caractères en JSON': 'props: at most {1} characters in JSON'
+'props : clés invalides {1} (minuscules, chiffres et `_`, une lettre d''abord)': 'props: invalid keys {1} (lower case, digits and `_`, a letter first)'
+'provenance incomplète : {1} et {2} vont ensemble': 'incomplete origin: {1} and {2} go together'
+précisez le fuseau (Z pour UTC, ou +01:00…): give the time zone (Z for UTC, or +01:00…)
+'périmètre {1} : attendu `{2}.<nom>`': 'scope {1}: expected `{2}.<name>`'
+périmètre {1} déjà enregistré: scope {1} already registered
+'q : {1} caractères au plus': 'q: {1} characters at most'
+q doit être un texte: q must be text
+q doit être un texte d'au plus 100 caractères: q must be text of at most 100 characters
+? 'quantity: exige `document` (c''est par ce champ que le moteur retrouve les documents déjà émis pour cette source ; sans lui il faudrait parcourir tout le type)'
+: 'quantity: requires `document` (the engine uses this field to find the documents already issued for this source; without it, the whole type would have to be read)'
+'quantity: exige `reference` (sans elle, on ne sait pas quelle ligne source a déjà été servie)': 'quantity: requires `reference` (without it, there is no way to know which source line has already been served)'
+'regroupement impossible sur {1} ({2}) : seulement {3}, des valeurs en nombre limité': 'cannot group by {1} ({2}): only {3}, whose values are limited in number'
+'regroupement sur un champ inconnu : {1}': 'grouping by an unknown field: {1}'
+'rien à changer : add ou remove doit nommer une étiquette': 'nothing to change: add or remove must name a tag'
+rien à modifier: nothing to change
+'référence d''action invalide : {1}': 'invalid action reference: {1}'
+réponse invalide du hook {1}: invalid answer from the hook {1}
+sans titre: untitled
+'scope : `user` (ma disposition) ou `org` (toute l''organisation)': 'scope: `user` (my layout) or `org` (the whole organisation)'
+'second axe de regroupement (matrice : lignes × colonnes)': 'second grouping axis (matrix: rows × columns)'
+secondes entières attendues (la date-heure est stockée à la seconde): expected whole seconds (the date and time are stored to the second)
+secret de 1 à {1} caractères attendu: expected a secret of 1 to {1} characters
+secret illisible: the secret cannot be read
+secret illisible (la clé a changé ?): the secret cannot be read (has the key changed?)
+section interdite: sections are not allowed
+? 'section xflow du plugin {1} :
+
+  {2}'
+: 'xflow section of plugin {1}:
+
+  {2:t}'
+send doit être une coroutine qui reçoit une Notification: send must be a coroutine that receives a Notification
+'settings_group: seul un document unique (`single: true`) est un réglage': 'settings_group: only a single document (`single: true`) is a setting'
+seuls des littéraux sont permis dans une liste: only literals are allowed in a list
+'single: un document unique est nommé comme son type : `naming` n''a pas de sens': 'single: a single document is named after its type: `naming` makes no sense'
+'single: un document unique n''est pas `submittable` (il n''y en a qu''un, on le modifie)': 'single: a single document is not `submittable` (there is only one, it is edited)'
+'single: un document unique ne se supprime pas, `permissions.restore` n''a pas de sens': 'single: a single document cannot be deleted, `permissions.restore` makes no sense'
+'single: un seul document, pas de Kanban, de calendrier, de Gantt ni d''arbre': 'single: there is only one document, so no Kanban, calendar, Gantt or tree'
+sortie: output
+soumis: submitted
+'source: {1} ({2}) n''a pas de sens pour un DocType virtuel': 'source: {1} ({2}) makes no sense for a virtual DocType'
+'source: {1} est un Password : la source garde ses propres secrets': 'source: {1} is a Password: the source keeps its own secrets'
+'source: {1} est un champ {2} : pas de fichier dans un DocType virtuel': 'source: {1} is a field of type {2}: no files in a virtual DocType'
+'source: {1} n''a de sens pour un DocType virtuel (le moteur ne stocke pas ses documents)': 'source: {1} makes no sense for a virtual DocType (the engine does not store its documents)'
+'source: {1}.target_status : un DocType virtuel n''a pas d''état que le moteur pourrait juger': 'source: {1}.target_status: a virtual DocType has no state that the engine could check'
+'source: {1}.{2} n''a pas de sens pour un DocType virtuel (le moteur ne stocke pas ses documents)': 'source: {1}.{2} makes no sense for a virtual DocType (the engine does not store its documents)'
+'source: {1}: le défaut `today` n''est pas pris en charge dans un DocType virtuel': 'source: {1}: the default `today` is not supported in a virtual DocType'
+'status : {1}': 'status: {1}'
+'status : {1}, {2}, {3} ou {4}': 'status: {1}, {2}, {3} or {4}'
+'submittable: exige `track_changes: true` (l''historique garde qui a soumis et annulé)': 'submittable: requires `track_changes: true` (the history records who submitted and who cancelled)'
+'subtotal: exige `group_by` (un sous-total se calcule par groupe)': 'subtotal: requires `group_by` (a subtotal is computed per group)'
+'subtotal: {1} ne figure pas dans `columns`': 'subtotal: {1} is not in `columns`'
+template doit être un texte (le nom d'un gabarit): template must be text (the name of a template)
+? 'tenancy.isolate_db est actif : mettez-le à false (`isolate_db: false`) dans integration.yaml. L''isolation d''xcore-doctype est la colonne tenant_id (D3) ; la session isolée d''xcore n''expose pas la connexion dont le moteur a besoin pour créer ses tables. Si ce déploiement a déjà tourné avec isolate_db: true, ses tables xdt_* sont dans le schéma PostgreSQL « default » : sauvegardez, puis déplacez-les vers « public » AVANT de redémarrer (docs/guide.md), sinon les documents paraîtront absents.'
+: 'tenancy.isolate_db is on: set it to false (`isolate_db: false`) in integration.yaml. xcore-doctype isolates organisations with the tenant_id column (D3); xcore''s isolated session does not expose the connection the engine needs to create its tables. If this deployment has already run with isolate_db: true, its xdt_* tables are in the PostgreSQL schema “default”: make a backup, then move them to “public” BEFORE restarting (docs/guide.md), otherwise the documents will seem to be missing.'
+'tenant_id : requis': 'tenant_id: required'
+? 'texte littéral invalide {1} (permis : lettres, chiffres, `_`, `-`, `.` ; parties de date {YYYY} {YY} {MM} {DD} ; compteur {#####})'
+: 'invalid literal text {1} (allowed: letters, digits, `_`, `-`, `.`; date parts {YYYY} {YY} {MM} {DD}; counter {#####})'
+texte trop long ({1} caractères au plus): text too long (at most {1} characters)
+title doit être un texte: title must be text
+'title_field: champ inconnu {1}': 'title_field: unknown field {1}'
+'title_field: {1} ({2}) doit être textuel': 'title_field: {1} ({2}) must be a text field'
+'transition ajoutée {1} : {2} inconnu': 'added transition {1}: {2} unknown'
+'transition ajoutée {1} : {2} {3}': 'added transition {1}: {2} {3:t}'
+tri impossible sur {1}: cannot sort by {1}
+'tri impossible sur {1} (permis : {2})': 'cannot sort by {1} (allowed: {2})'
+'tri impossible sur {1} : un champ Table n''a pas d''ordre': 'cannot sort by {1}: a Table field has no order'
+trop de Select retouchés: too many tweaked Select fields
+'tâche {1} : `every` OU `daily_at`, pas les deux': 'job {1}: `every` OR `daily_at`, not both'
+tâche {1} déjà déclarée: job {1} already declared
+'tâche {1}.{2} : il faut une coroutine `async def tâche(job)`': 'job {1}.{2}: it needs a coroutine `async def task(job)`'
+'tâche {1}.{2} : plugin et tâche s''écrivent [a-z][a-z0-9_]*': 'job {1}.{2}: plugin and job are written [a-z][a-z0-9_]*'
+un DocType virtuel: a virtual DocType
+un Link vers ce même type: a Link to this same type
+un QR imprimé porte {1} caractères au plus: a printed QR code holds {1} characters at most
+un Select (une colonne par valeur): a Select (one column per value)
+un Select (une teinte par valeur): a Select (one colour per value)
+un Text: a Text
+un Text ou un LongText: a Text or a LongText
+'un bloc d''extension ne s''ajoute ni ne se modifie par un habillage : il vient de l''espace du plugin': 'an extension block is neither added nor changed by a customisation: it comes from the plugin''s workspace'
+un brouillon: a draft
+'un canal appartient au plugin qui le déclare : passez self.ctx.name': 'a channel belongs to the plugin that declares it: pass self.ctx.name'
+un champ `fetch_from` est recopié du document lié par le serveur: a `fetch_from` field is copied from the linked document by the server
+un champ obligatoire sans valeur par défaut ne se masque pas (personne ne pourrait le remplir): a required field without a default value cannot be hidden (nobody could fill it in)
+un champ rempli par le serveur (fetch_from ou compute) de {1} est invalide: a field of {1:t} filled by the server (fetch_from or compute) is invalid
+un champ simple: a simple field
+un champ {1} n'a pas de valeur par défaut: a field of type {1} has no default value
+un champ {1} ne peut pas être rempli par fetch_from: a field of type {1} cannot be filled by fetch_from
+un commentaire HTML n'est pas permis dans un gabarit: an HTML comment is not allowed in a template
+un document unique: a single document
+un fichier se dépose, il ne se saisit pas: a file is uploaded, not typed in
+un filtre à opérateur s'écrit [opérateur, valeur]: a filter with an operator is written [operator, value]
+un gabarit a des `blocks` OU un `content` (document libre), exactement l'un des deux: a template has `blocks` OR a `content` (free document), exactly one of the two
+un hook a échoué: a hook failed
+un hook a écrit un {1} en double: a hook wrote a duplicate {1:t}
+un hook a écrit un {1} invalide: a hook wrote an invalid {1:t}
+un lien ne satisfait pas les filtres de son champ: a link does not match the filters of its field
+un morceau du nom de fichier (sans distinction de casse): part of the file name (not case-sensitive)
+un nombre est attendu après `-`: a number is expected after `-`
+un nœud décrit déjà {1} › {2}: a node already describes {1} › {2}
+un secret se relit masqué: a secret is read back masked
+'un seul axe temporel : `bucket` et `periods` ne savent pas s''adresser à deux dates': 'only one time axis: `bucket` and `periods` cannot apply to two dates'
+une Date: a Date
+une clé sans aucun mot conviendrait à n'importe quel message: a key without any word would match any message
+une colonne ne peut pas être vide: a column cannot be empty
+une déclaration (<!…>) n'est pas permise dans un gabarit: a declaration (<!…>) is not allowed in a template
+une extension doit ajouter au moins un champ ou un hook: an extension must add at least one field or one hook
+'une fiche à onglets range CHAQUE section dans un onglet (`tab`) : section(s) {1} sans onglet': 'a form with tabs places EVERY section in a tab (`tab`): section(s) {1} without a tab'
+une image cite un fichier du tenant par son identifiant (data-file), jamais une adresse: an image cites a file of the organisation by its identifier (data-file), never an address
+une instruction (<?…>) n'est pas permise dans un gabarit: an instruction (<?…>) is not allowed in a template
+une langue se choisit pour un utilisateur: a language is chosen for a user
+une ligne de document de l'archive n'a pas de `doctype`: a document line of the archive has no `doctype`
+une ligne de l'archive n'est pas du JSON: a line of the archive is not JSON
+une ligne de l'archive n'est pas un objet: a line of the archive is not an object
+une liste littérale `[...]` est attendue après `in`: a literal list `[...]` is expected after `in`
+une mesure est demandée deux fois: a measure is requested twice
+une mesure s'écrit « count » ou « fonction:champ » (ex. sum:qty): a measure is written “count” or “function:field” (e.g. sum:qty)
+une pièce jointe se détache par `attachment` seul: an attachment is detached with `attachment` alone
+une référence de caractère (&#…;) est démesurée: a character reference (&#…;) is far too long
+une section <![…]> n'est pas permise dans un gabarit: a <![…]> section is not allowed in a template
+une table se valide ligne à ligne: a table is checked row by row
+? 'une tâche du plugin {1} n''écrit que les DocTypes de son module, pas {2} (module {3}) : soumettez votre pièce, ses hooks écrivent le reste'
+: 'a job of the plugin {1} writes only the DocTypes of its own module, not {2} (module {3}): submit your voucher, its hooks write the rest'
+une valeur est attendue: a value is expected
+une valeur unique (ou qui nomme le document) ne se devine pas: a unique value (or one that names the document) cannot be guessed
+une étiquette est un texte: a tag must be text
+une étiquette fait de 1 à {1} caractères: a tag is 1 to {1} characters long
+une étiquette ne contient ni virgule, ni caractère de contrôle ou invisible: a tag contains no comma and no control or invisible character
+unique: single
+'users : une liste de 1 à {1} membres': 'users: a list of 1 to {1} members'
+valeur JSON attendue: expected a JSON value
+valeur hors limites: value out of range
+'valeur insérée inconnue : {1} (permis : name, doctype, doc.<champ>)': 'unknown inserted value: {1} (allowed: name, doctype, doc.<field>)'
+valeur refusée par le champ filtré: value refused by the filtered field
+valeur trop grande ({1} chiffres au plus, décimales comprises): value too large (at most {1} digits, decimals included)
+'views.default: la vue {1} n''est pas déclarée (disponibles : {2})': 'views.default: view {1} is not declared (available: {2})'
+'views.gantt: `start` et `end` doivent être deux champs différents': 'views.gantt: `start` and `end` must be two different fields'
+'views.kanban.field: {1} doit être `required: true` ou avoir un `default` (chaque document doit avoir une colonne)': 'views.kanban.field: {1} must be `required: true` or have a `default` (every document needs a column)'
+'views.matrix: `field` n''a pas de sens avec `function: count`': 'views.matrix: `field` makes no sense with `function: count`'
+'views.matrix: `function: {1}` exige `field` (un champ Number ou Decimal)': 'views.matrix: `function: {1}` requires `field` (a Number or Decimal field)'
+'views.matrix: {1}': 'views.matrix: {1:t}'
+'views.tree.parent: {1} est un Link vers {2}, il faut un Link vers {3}': 'views.tree.parent: {1} is a Link to {2}, it must be a Link to {3}'
+'views.{1}: champ inconnu {2}': 'views.{1}: unknown field {2}'
+'views.{1}: {2} est un {3}, il faut {4}': 'views.{1}: {2} is of type {3}, it must be {4:t}'
+virtuel: virtual
+vue {1} indisponible pour {2}: view {1} is not available for {2}
+vue {1} introuvable: view {1} not found
+'workflow.states: deux états portent le même nom': 'workflow.states: two states have the same name'
+'workflow.states: {1} : aucun chemin n''y mène (ni état initial, ni cible d''une transition)': 'workflow.states: {1}: no path leads there (neither the initial state nor the target of a transition)'
+'workflow.transitions: deux transitions s''appellent {1}': 'workflow.transitions: two transitions are called {1}'
+'workflow.transitions[{1}].condition: {2}': 'workflow.transitions[{1}].condition: {2:t}'
+'workflow.transitions[{1}].condition: {2} n''a pas de valeur comparable (table, secret, JSON ou décimal)': 'workflow.transitions[{1}].condition: {2} has no comparable value (table, secret, JSON or decimal)'
+'workflow.transitions[{1}].grant: `@authenticated` n''ouvre pas une transition (il faut un grant)': 'workflow.transitions[{1}].grant: `@authenticated` does not open a transition (a grant is required)'
+'workflow.transitions[{1}].grant: les rôles ne sont pas pris en charge, citez un grant': 'workflow.transitions[{1}].grant: roles are not supported, cite a grant'
+'workflow.transitions[{1}].{2}: état inconnu {3}': 'workflow.transitions[{1}].{2}: unknown state {3}'
+'workflow.transitions[{1}]: `from` et `to` sont le même état': 'workflow.transitions[{1}]: `from` and `to` are the same state'
+'workflow: exige `track_changes` (qui a fait passer le document d''un état à l''autre est le sujet même)': 'workflow: requires `track_changes` (who moved the document from one state to another is the very point)'
+'workflow: pas de sens pour un DocType enfant, unique ou virtuel': 'workflow: makes no sense for a child, single or virtual DocType'
+'workflow: un état `submitted` ou `cancelled` exige `submittable: true` (c''est le workflow qui soumet)': 'workflow: a `submitted` or `cancelled` state requires `submittable: true` (the workflow is what submits)'
+'write : vrai ou faux': 'write: true or false'
+? 'xcore-doctype exige une base asynchrone : dans integration.yaml, utilisez `type: sqlite+aio` avec une URL `sqlite+aiosqlite://...` (ou `postgresql+aio` avec `postgresql+asyncpg://...`). Le type `sqlite`/`postgresql` seul est l''adaptateur synchrone.'
+: 'xcore-doctype requires an asynchronous database: in integration.yaml, use `type: sqlite+aio` with a `sqlite+aiosqlite://...` URL (or `postgresql+aio` with `postgresql+asyncpg://...`). The type `sqlite`/`postgresql` alone is the synchronous adapter.'
+'xflow : nom de plugin invalide ({1})': 'xflow: invalid plugin name ({1})'
+'{1} : DocType inconnu': '{1:t}: unknown DocType'
+'{1} : YAML invalide ({2})': '{1}: invalid YAML ({2})'
+'{1} : `context` : {2} doit s''écrire « DocType{3}texte »': '{1}: `context`: {2} must be written “DocType{3}text”'
+'{1} : `{2}` : un texte de plus de {3} caractères': '{1}: `{2}`: a text longer than {3} characters'
+'{1} : `{2}` : {3} → {4} — deux textes non vides': '{1}: `{2}`: {3} → {4} — two non-empty texts'
+'{1} : `{2}` doit être un dictionnaire texte → traduction': '{1}: `{2}` must be a dictionary of text → translation'
+'{1} : champ inconnu {2}': '{1}: unknown field {2}'
+'{1} : choisissez le droit qui ouvre cette transition': '{1:t}: choose the permission that opens this transition'
+'{1} : la valeur du champ {2} existe déjà hors de votre périmètre': '{1:t}: the value of field {2:t} already exists outside your scope'
+'{1} : la valeur {2} existe déjà hors de votre périmètre': '{1:t}: the value of {2} already exists outside your scope'
+'{1} : le DocType {2} n''a pas de champ {3}': '{1}: the DocType {2} has no field {3}'
+'{1} : un catalogue a `messages` (et éventuellement `context`), rien d''autre': '{1}: a catalogue has `messages` (and optionally `context`), nothing else'
+'{1} : un catalogue d''erreurs est un dictionnaire phrase → traduction': '{1}: an error catalogue is a dictionary of sentence → translation'
+'{1} : un catalogue se nomme d''après sa langue (fr.yaml, en.yaml)': '{1}: a catalogue is named after its language (fr.yaml, en.yaml)'
+'{1} : un montant, un nombre à décimales, un tableau ou un champ secret ne peut pas servir de condition': '{1:t}: an amount, a decimal number, a table or a secret field cannot be used in a condition'
+'{1} : une liste d''au plus {2} étiquettes': '{1}: a list of at most {2} tags'
+'{1} : {2} caractères au plus': '{1}: {2} characters at most'
+'{1} : {2} doit être un texte (Text ou Select), pas un {3}': '{1}: {2} must be text (Text or Select), not {3}'
+'{1} : {2} déclaré deux fois ({3})': '{1}: {2:t} declared twice ({3})'
+'{1} : {2} est un DocType virtuel, le serveur ne peut pas y lire le nom': '{1}: {2} is a virtual DocType, the server cannot read the name from it'
+'{1} : {2} n''est pas un champ Link': '{1}: {2} is not a Link field'
+'{1} : {2} n''est pas un droit de ce type (seuls ceux qu''il déclare ouvrent une transition)': '{1:t}: {2} is not a permission of this type (only those it declares open a transition)'
+'{1} : {2} → {3} — deux textes non vides d''au plus {4} caractères': '{1}: {2} → {3} — two non-empty texts of at most {4} characters'
+'{1} : {2}.{3} doit être de type {4} (c''est un {5})': '{1}: {2}.{3} must be of type {4} (it is of type {5})'
+'{1} : {2}.{3} doit être un texte (Text ou Select), pas un {4}': '{1}: {2}.{3} must be text (Text or Select), not {4}'
+'{1} : {2}.{3} est réservé en lecture (`permissions.read`), le nom du document le publierait': '{1}: {2}.{3} is read-restricted (`permissions.read`), the document name would reveal it'
+'{1} : {2}.{3} est réservé en lecture (`permissions.read`), un filtre de lien le révélerait': '{1}: {2}.{3} is read-restricted (`permissions.read`), a link filter would reveal it'
+'{1} : {2}.{3} est réservé en lecture ; {4} doit l''être au moins autant (`permissions.read` parmi : {5})': '{1}: {2}.{3} is read-restricted; {4} must be at least as restricted (`permissions.read` among: {5})'
+'{1} a déjà une assignation ouverte sur ce document': '{1} already has an open assignment on this document'
+'{1} a partagé avec vous {2} {3} ({4})': '{1} shared {2:t} {3} with you ({4:t})'
+'{1} a {2} décimales, le champ qui le filtre en a {3}': '{1} has {2} decimals, the field that filters it has {3}'
+'{1} a été enregistré entre-temps (rechargez-le)': '{1:t} was saved in the meantime (reload it)'
+'{1} appartient déjà à un plugin': '{1} already belongs to a plugin'
+'{1} assignations ouvertes au plus par document': '{1} open assignments at most per document'
+'{1} attend un autre module : {2}': '{1:t} is waiting for another module: {2:t}'
+'{1} attend un {2}, pas un {3}': '{1} expects a value of type {2}, not {3}'
+'{1} blocs incorporés au plus dans un gabarit': '{1} embedded blocks at most in a template'
+'{1} canaux au plus': '{1} channels at most'
+'{1} caractères au plus': '{1} characters at most'
+'{1} cellules pour {2} colonnes': '{1} cells for {2} columns'
+'{1} colonnes : {2} au plus': '{1} columns: {2} at most'
+'{1} commentaires au plus par document': '{1} comments at most per document'
+'{1} contient un caractère de contrôle': '{1} contains a control character'
+'{1} doit porter un code de devise (Text, Select ou Link), pas un {2}': '{1} must hold a currency code (Text, Select or Link), not {2}'
+'{1} doit être un texte': '{1} must be text'
+? '{1} déclare des hooks `action:` (plugins sandboxés, hors transaction) : un hook ne l''écrit pas dans sa transaction, écrivez-le par l''API'
+: '{1:t} declares `action:` hooks (sandboxed plugins, outside the transaction): a hook cannot write it in its transaction, write it through the API'
+'{1} est désactivé dans l''organisation': '{1} is disabled in the organisation'
+'{1} est en lecture seule : on ne le crée pas ici': '{1:t} is read-only: it cannot be created here'
+'{1} est en lecture seule : on ne le modifie pas ici': '{1:t} is read-only: it cannot be changed here'
+'{1} est en lecture seule : on ne le supprime pas ici': '{1:t} is read-only: it cannot be deleted here'
+'{1} est obligatoire': '{1:t} is required'
+'{1} est réservé en lecture (`permissions.read`) : une condition de transition le révélerait': '{1} is read-restricted (`permissions.read`): a transition condition would reveal it'
+'{1} est un DocType enfant (ses lignes n''ont ni liste ni agrégat)': '{1} is a child DocType (its rows have no list and no aggregate)'
+'{1} est un DocType virtuel (source externe) : un hook n''y écrit pas dans sa transaction, écrivez-le par l''API': '{1:t} is a virtual DocType (external source): a hook cannot write to it in its transaction, write to it through the API'
+'{1} est un DocType virtuel : il ne se cherche pas dans une transaction': '{1:t} is a virtual DocType: it cannot be searched in a transaction'
+'{1} est un DocType virtuel : il ne se somme pas': '{1:t} is a virtual DocType: it cannot be summed'
+'{1} est un DocType virtuel : sa source nomme les documents': '{1:t} is a virtual DocType: its source names the documents'
+'{1} est un DocType {2} : il ne s''imprime pas': '{1:t} is a {2:t} DocType: it cannot be printed'
+'{1} est un document unique : il n''a ni commentaires, ni assignations, ni pièces jointes': '{1:t} is a single document: it has no comments, assignments or attachments'
+'{1} est un document unique : il ne se supprime pas': '{1:t} is a single document: it cannot be deleted'
+'{1} est un document unique : on l''enregistre, on ne le crée pas': '{1:t} is a single document: save it, do not create it'
+'{1} est un document unique : pas d''action en lot': '{1:t} is a single document: no bulk action'
+'{1} est un document unique : rien à importer': '{1:t} is a single document: nothing to import'
+'{1} est un {2} chez la cible, le champ qui le filtre est un {3}': '{1} is of type {2} in the target, the field that filters it is of type {3}'
+'{1} images au plus dans un gabarit': '{1} images at most in a template'
+'{1} impossible sur un champ que vous ne pouvez pas lire : {2}': '{1:t} cannot use a field you cannot read: {2}'
+'{1} introuvable': '{1:t} not found'
+'{1} introuvable : {2}': '{1:t} not found: {2}'
+'{1} lignes : {2} au plus par import (découpez le fichier)': '{1} rows: {2} at most per import (split the file)'
+'{1} n''a aucun champ Lien vers {2} : la restriction n''y changerait rien': '{1:t} has no Link field to {2:t}: the restriction would change nothing there'
+'{1} n''a de sens que pour un DocType `submittable: true`': '{1} only makes sense for a `submittable: true` DocType'
+'{1} n''a pas de corbeille (document unique ou virtuel)': '{1:t} has no trash (single or virtual document)'
+'{1} n''a pas de valeur comparable (table, secret, JSON ou décimal)': '{1} has no comparable value (table, secret, JSON or decimal)'
+'{1} n''a pas de workflow': '{1:t} has no workflow'
+'{1} n''a pas de workflow : filtrer par état n''a pas de sens': '{1:t} has no workflow: filtering by state makes no sense'
+'{1} n''est pas arborescent (il n''a pas de `views.tree`)': '{1} is not a tree (it has no `views.tree`)'
+'{1} n''est pas membre de cette organisation': '{1} is not a member of this organisation'
+'{1} n''est pas membre de l''organisation': '{1} is not a member of the organisation'
+'{1} n''est pas soumettable': '{1:t} is not submittable'
+'{1} n''est pas un DocType soumettable': '{1:t} is not a submittable DocType'
+'{1} n''est pas un champ Link': '{1} is not a Link field'
+'{1} n''est pas un champ Password de {2}': '{1} is not a Password field of {2:t}'
+'{1} n''est pas un champ de {2}': '{1} is not a field of {2:t}'
+'{1} n''est pas un indice de ligne': '{1} is not a line index'
+'{1} n''est pas une transition de ce type': '{1} is not a transition of this type'
+'{1} n''est pas une transition de {2}': '{1} is not a transition of {2:t}'
+'{1} n''est pas une transition de {2} dans cette organisation': '{1} is not a transition of {2:t} in this organisation'
+? '{1} ne peut pas enregistrer de résultat : `record` n''existe que pour `after_submit` et `after_cancel`, qui n''ont plus de transaction. Dans un hook qui en a une, écrivez par `event.tx`'
+: '{1} cannot record a result: `record` exists only for `after_submit` and `after_cancel`, which no longer have a transaction. In a hook that has one, write through `event.tx`'
+'{1} ne peut pas servir dans une condition': '{1} cannot be used in a condition'
+'{1} ne peut pas servir dans une condition (table, secret, JSON ou décimal)': '{1} cannot be used in a condition (table, secret, JSON or decimal)'
+'{1} ne porte pas d''étiquettes (document unique ou type virtuel)': '{1:t} does not carry tags (single document or virtual type)'
+'{1} ne propose pas toutes les valeurs du champ qui le filtre': '{1} does not offer all the values of the field that filters it'
+'{1} ne reçoit pas un {2}': '{1} cannot receive a value of type {2}'
+'{1} ne se crée pas depuis {2}': '{1:t} cannot be created from {2}'
+'{1} ne se partage pas (document unique ou type virtuel)': '{1:t} cannot be shared (single document or virtual type)'
+'{1} ne se renomme pas (`allow_rename` n''est pas activé)': '{1:t} cannot be renamed (`allow_rename` is not enabled)'
+'{1} ne se soumet pas : choisissez un autre événement': '{1:t} cannot be submitted: choose another event'
+'{1} nomme ses documents lui-même : `name` n''est pas permis': '{1:t} names its documents itself: `name` is not allowed'
+'{1} par mois': '{1:t} per month'
+'{1} partages au plus par document': '{1} shares at most per document'
+'{1} pièces jointes au plus par document': '{1} attachments at most per document'
+'{1} suit un workflow : employez une transition{2}': '{1:t} follows a workflow: use a transition{2}'
+? '{1} tourne après le commit : il n''y a pas de transaction où chercher. Utilisez le service `doctype_writer` (`.system(<plugin>, tenant, raison)`), qui lit et écrit avec ses propres contrôles'
+: '{1} runs after the commit: there is no transaction to search in. Use the `doctype_writer` service (`.system(<plugin>, tenant, reason)`), which reads and writes with its own checks'
+'{1} trop volumineux : {2} octets, au plus {3}': '{1:t} too large: {2} bytes, at most {3}'
+'{1} vise {2}, le champ qui le filtre vise {3}': '{1} points to {2}, the field that filters it points to {3}'
+'{1} vous a assigné {2} ({3})': '{1} assigned you {2} ({3:t})'
+'{1} vous a assigné {2} {3}': '{1} assigned you {2:t} {3}'
+'{1} vous a mentionné dans {2} {3}': '{1} mentioned you in {2:t} {3}'
+'{1} {2} (aperçu).pdf': '{1:t} {2} (preview).pdf'
+'{1} {2} : ce document est {3}': '{1:t} {2}: this document is {3:t}'
+'{1} {2} : ce nom est repris par un autre document, renommez-le avant de restaurer': '{1:t} {2}: another document now has this name, rename it before restoring'
+'{1} {2} : un document plus récent de ce nom a été supprimé après celui-ci ; restaurez ou purgez d''abord celui-là': '{1:t} {2}: a more recent document with this name was deleted after this one; restore or purge that one first'
+'{1} {2} a déjà été amendé': '{1:t} {2} has already been amended'
+'{1} {2} a déjà été restauré ou purgé': '{1:t} {2} has already been restored or purged'
+'{1} {2} a été modifié (version attendue {3})': '{1:t} {2} has been changed (expected version {3})'
+'{1} {2} a été modifié pendant la suppression': '{1:t} {2} was changed during the deletion'
+'{1} {2} est dans l''état {3}': '{1:t} {2} is in state {3}'
+'{1} {2} est dans l''état {3}, pas {4}': '{1:t} {2} is in state {3}, not {4}'
+'{1} {2} est {3} : ce lien n''accepte pas cet état': '{1:t} {2} is {3:t}: this link does not accept this state'
+'{1} {2} est {3} : il faut qu''il soit {4} pour en créer un {5}': '{1:t} {2} is {3:t}: it must be in the “{4:t}” state to create {5:t} from it'
+'{1} {2} est {3} : il n''est plus modifiable': '{1:t} {2} is {3:t}: it can no longer be changed'
+'{1} {2} est {3} : il ne se renomme plus': '{1:t} {2} is {3:t}: it can no longer be renamed'
+'{1} {2} est {3} : la provenance exige un document {4}': '{1:t} {2} is {3:t}: the origin requires a document in the “{4:t}” state'
+'{1} {2} est {3} : seul un document annulé s''amende': '{1:t} {2} is {3:t}: only a cancelled document can be amended'
+'{1} {2} existe déjà': '{1:t} {2} already exists'
+'{1} {2} introuvable': '{1:t} {2} not found'
+'{1} {2} ne convient pas ici': '{1:t} {2} is not suitable here'
+'{1} {2} ne remplit pas la condition de {3}': '{1:t} {2} does not meet the condition of {3}'
+'{1} {2} {3} par {4}': '{1} {2} {3} par {4}'
+'{1} étendu par {2}': '{1:t} extended by {2}'
+'{1} étiquettes au plus par document': '{1} tags at most per document'
+'{1}.cancel_ignores: DocType inconnu {2}': '{1}.cancel_ignores: unknown DocType {2}'
+'{1}.cancel_ignores: {2} n''est pas soumettable, il ne bloque jamais une annulation': '{1}.cancel_ignores: {2} is not submittable, it never blocks a cancellation'
+'{1}.cancel_ignores: {2} ne cite pas {3} (ni Link ni DynamicLink)': '{1}.cancel_ignores: {2} does not cite {3} (neither Link nor DynamicLink)'
+'{1}.condition : une expression est attendue': '{1:t}.condition: an expression is expected'
+'{1}.condition: une expression est attendue (pour la retirer, retirez la clé)': '{1:t}.condition: an expression is expected (to remove it, remove the key)'
+'{1}.flow : l''application lance déjà {2} après cette transition': '{1:t}.flow: the application already starts {2} after this transition'
+'{1}.flow : nom d''automatisation invalide ({2})': '{1}.flow: invalid automation name ({2})'
+'{1}.not_owner: le type l''impose déjà': '{1:t}.not_owner: the type already requires it'
+'{1}.{2} doit porter un code de devise (Text, Select ou Link), pas un {3}': '{1}.{2} must hold a currency code (Text, Select or Link), not {3}'
+'{1}.{2} n''est pas un champ Decimal ou Currency : il ne se somme pas': '{1}.{2} is not a Decimal or Currency field: it cannot be summed'
+'{1}.{2} n''est pas un champ Image ou Attach': '{1}.{2} is not an Image or Attach field'
+'{1}.{2} ne regroupe pas une somme : il faut un champ {3}': '{1}.{2} cannot group a sum: the field must be of type {3}'
+'{1}.{2}.{3} lit {4}, réservé en lecture : la table {5} doit l''être au moins autant (`permissions.read` parmi : {6})': '{1}.{2}.{3} reads {4}, which is read-restricted: the table {5} must be at least as restricted (`permissions.read` among: {6})'
+'{1}.{2}.{3}: colonne inconnue': '{1}.{2}.{3}: unknown column'
+'{1}.{2}.{3}: currency_from {4} : sur le parent {5}, {6}': '{1}.{2}.{3}: currency_from {4}: on the parent {5}, {6:t}'
+'{1}.{2}: DocType cible inconnu {3}': '{1}.{2}: unknown target DocType {3}'
+'{1}.{2}: DynamicLink : l''option {3} de {4} n''est pas un DocType chargé': '{1}.{2}: DynamicLink: the option {3} of {4} is not a loaded DocType'
+'{1}.{2}: DynamicLink : {3} est un DocType enfant, on ne peut pas le citer': '{1}.{2}: DynamicLink: {3} is a child DocType, it cannot be cited'
+? '{1}.{2}: `target_status` peut viser {3}, qui n''est jamais soumettable : aucun document ne satisfera jamais cette contrainte'
+: '{1}.{2}: `target_status` can target {3}, which is never submittable: no document will ever meet this constraint'
+'{1}.{2}: `target_status` vise {3}, qui n''est jamais soumettable : aucun document ne satisfera jamais cette contrainte': '{1}.{2}: `target_status` targets {3}, which is never submittable: no document will ever meet this constraint'
+? '{1}.{2}: lit {3}, réservé en lecture ; {4} doit l''être au moins autant (`permissions.read` parmi : {5}), sinon il le révèle'
+: '{1}.{2}: reads {3}, which is read-restricted; {4} must be at least as restricted (`permissions.read` among: {5}), otherwise it reveals it'
+'{1}.{2}: seul `true` a un sens (pour revenir en arrière, retirez la retouche)': '{1:t}.{2}: only `true` makes sense (to go back, remove the tweak)'
+'{1}.{2}: un champ Decimal ({3}) ne peut pas servir dans une condition': '{1}.{2}: a Decimal field ({3}) cannot be used in a condition'
+'{1}.{2}: un champ Password ou JSON ({3}) n''a pas de valeur comparable': '{1}.{2}: a Password or JSON field ({3}) has no comparable value'
+'{1}.{2}: un champ Table ({3}) n''a pas de valeur comparable': '{1}.{2}: a Table field ({3}) has no comparable value'
+'{1}.{2}: une ligne est un objet {colonne: valeur}': '{1}.{2}: a row is an object {column: value}'
+'{1}.{2}: {3} est un DocType enfant, on ne peut pas le citer par un Link': '{1}.{2}: {3} is a child DocType, a Link cannot cite it'
+'{1}: Decimal exige `decimals` (0 à {2}) : le nombre de chiffres après la virgule': '{1}: Decimal requires `decimals` (0 to {2}): the number of digits after the decimal point'
+'{1}: DocType inconnu {2} (le plugin doit le `requires`)': '{1}: unknown DocType {2} (the plugin must declare it in `requires`)'
+'{1}: DocType ou état {2} inconnu (chargez-le avant, ou nommez-le dans `requires`)': '{1}: unknown DocType or printable report {2} (load it first, or name it in `requires`)'
+'{1}: DocType {2} : `module` doit être {3} (le plugin qui l''apporte), pas {4}': '{1}: DocType {2}: `module` must be {3} (the plugin that brings it), not {4}'
+'{1}: DocType {2} déjà défini': '{1}: DocType {2} is already defined'
+'{1}: DynamicLink `options` {2} doit nommer un champ Text ou Select de ce DocType (le nom du DocType visé)': '{1}: DynamicLink `options` {2} must name a Text or Select field of this DocType (the name of the target DocType)'
+? '{1}: DynamicLink exige `options` = nom du champ (Text ou Select, du même document ou de la même ligne) qui dit DANS quel DocType chercher'
+: '{1}: DynamicLink requires `options` = the name of the field (Text or Select, in the same document or the same row) that says IN which DocType to look'
+'{1}: Select exige une liste `options` non vide': '{1}: Select requires a non-empty `options` list'
+'{1}: `allow_on_submit` et `fetch_from` ne vont pas ensemble (un document soumis ne relit plus ses liens)': '{1}: `allow_on_submit` and `fetch_from` do not go together (a submitted document no longer reads its links again)'
+'{1}: `allow_on_submit` n''a de sens que pour un DocType `submittable: true`': '{1}: `allow_on_submit` only makes sense for a `submittable: true` DocType'
+'{1}: `blocks_cancel` n''a de sens que pour un Link ou un DynamicLink': '{1}: `blocks_cancel` only makes sense for a Link or a DynamicLink'
+'{1}: `compute` et `fetch_from` remplissent tous deux le champ : choisissez-en un': '{1}: `compute` and `fetch_from` both fill the field: choose one'
+'{1}: `contributes_to` vise le module du plugin lui-même : mettez ces blocs dans son espace': '{1}: `contributes_to` targets the plugin''s own module: put these blocks in its own workspace'
+'{1}: `contributes_to` vise un module inconnu {2} (son plugin doit être chargé avant : `requires`)': '{1}: `contributes_to` targets an unknown module {2} (its plugin must be loaded first: `requires`)'
+'{1}: `currency_from` n''a de sens que pour une Currency': '{1}: `currency_from` only makes sense for a Currency'
+'{1}: `decimals` n''a de sens que pour Decimal et Currency': '{1}: `decimals` only makes sense for Decimal and Currency'
+'{1}: `default` {2} incompatible avec {3}': '{1}: `default` {2} is not compatible with {3}'
+? '{1}: `example` ne suit pas le schéma :
+
+  {2}'
+: '{1:t}: `example` does not follow the schema:
+
+  {2:t}'
+'{1}: `fetch_from` ne peut pas viser le champ lui-même': '{1}: `fetch_from` cannot point to the field itself'
+'{1}: `fetch_from` {2} : {3} doit être un champ Link de ce DocType': '{1}: `fetch_from` {2}: {3} must be a Link field of this DocType'
+'{1}: `format` n''a de sens que pour un Text': '{1}: `format` only makes sense for a Text'
+'{1}: `link_filters.{2}` : un champ {3} ne peut pas servir de valeur de filtre': '{1}: `link_filters.{2}`: a field of type {3} cannot be used as a filter value'
+'{1}: `link_filters.{2}` : une valeur simple, ou `$champ` pour lire un champ de ce document': '{1}: `link_filters.{2}`: a simple value, or `$field` to read a field of this document'
+'{1}: `link_filters.{2}` : {3} doit nommer un champ (`$nom_de_champ`)': '{1}: `link_filters.{2}`: {3} must name a field (`$field_name`)'
+'{1}: `link_filters.{2}` : {3} ne nomme aucun champ de ce DocType': '{1}: `link_filters.{2}`: {3} does not name any field of this DocType'
+'{1}: `link_filters.{2}` ne peut pas lire le champ Link lui-même': '{1}: `link_filters.{2}` cannot read the Link field itself'
+'{1}: `link_filters` est limité à {2} champs': '{1}: `link_filters` is limited to {2} fields'
+'{1}: `link_filters` n''a de sens que pour un Link': '{1}: `link_filters` only makes sense for a Link'
+'{1}: `link_filters` vide ne restreint rien : retirez-le': '{1}: an empty `link_filters` restricts nothing: remove it'
+'{1}: `max_mb` n''a de sens que pour une Image ou un Attach': '{1}: `max_mb` only makes sense for an Image or an Attach'
+'{1}: `module` doit être `custom`': '{1}: `module` must be `custom`'
+'{1}: `multiselect` n''a de sens que pour un champ Table': '{1}: `multiselect` only makes sense for a Table field'
+'{1}: `name` doit être {2} (le plugin qui l''apporte), pas {3}': '{1}: `name` must be {2} (the plugin that brings it), not {3}'
+'{1}: `not_cancelled` se dit seul, à côté des états nommés (draft, submitted, cancelled)': '{1}: `not_cancelled` is used on its own, not with the named states (draft, submitted, cancelled)'
+'{1}: `options` (une devise fixe) et `currency_from` (la devise lue dans un champ) s''excluent': '{1}: `options` (a fixed currency) and `currency_from` (the currency read from a field) exclude each other'
+'{1}: `options` d''un Code est son langage ({2})': '{1}: the `options` of a Code is its language ({2})'
+'{1}: `options` d''une Currency est un code ISO 4217 (EUR, USD…)': '{1}: the `options` of a Currency is an ISO 4217 code (EUR, USD…)'
+'{1}: `options` doit contenir des valeurs uniques non vides': '{1}: `options` must contain unique, non-empty values'
+'{1}: `options` n''a pas de sens pour {2}': '{1}: `options` makes no sense for {2}'
+'{1}: `picker: {2}` et `format: {3}` ne vont pas ensemble (seul `member` garde `format: email`)': '{1}: `picker: {2}` and `format: {3}` do not go together (only `member` keeps `format: email`)'
+'{1}: `picker: {2}` exige `picker_from` = le champ voisin qui contient le nom du type de document': '{1}: `picker: {2}` requires `picker_from` = the neighbouring field that holds the name of the document type'
+'{1}: `picker: {2}` n''a de sens que pour {3}': '{1}: `picker: {2}` only makes sense for {3:t}'
+'{1}: `picker_from` n''a de sens que pour {2}': '{1}: `picker_from` only makes sense for {2}'
+'{1}: `picker_from` {2} doit nommer un champ Text avec `picker: doctype` (celui où l''on choisit le type)': '{1}: `picker_from` {2} must name a Text field with `picker: doctype` (the one where the type is chosen)'
+'{1}: `picker_from` {2} ne nomme aucun champ de ce DocType': '{1}: `picker_from` {2} does not name any field of this DocType'
+'{1}: `picker_types` n''a de sens que pour `picker: field`': '{1}: `picker_types` only makes sense for `picker: field`'
+'{1}: `picker_types` répète un type': '{1}: `picker_types` repeats a type'
+'{1}: `set_only_once` sur un champ calculé l''empêcherait d''être recalculé': '{1}: `set_only_once` on a computed field would prevent it from being recalculated'
+'{1}: `source_status: submitted` mais {2} n''est jamais soumettable : aucun document ne serait jamais mappable': '{1}: `source_status: submitted` but {2} is never submittable: no document could ever be mapped'
+'{1}: `stars` n''a de sens que pour un Rating': '{1}: `stars` only makes sense for a Rating'
+'{1}: `sum({2}.{3})` — {4} n''est pas un champ Table de {5}': '{1}: `sum({2}.{3})`: {4} is not a Table field of {5}'
+'{1}: `target_status` exige au moins un état (draft, submitted, cancelled)': '{1}: `target_status` requires at least one state (draft, submitted, cancelled)'
+'{1}: `target_status` n''a de sens que pour un Link ou un DynamicLink': '{1}: `target_status` only makes sense for a Link or a DynamicLink'
+'{1}: `target_status` répète un état': '{1}: `target_status` repeats a state'
+'{1}: `unique: true` rétroactif rencontre des valeurs déjà prises — {2} : corrigez les données avant d''activer le champ': '{1}: making `unique: true` apply to existing documents finds values already taken: {2}. Correct the data before enabling the field'
+'{1}: `unique` n''a pas de sens pour {2} (permis : {3})': '{1}: `unique` makes no sense for {2} (allowed: {3})'
+'{1}: `unique` sur un champ calculé n''aurait aucun sens (sa valeur suit celle des autres)': '{1}: `unique` on a computed field would make no sense (its value follows the values of the others)'
+'{1}: `unit_from` n''a de sens que pour un Number ou un Decimal': '{1}: `unit_from` only makes sense for a Number or a Decimal'
+'{1}: `{2}` n''a de sens qu''avec `picker`': '{1}: `{2}` only makes sense with `picker`'
+'{1}: additionner {2} ({3} décimales) dans un champ à {4} perdrait de la précision ; une somme n''arrondit pas': '{1}: adding {2} ({3} decimals) into a field with {4} would lose precision; a sum does not round'
+'{1}: ce plugin contribue déjà à l''espace {2} (une contribution par module)': '{1}: this plugin already contributes to the workspace {2} (one contribution per module)'
+'{1}: champ inconnu {2}': '{1}: unknown field {2}'
+'{1}: champ inconnu {2} sur {3}': '{1}: unknown field {2} on {3:t}'
+'{1}: champ non publiable {2} sur {3}': '{1}: field {2} on {3:t} cannot be published'
+'{1}: colonnes et filtres sans doublons': '{1}: columns and filters must have no duplicates'
+'{1}: decimals trop grand': '{1}: decimals too large'
+'{1}: deux gabarits {2} pour {3} dans ce dossier': '{1}: two templates {2} for {3} in this folder'
+'{1}: document: {2} doit être un champ Link de {3}': '{1}: document: {2} must be a Link field of {3}'
+'{1}: document: {2} vise {3}, pas la source {4}': '{1}: document: {2} points to {3}, not to the source {4}'
+'{1}: définition de rapport invalide ({2})': '{1}: invalid report definition ({2})'
+? '{1}: définition invalide
+
+  {2}'
+: '{1:t}: invalid definition
+
+  {2:t}'
+'{1}: emphasis: {2} est un {3}, il faut un Boolean (la ligne est en évidence quand il est vrai)': '{1}: emphasis: {2} is of type {3}, it must be a Boolean (the row stands out when it is true)'
+'{1}: emphasis: {2} n''est pas un champ de {3}': '{1}: emphasis: {2} is not a field of {3:t}'
+? '{1}: espace de travail invalide
+
+  {2}'
+: '{1:t}: invalid workspace
+
+  {2:t}'
+'{1}: espace de travail {2} déjà défini': '{1}: workspace {2} is already defined'
+'{1}: exclude: {2} n''est pas un champ de {3}': '{1}: exclude: {2} is not a field of {3}'
+'{1}: exige une marge `{2}` d''au moins {3} mm (elle s''imprime dedans)': '{1}: requires a `{2}` margin of at least {3} mm (it is printed inside it)'
+'{1}: extension de {2} : {3}': '{1}: extension of {2}: {3:t}'
+'{1}: extension du Desk trop volumineuse (au plus {2} fichiers et {3} Mo)': '{1}: Desk extension too large (at most {2} files and {3} MB)'
+? '{1}: extension invalide
+
+  {2}'
+: '{1}: invalid extension
+
+  {2:t}'
+'{1}: fields: {2} ({3}) ne peut pas remplir {4} ({5})': '{1}: fields: {2} ({3}) cannot fill {4} ({5})'
+'{1}: fields: {2} n''est pas un champ de {3}': '{1}: fields: {2} is not a field of {3}'
+'{1}: from: {2} n''est pas un champ Table de {3}': '{1}: from: {2} is not a Table field of {3}'
+? '{1}: gabarit d''impression invalide
+
+  {2}'
+: '{1:t}: invalid print template
+
+  {2:t}'
+? '{1}: gabarit invalide :
+
+  {2}'
+: '{1}: invalid template:
+
+  {2:t}'
+'{1}: group_by: un champ {2} ne regroupe pas ({3})': '{1}: group_by: a field of type {2} cannot group rows ({3})'
+'{1}: group_by: {2} n''est pas un champ de {3}': '{1}: group_by: {2} is not a field of {3:t}'
+'{1}: illisible ({2})': '{1}: unreadable ({2})'
+'{1}: l''espace de travail doit être un objet': '{1:t}: the workspace must be an object'
+'{1}: l''espace {2} dépasserait {3} blocs avec cette contribution': '{1}: the workspace {2} would exceed {3} blocks with this contribution'
+'{1}: l''extension doit être un objet': '{1}: the extension must be an object'
+'{1}: l''état {2} appartient au plugin {3} : lui seul en livre les gabarits': '{1}: the printable report {2} belongs to the plugin {3}: only that plugin ships its templates'
+'{1}: l''état {2} doit commencer par le nom du plugin qui l''apporte ({3})': '{1:t}: the printable report {2} must start with the name of the plugin that brings it ({3})'
+'{1}: l''état {2} est déjà déclaré': '{1}: the printable report {2} is already declared'
+'{1}: la colonne {2} n''est pas un champ de {3}': '{1}: the column {2} is not a field of {3:t}'
+'{1}: la définition doit être un objet': '{1:t}: the definition must be an object'
+'{1}: la table {2} doit déclarer ses `columns`': '{1:t}: the table {2} must declare its `columns`'
+'{1}: la table {2} déclare deux fois la même colonne': '{1:t}: the table {2} declares the same column twice'
+'{1}: le champ {2} est déclaré deux fois': '{1:t}: the field {2} is declared twice'
+'{1}: le gabarit {2} de {3} est déjà livré par {4} ({5})': '{1}: the template {2} of {3} is already shipped by {4} ({5})'
+'{1}: le nom d''un état est `<plugin>.<état>` en minuscules (ex. accounts.balance), pas {2}': '{1:t}: the name of a printable report is `<plugin>.<report>` in lower case (e.g. accounts.balance), not {2}'
+'{1}: le nom du DocType ne correspond pas à sa clé': '{1}: the name of the DocType does not match its key'
+'{1}: le schéma d''un état doit être un objet': '{1:t}: the schema of a printable report must be an object'
+'{1}: les DocTypes d''organisation n''acceptent ni source virtuelle ni hooks': '{1}: organisation DocTypes accept neither a virtual source nor hooks'
+'{1}: les extensions ne s''appliquent pas : {2}': '{1:t}: the extensions cannot be applied: {2:t}'
+'{1}: les lignes de {2} sont introuvables': '{1}: the rows of {2} were not found'
+'{1}: les retouches doivent être un objet': '{1:t}: the tweaks must be an object'
+'{1}: les rôles ne sont pas pris en charge, citez un grant (auth compose les rôles en grants)': '{1}: roles are not supported, cite a grant (auth builds roles from grants)'
+'{1}: order_by doit être une colonne du rapport': '{1}: order_by must be a column of the report'
+'{1}: propriétaire de rapport invalide {2}': '{1}: invalid report owner {2}'
+'{1}: quantity.source: {2} n''est pas un champ de {3}': '{1}: quantity.source: {2} is not a field of {3}'
+'{1}: quantity.target: {2} n''est pas un champ de {3}': '{1}: quantity.target: {2} is not a field of {3}'
+? '{1}: quantity: {2} ({3}) et {4} ({5}) ne sont pas des nombres du même genre : la soustraction du reste à faire doit rester exacte'
+: '{1}: quantity: {2} ({3}) and {4} ({5}) are not numbers of the same kind: the subtraction that gives what remains to be done must stay exact'
+'{1}: rapport {2} déjà défini': '{1}: report {2} already defined'
+'{1}: reference: {2} doit être un champ Text de {3} (il porte l''indice de la ligne source)': '{1}: reference: {2} must be a Text field of {3} (it holds the index of the source line)'
+'{1}: schema_version attendu : 1': '{1}: expected schema_version: 1'
+? '{1}: schéma d''état invalide
+
+  {2}'
+: '{1:t}: invalid printable report schema
+
+  {2:t}'
+'{1}: source inconnue {2} (chargez-la avant, ou nommez-la dans `requires`)': '{1}: unknown source {2} (load it first, or name it in `requires`)'
+'{1}: subtotal: {2} est un {3}, pas un nombre': '{1}: subtotal: {2} is of type {3}, not a number'
+'{1}: un champ Table ne peut pas figurer dans la liste (`in_list_view`)': '{1}: a Table field cannot appear in the list (`in_list_view`)'
+'{1}: un champ `compute` est calculé par le serveur, il n''a pas de `default`': '{1}: a `compute` field is calculated by the server, it has no `default`'
+'{1}: un champ `compute` est calculé par le serveur, il ne peut pas être obligatoire': '{1}: a `compute` field is calculated by the server, it cannot be required'
+? '{1}: un champ `fetch_from` est rempli par le serveur, il ne peut pas être obligatoire (le lien qui le fournit, lui, peut l''être)'
+: '{1}: a `fetch_from` field is filled by the server, it cannot be required (the link that supplies it can be)'
+'{1}: un champ `fetch_from` prend la valeur du document lié, il n''a pas de `default`': '{1}: a `fetch_from` field takes the value of the linked document, it has no `default`'
+'{1}: un champ calculé ne peut pas se lire lui-même': '{1}: a computed field cannot read itself'
+'{1}: un champ {2} n''a pas de valeur par défaut': '{1}: a field of type {2} has no default value'
+'{1}: un champ {2} ne peut pas être rempli par `fetch_from`': '{1}: a field of type {2} cannot be filled by `fetch_from`'
+'{1}: un champ {2} ne s''imprime pas ({3})': '{1}: a field of type {2} cannot be printed ({3})'
+'{1}: un champ {2} ne se calcule pas (types permis : {3})': '{1}: a field of type {2} cannot be computed (allowed types: {3})'
+'{1}: un fichier d''espace a au plus {2} blocs (il en a {3})': '{1}: a workspace file has at most {2} blocks (this one has {3})'
+'{1}: un fichier n''a pas de valeur par défaut': '{1}: a file has no default value'
+'{1}: un gabarit d''impression doit être un objet': '{1:t}: a print template must be an object'
+'{1}: un rapport vise un DocType stocké, pas une table de lignes ou un type virtuel': '{1}: a report targets a stored DocType, not a child table or a virtual type'
+'{1}: une colonne {2} ne s''imprime pas ({3})': '{1}: a column of type {2} cannot be printed ({3})'
+'{1}: une extension du Desk a un point d''entrée `{2}`': '{1}: a Desk extension has an entry point `{2}`'
+'{1}: une seule ligne (c''est une marge de page)': '{1}: one line only (it is a page margin)'
+'{1}: une table est une liste de lignes': '{1}: a table is a list of rows'
+'{1}: une valeur simple est attendue, pas {2}': '{1}: a simple value is expected, not {2}'
+'{1}: {2} doit être un objet': '{1}: {2:t} must be an object'
+'{1}: {2} est réservé en lecture (`permissions.read`) : tout lecteur du document le verrait par là': '{1}: {2} is read-restricted (`permissions.read`): every reader of the document would see it there'
+'{1}: {2} est un DocType enfant, il n''a pas de documents à copier': '{1}: {2} is a child DocType, it has no documents to copy'
+'{1}: {2} est un DocType {3} : il ne s''imprime pas': '{1}: {2} is a DocType of the “{3:t}” kind: it cannot be printed'
+'{1}: {2} est un {3}, attendu : {4}': '{1}: {2} is of type {3}, expected: {4}'
+? '{1}: {2} est un {3}, seul un Number, un Decimal, une Currency, un Int, un Percent, une Duration ou un Rating s''additionne ou se moyenne'
+: '{1}: {2} is of type {3}; only a Number, Decimal, Currency, Int, Percent, Duration or Rating can be summed or averaged'
+'{1}: {2} est une table, elle a son propre bloc': '{1}: {2} is a table, it has its own block'
+'{1}: {2} est {3}, il ne peut pas être une source': '{1}: {2} is {3:t}, it cannot be a source'
+'{1}: {2} est étendu par {3} ({4}), ce qui n''est plus possible : {5}': '{1}: {2} is extended by {3} ({4}), which is no longer possible: {5:t}'
+'{1}: {2} exige `options` = nom {3}': '{1}: {2} requires `options` = the name {3:t}'
+? '{1}: {2} invalide
+
+  {3}'
+: '{1}: {2:t} is invalid
+
+  {3:t}'
+'{1}: {2} lignes, {3} au plus (au-delà c''est un export, pas une impression)': '{1}: {2} rows, {3} at most (beyond that it is an export, not a printout)'
+'{1}: {2} n''est pas un champ Table de {3}': '{1}: {2} is not a Table field of {3}'
+'{1}: {2} n''est pas un champ de {3}': '{1}: {2} is not a field of {3}'
+'{1}: {2} n''est pas une table : `columns` n''a pas de sens': '{1:t}: {2} is not a table: `columns` makes no sense'
+'{1}: {2} ne se retouche pas (seuls {3})': '{1:t}: {2} cannot be tweaked (only {3})'
+? '{1}: {2} {3} ({4}) ne se mélange pas avec un {5} ({6}) — un flottant et un décimal exact ne se multiplient ni ne s''additionnent'
+: '{1}: {2:t} {3} ({4}) cannot be mixed with {5:t} ({6}): a float and an exact decimal are neither multiplied nor added together'
+'{1}: {2} {3} est un {4}, qui ne se calcule pas': '{1}: {2:t} {3} is of type {4}, which cannot be used in a calculation'
+'{1}: {2} {3} n''est pas un champ de {4}': '{1}: {2:t} {3} is not a field of {4}'
+'{1}: {2}.{3}: le DocType de lignes {4} {5}': '{1:t}: {2}.{3}: the row DocType {4} {5:t}'
+'{1}: {2}.{3}: une sélection multiple (`multiselect`) exige un DocType de lignes à UN seul champ, un Link ; {4} en a {5}': '{1:t}: {2}.{3}: a multiple selection (`multiselect`) requires a row DocType with ONE single field, a Link; {4} has {5}'
+'{1}: {2}: condition invalide dans une ligne : {3}': '{1:t}: {2}: invalid condition in a row: {3:t}'
+'{1}: {2}: views.matrix.filters: {3}': '{1:t}: {2}: views.matrix.filters: {3:t}'
+'{1}: {{ {2} }} n''existe pas sur un document imprimé (disponibles : {3} ou doc.<champ>)': '{1}: {{ {2} }} does not exist on a printed document (available: {3} or doc.<field>)'
+'{{ doctype }} {{ name }} {{ event }} par {{ actor }}': '{{ doctype }} {{ name }} {{ event }} by {{ actor }}'
+'{{ {1} }} : champ inconnu dans ce type': '{{ {1} }}: unknown field in this type'
+'{{ {1} }} : un champ {2} ne se cite pas dans un message': '{{ {1} }}: a field of type {2} cannot be cited in a message'
+'{{ {1} }} : variable inconnue ({2} ou doc.<champ>)': '{{ {1} }}: unknown variable ({2} or doc.<field>)'
+« < » brut interdit (écrivez &lt;): a raw “<” is not allowed (write &lt;)
+« {1} » est un mot réservé: “{1}” is a reserved word
+? 'À la création, l''auteur est la personne qui fait le changement : cochez « Prévenir aussi la personne qui fait le changement ».'
+: 'On creation, the author is the person making the change: tick “Also notify the person making the change”.'
+À la création, personne n'est encore assigné.: On creation, nobody is assigned yet.
+Écrire à quelqu'un sans partir d'un document est réservé aux administrateurs: Only administrators can write to someone without starting from a document
+'État imprimable {1} inconnu (déclarez-le : doctype_registry.load_print_sources)': 'Unknown printable report {1} (declare it: doctype_registry.load_print_sources)'
+Événement inconnu: Unknown event
+à la création, personne n'est encore assigné: on creation, nobody is assigned yet
+'état ajouté {1} : {2}': 'added state {1}: {2:t}'
+état de {1}: printable report of {1}
+'état {1} : un état soumis ou annulé demande un type soumettable': 'state {1}: a submitted or cancelled state needs a submittable type'
+états admis, séparés par des virgules: accepted states, separated by commas

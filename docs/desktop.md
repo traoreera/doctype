@@ -169,8 +169,8 @@ n'accepte que des adresses http(s), et l'API du serveur n'est pas modifiée pour
 4. Le lien arrive à toutes les fenêtres ; seule celle qui attend un retour le traite. La session **refuse** un retour sans
    connexion en cours, sans nonce, ou au nonce différent. Un lien rejoué ne passe pas (le nonce sert une fois).
 
-Le navigateur garde sa tolérance d'origine (un retour sans `app_state` y passe) ; le bureau n'en a aucune, parce que n'importe
-quel programme de la machine peut invoquer `erp://…`.
+Le navigateur applique la même règle : n'importe quel programme de la machine peut invoquer `erp://…`, et n'importe qui peut
+envoyer un lien `…/desk/#/oauth?access_token=…`.
 
 - **Double authentification** : le retour porte un défi, pas une session ; l'écran de connexion demande le code, comme après un
   mot de passe.

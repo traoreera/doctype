@@ -1,6 +1,7 @@
 import { createPinia } from 'pinia'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createApp } from 'vue'
+import { t } from '@/i18n'
 import { SERVICES } from '@/lib/services'
 import { NetworkError, type HttpRequest, type HttpResponse, type Transport } from '@/lib/transport'
 import { createDeskRouter, safeNext } from '@/router'
@@ -10,7 +11,7 @@ const b64 = (o: unknown) => btoa(JSON.stringify(o)).replace(/\+/g, '-').replace(
 const token = (claims: Record<string, unknown>) => `${b64(claims)}.sig`
 const future = () => Math.floor(Date.now() / 1000) + 3600
 
-function setup(reply: HttpResponse | Error = { status: 200, json: {} }, loginUrl: string | null = '/app/auth/login') {
+function setup(reply: HttpResponse | Error = { status: 200, json: {} }, loginUrl: string | null = '/app/auth/login', baseUrl = '/api') {
   const sent: HttpRequest[] = []
   const transport: Transport = {
     async request(req) {
@@ -22,9 +23,15 @@ function setup(reply: HttpResponse | Error = { status: 200, json: {} }, loginUrl
   const app = createApp({})
   const pinia = createPinia()
   app.use(pinia)
-  app.provide(SERVICES, { transport, config: { baseUrl: '/api', loginUrl }, api: {} as never })
+  app.provide(SERVICES, { transport, config: { baseUrl, loginUrl }, api: {} as never })
   const session = app.runWithContext(() => useSession(pinia))
   return { session, sent, pinia }
+}
+
+/** Le retour du fournisseur pour une connexion partie d'ici : le nonce attendu est rendu. */
+function returned(session: ReturnType<typeof useSession>, query: Record<string, unknown>) {
+  sessionStorage.setItem('xdt.desk.oauth', 'n0nce')
+  return session.completeOAuth({ app_state: 'n0nce', ...query })
 }
 
 beforeEach(() => sessionStorage.clear())
@@ -435,9 +442,38 @@ describe('inscription, mot de passe, invitations, OAuth, organisations', () => {
     expect(await session.oauthAuthorizeUrl('github')).toBe('https://github.com/login/oauth/authorize?x=1')
     const url = new URL(String(sent[0]!.url), 'http://localhost')
     expect(url.pathname).toBe('/app/auth/oauth/github/authorize')
-    expect(url.searchParams.get('redirect')).toBe(`${globalThis.location.origin}/api/desk/#/oauth`)
+    expect(url.searchParams.get('redirect')).toBe(`${globalThis.location.origin}${globalThis.location.pathname}#/oauth`)
     expect(url.searchParams.get('app_state')).toMatch(/^[0-9a-f]{32}$/)
     expect(sessionStorage.getItem('xdt.desk.oauth')).toBe(url.searchParams.get('app_state'))
+  })
+
+  it('OAuth : un Desk monté sur une autre origine que l’API se fait ramener chez LUI, où est son nonce (et sans la requête de la page)', async () => {
+    const { session, sent } = setup({ status: 200, json: { auth_url: 'https://x' } }, 'https://api.exemple.fr/app/auth/login', 'https://api.exemple.fr/app/xcore-doctype')
+    vi.stubGlobal('location', new URL('https://bureau.exemple.fr/erp/?utm=1#/login'))
+    try {
+      await session.oauthAuthorizeUrl('github')
+      expect(session.oauthReturnTo('/settings/~account')).toBe('https://bureau.exemple.fr/erp/#/settings/~account')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+    const url = new URL(sent[0]!.url)
+    expect(url.origin).toBe('https://api.exemple.fr')
+    expect(url.searchParams.get('redirect')).toBe('https://bureau.exemple.fr/erp/#/oauth')
+  })
+
+  it.each([
+    ['aucune connexion en cours', null, { app_state: 'nimporte' }],
+    ['aucune connexion en cours, aucun nonce rendu', null, {}],
+    ['une connexion en cours, aucun nonce rendu', 'attendu', {}],
+    ['une connexion en cours, un défi fabriqué', 'attendu', { mfa_required: 'true', mfa_token: 'défi' }],
+  ])('OAuth : un retour fabriqué n’ouvre rien et ne ferme pas ma session (%s)', async (_what, expected, extra) => {
+    const { session } = setup()
+    const mine = token({ sub: 'moi', tenant_id: 't', exp: future() })
+    session.useToken(mine)
+    if (expected) sessionStorage.setItem('xdt.desk.oauth', expected)
+    const out = await session.completeOAuth({ access_token: token({ sub: 'attaquant', tenant_id: 't', exp: future() }), refresh_token: 'r', ...extra })
+    expect(out).toEqual({ status: 'error', message: t.login.oauthState })
+    expect([session.token, session.refreshToken, session.mfaToken]).toEqual([mine, null, null])
   })
 
   it('OAuth : un nonce étranger est refusé, un retour au bon nonce ouvre la session', async () => {
@@ -454,10 +490,16 @@ describe('inscription, mot de passe, invitations, OAuth, organisations', () => {
     expect(sessionStorage.getItem('xdt.desk.oauth')).toBeNull()
   })
 
+  it('OAuth : un compte porte déjà cette adresse → le refus dit comment entrer', async () => {
+    const { session } = setup()
+    expect(await returned(session, { error: 'oauth_account_exists' })).toMatchObject({ status: 'error', message: expect.stringContaining('mot de passe') })
+    expect(await returned(session, { error: 'oauth_callback_failed' })).toMatchObject({ status: 'error', message: expect.stringContaining('échoué') })
+  })
+
   it('OAuth : plusieurs organisations → le choix est demandé, sans adopter de session', async () => {
     const { session } = setup()
     const tenants = btoa(JSON.stringify([{ id: 'a', name: 'Acme' }, { id: 'b', slug: 'beta' }, { name: 'sans id' }]))
-    expect(await session.completeOAuth({ tenants, refresh_token: 'r0', access_token: '' })).toEqual({
+    expect(await returned(session, { tenants, refresh_token: 'r0', access_token: '' })).toEqual({
       status: 'tenant',
       tenants: [{ id: 'a', name: 'Acme' }, { id: 'b', name: 'beta' }],
     })

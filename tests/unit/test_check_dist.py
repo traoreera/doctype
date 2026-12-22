@@ -14,6 +14,7 @@ GOOD = [
     "xcore_doctype/__init__.py", "xcore_doctype/plugin.py", "xcore_doctype/ui/dist/index.html", "xcore_doctype/ui/dist/assets/app-1.js",
     "xcore_doctype/ui/dist/shared/vue.js", "xcore_doctype/ui/dist/shared/sdk.js", "xcore_doctype/plugin_dir/plugin.yaml",
     "xcore_doctype/plugin_dir/src/main.py", "xcore_doctype/system_plugin_dir/src/main.py",
+    "xcore_doctype/translations/errors/en.yaml",
     *(f"xcore_doctype/platform/{n}/plugin.yaml" for n in ("xflow", "xlicense", "xpulse", "xprint")),
     *(f"xcore_doctype/ext/{n}/__init__.py" for n in ("pubsub", "xstorage", "xwebsocket", "xpay")),
 ]
@@ -46,10 +47,10 @@ def test_a_complete_package_is_ready(tmp_path, capsys):
 
 
 def test_a_missing_desk_a_leaked_secret_and_a_wrong_version_are_all_refused(tmp_path, capsys):
-    files = [f for f in GOOD if "/ui/dist/" not in f] + [".env", "conf/private.pem", "xcore_doctype/__pycache__/a.pyc"]
+    files = [f for f in GOOD if "/ui/dist/" not in f and "/errors/" not in f] + [".env", "conf/private.pem", "xcore_doctype/__pycache__/a.pyc"]
     assert check_dist.main([str(build(tmp_path, files)), "--version", "2.0.0"]) == 1
     err = capsys.readouterr().err
-    for said in ("ui/dist/index.html", "ne doit pas contenir .env", "private.pem", "__pycache__", "version 1.2.3 au lieu de 2.0.0"):
+    for said in ("ui/dist/index.html", "translations/errors/en.yaml", "ne doit pas contenir .env", "private.pem", "__pycache__", "version 1.2.3 au lieu de 2.0.0"):
         assert said in err
 
 

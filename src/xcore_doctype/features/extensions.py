@@ -21,7 +21,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
 
-from xcore_doctype.core.errors import InvalidDefinition
+from xcore_doctype.core.errors import InvalidDefinition, said
 from xcore_doctype.core.schema import HOOK_EVENTS, MAX_TABS, DocTypeDef, FieldDef, HooksDef, parse_definition
 from xcore_doctype.features.workspaces import module_label
 
@@ -63,7 +63,7 @@ def parse_extension(raw: object, *, owner: str, source: str = "<extension>") -> 
         lines = []
         for err in e.errors(include_url=False, include_input=False):
             where = ".".join(str(p) for p in err["loc"]) or "(racine)"
-            lines.append(f"  - {where}: {err['msg']}")
+            lines.append(f"  - {where}: {said(err)}")
         raise InvalidDefinition(f"{source}: extension invalide\n" + "\n".join(lines)) from e
     problems = []
     if not ext.fields and not ext.hooks.all_refs():

@@ -7,7 +7,7 @@ import Select from 'primevue/select'
 import Textarea from 'primevue/textarea'
 import { computed, provide, ref, watch } from 'vue'
 import { t } from '@/i18n'
-import { ACTIONS, actionOf, withAction, type ActionId } from '@/lib/flowactions'
+import { ACTIONS, TRIGGER_DOCTYPE, TRIGGER_NAME, actionOf, recipientsOf, withAction, type ActionId } from '@/lib/flowactions'
 import { AI_SERVICES, OPERATORS, UNARY_OPERATORS, outletLabel, outletsOf, type FlowStep, type Operator } from '@/lib/flowgraph'
 import { EMPTY_CATALOG, FLOW_VALUE_CONTEXT, fieldtypeOf, nodeOf, type FlowCatalog } from '@/lib/flowcatalog'
 import { readValue } from '@/lib/flowvalues'
@@ -84,11 +84,25 @@ const gestureOptions = ACTIONS.map((a) => ({ value: a.id, label: t.flowBuilder.g
 const gestureHint = computed(() => (gesture.value ? t.flowBuilder.gestures[gesture.value].hint : ''))
 
 function setGesture(id: ActionId): void {
+  if (id === gesture.value) return // la liste émet aussi quand on revalide le choix : rien n'a changé
   const next = withAction(raw.value, id)
   emit('patch', { plugin: next.plugin, action: next.action, payload: next.payload })
 }
 function setPayload(key: string, value: unknown): void {
   emit('patch', { payload: { ...payload.value, [key]: value } })
+}
+// « Prévenir quelqu'un » : une ligne par destinataire, et un document cité ou non.
+const recipients = computed(() => recipientsOf(payload.value))
+/** Un seul texte au lieu d'une liste (un flux écrit ailleurs) : il peut rendre la liste ENTIÈRE, on n'y ajoute donc rien. */
+const listed = computed(() => payload.value.users === undefined || Array.isArray(payload.value.users))
+const setRecipient = (i: number, value: unknown) => setPayload('users', recipients.value.map((u, at) => (at === i ? value : u)))
+const removeRecipient = (i: number) => setPayload('users', recipients.value.filter((_, at) => at !== i))
+const cited = computed(() => asks.value.includes('cite') && (payload.value.doctype !== undefined || payload.value.name !== undefined))
+function setCited(on: boolean): void {
+  const next = { ...payload.value }
+  delete next.doctype
+  delete next.name
+  emit('patch', { payload: on ? { ...next, doctype: TRIGGER_DOCTYPE, name: TRIGGER_NAME } : next })
 }
 /** Un champ de nœud de plugin laissé vide n'est pas envoyé (`undefined` retire la clé) : l'action garde son défaut. */
 function setNodeField(key: string, value: unknown): void {
@@ -211,7 +225,69 @@ function addCase(): void {
           <span class="desk-muted wf-help">{{ gestureHint }}</span>
         </label>
 
-        <label v-if="asks.includes('doctype')" class="wf-field" for="fl-doctype">
+        <!-- Prévenir quelqu'un : à qui, quoi, et le document où le message mène. -->
+        <template v-if="asks.includes('recipients')">
+          <div v-for="(user, i) in recipients" :key="i" class="fl-row">
+            <ValueField
+              :model-value="user"
+              :label="t.flowBuilder.fields.recipient(i + 1)"
+              :steps="sources"
+              :step-fields="stepFields"
+              :disabled="disabled"
+              :hint="i === 0 ? t.flowBuilder.fields.recipientHint : undefined"
+              :testid="`fl-recipient-${i}`"
+              @update:model-value="setRecipient(i, $event)"
+            />
+            <Button
+              v-if="recipients.length > 1"
+              icon="pi pi-trash"
+              text
+              rounded
+              size="small"
+              severity="danger"
+              :disabled="disabled"
+              :aria-label="t.flowBuilder.fields.removeRecipient(i + 1)"
+              :data-testid="`fl-recipient-remove-${i}`"
+              @click="removeRecipient(i)"
+            />
+          </div>
+          <Button
+            v-if="listed && recipients.length < 50"
+            :label="t.flowBuilder.fields.addRecipient"
+            icon="pi pi-plus"
+            text
+            size="small"
+            :disabled="disabled"
+            data-testid="fl-recipient-add"
+            @click="setPayload('users', [...recipients, ''])"
+          />
+        </template>
+        <ValueField
+          v-if="asks.includes('title')"
+          :model-value="payload.title"
+          :label="t.flowBuilder.fields.messageTitle"
+          :steps="sources"
+          :step-fields="stepFields"
+          :disabled="disabled"
+          testid="fl-message-title"
+          @update:model-value="setNodeField('title', $event)"
+        />
+        <ValueField
+          v-if="asks.includes('message')"
+          :model-value="payload.message"
+          :label="t.flowBuilder.fields.message"
+          :steps="sources"
+          :step-fields="stepFields"
+          :disabled="disabled"
+          testid="fl-message"
+          @update:model-value="setPayload('message', $event)"
+        />
+        <label v-if="asks.includes('cite')" class="wf-check">
+          <Checkbox :model-value="cited" binary :disabled="disabled" input-id="fl-cite" data-testid="fl-cite" @update:model-value="setCited($event === true)" />
+          <span>{{ t.flowBuilder.fields.cite }} <span class="desk-muted wf-help">{{ t.flowBuilder.fields.citeHint }}</span></span>
+        </label>
+
+        <label v-if="asks.includes('doctype') || cited" class="wf-field" for="fl-doctype">
           <span>{{ t.flowBuilder.fields.doctype }}</span>
           <Select
             v-if="!doctypeIsToken"
@@ -234,7 +310,7 @@ function addCase(): void {
         </label>
 
         <ValueField
-          v-if="asks.includes('target')"
+          v-if="asks.includes('target') || cited"
           :model-value="payload.name"
           :label="t.flowBuilder.fields.target"
           :steps="sources"

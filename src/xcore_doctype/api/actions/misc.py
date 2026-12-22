@@ -36,6 +36,19 @@ class _MiscActions:
         return await self._run("doc.users.resolve", op)
 
 
+    @action("doc.notify")
+    async def doc_notify(self, payload: dict) -> dict:
+        """`{users, message, title?, doctype?, name?}` : écrire à des membres, au nom de l'appelant (la cloche ; voir `CollaborationService.notify`)."""
+
+        async def op(ctx: RequestContext) -> dict:
+            known = ("users", "message", "title", "doctype", "name")
+            if extra := sorted(k for k in payload if k not in known):
+                raise ValidationFailed(f"champs inconnus : {', '.join(extra)}")
+            return await self.collaboration.notify(ctx, **{k: payload.get(k) for k in known})
+
+        return await self._run("doc.notify", op)
+
+
     @action("doc.assign.many")
     async def doc_assign_many(self, payload: dict) -> dict:
         async def op(ctx: RequestContext) -> dict:

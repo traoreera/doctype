@@ -19,8 +19,9 @@ from tests.conftest import make_ctx
 from tests.unit.test_files import MemoryStore, _Log
 from xcore_doctype.features.files import files as F
 from xcore_doctype.features.collaboration import CollaborationService
-from xcore_doctype.security.directory import Person
-from xcore_doctype.document import DocumentService
+from xcore_doctype.features.tenant_doctypes import TenantDocTypeDefinitions
+from xcore_doctype.security.directory import Directory as BaseDirectory, Person
+from xcore_doctype.document import DocumentService, TenantDocumentProxy
 from xcore_doctype.core.errors import DocumentValidationError, NotFound, PermissionDenied, ValidationFailed
 from xcore_doctype.features.files.file_service import FileService
 from xcore_doctype.document.hooks import HookRegistry
@@ -48,12 +49,22 @@ MEMBERS = [Person("hana-id", "hana@acme.test"), Person("olga-id", "olga@acme.tes
            Person("awa-id", "awa@acme.test"), Person("admin-id", "admin@acme.test")]
 
 
-class Directory:
+class Directory(BaseDirectory):
     def __init__(self, people):
         self.people = people
 
     async def members(self, tenant_id):
         return self.people
+
+
+class Gone(BaseDirectory):
+    """Awa est désactivée : l'annuaire la connaît encore, elle n'est plus une destinataire."""
+
+    async def members(self, tenant_id):
+        return []
+
+    async def everyone(self, tenant_id):
+        return [Person("awa-id", "awa@acme.test", active=False)]
 
 
 class Notifier:
@@ -265,6 +276,34 @@ async def test_a_user_permission_is_checked_when_written(env):
     # Le client ne choisit pas l'identifiant comparé : le hook le recalcule depuis `member`.
     made = await env.docs.create(ADMIN, "User Permission", {"member": "awa@acme.test", "allow": "Warehouse", "for_value": "W1"})
     assert made["data"]["user"] == "awa-id"
+
+
+async def test_a_restriction_on_a_type_the_organisation_made_is_accepted_and_binds(env):
+    """Un DocType fait à l'écran est proposé par le formulaire : on le refusait. L'accepter n'a de sens que si la restriction borne vraiment."""
+    desk = TenantDocumentProxy(env.docs)
+    boss = make_ctx("acme", "hana-id", permissions=["system:system_settings:write", "system:user_permission:write"])
+    anyone = {"read": ["@authenticated"], "write": ["@authenticated"]}
+    site = {"schema_version": 1, "name": "Site", "module": "custom", "naming": "prompt", "permissions": anyone, "fields": [{"fieldname": "label", "fieldtype": "Text"}]}
+    visit = {"schema_version": 1, "name": "Visit", "module": "custom", "permissions": anyone,
+             "fields": [{"fieldname": "title", "fieldtype": "Text"}, {"fieldname": "site", "fieldtype": "Link", "options": "Site"}]}
+    for definition in (site, visit):
+        await TenantDocTypeDefinitions(env.docs).save(boss, definition)
+    for name in ("Nord", "Sud"):
+        await desk.create(boss, "Site", {"label": name}, name=name)
+        await desk.create(boss, "Visit", {"title": f"à {name}", "site": name})
+    await desk.create(boss, "User Permission", {"member": "awa-id", "allow": "Site", "for_value": "Nord", "applies_to": "Visit"})
+    seen = lambda ctx, doctype, field: titles(type("E", (), {"docs": desk}), ctx, doctype, field)  # noqa: E731
+    assert await seen(AWA, "Visit", "title") == ["à Nord"] and await seen(AWA, "Site", "label") == ["Nord", "Sud"]
+    await desk.create(boss, "User Permission", {"member": "awa-id", "allow": "Site", "for_value": "Nord"})
+    assert await seen(AWA, "Site", "label") == ["Nord"] and await seen(boss, "Site", "label") == ["Nord", "Sud"]
+    with pytest.raises(DocumentValidationError):  # la valeur se vérifie aussi pour ces types
+        await desk.create(boss, "User Permission", {"member": "awa-id", "allow": "Site", "for_value": "Est"})
+
+
+async def test_the_limits_of_a_deactivated_member_can_still_be_edited(db, tables):
+    env = _env(db, tables, Gone())
+    await seed_moves(env)
+    assert (await restrict(env, "awa@acme.test", "Warehouse", "W1"))["data"]["user"] == "awa-id"
 
 
 async def test_without_a_directory_the_member_is_the_identity(db, tables):

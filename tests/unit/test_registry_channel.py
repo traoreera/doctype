@@ -183,10 +183,12 @@ class TestChannel:
         # ses champs, pas ses permissions : la règle que ce test défend (on ne LIT pas les définitions compilées par le canal) tient.
         # `load_print_sources` / `register_print_source` (traoreera/doctype#61) DÉPOSENT le schéma d'un état imprimable, retiré avec
         # le plugin : un dépôt de plus, qui ne rend que le nom déposé.
+        # `localized_errors` / `translate_error` rendent une phrase d’erreur dans une langue (les catalogues `errors/`) : du texte, comme
+        # `translate` ; rien du registre n’en sort.
         assert public == {"load_dir", "load_workspaces", "load_reports", "load_print_templates", "load_print_sources", "register_print_source",
                           "load_extensions", "load_desk",
                           "load_translations", "declare_xflow", "unregister_owner", "settled", "has",
-                          "translate", "doctype_label", "languages"}
+                          "translate", "doctype_label", "languages", "localized_errors", "translate_error"}
 
 
 class TestLiveRegistry:

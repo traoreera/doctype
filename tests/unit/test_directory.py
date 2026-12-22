@@ -98,3 +98,12 @@ def test_a_person_is_shown_by_email_else_by_id_and_found_by_either():
     assert q.as_dict() == {"id": "u2", "email": None, "name": "u2"}
     assert p.matches("ada") and p.matches("U1") and p.matches("") and not p.matches("zed")
     assert q.matches("u2") and not q.matches("ada")
+
+
+async def test_a_deactivated_member_is_known_by_name_but_no_longer_addressed():
+    """xauth ne laisse plus entrer un membre désactivé : on ne s'adresse plus à lui, ses écrits portent encore son nom."""
+    d, calls = directory([{"users": [{"id": "u1", "email": "ada@acme.test", "active": True}, {"id": "u2", "email": "rita@acme.test", "active": False},
+                                     {"id": "u3", "email": "leo@acme.test"}]}])  # un xauth qui ne dit pas `active` : la personne l'est
+    assert [p.id for p in await d.members("acme")] == ["u1", "u3"]
+    assert [(p.id, p.active) for p in await d.everyone("acme")] == [("u1", True), ("u3", True), ("u2", False)]
+    assert len(calls) == 1  # un seul appel à xauth pour les deux lectures

@@ -22,14 +22,16 @@ from datetime import date
 from typing import Any
 from urllib.parse import quote
 
+from xcore_doctype.features.error_texts import localize_detail
 from xcore_doctype.features import aggregation
 from xcore_doctype.security.context import RequestContext
-from xcore_doctype.security.directory import Directory, NoDirectory, Person
+from xcore_doctype.security.directory import Directory, NoDirectory, Person, member_id
 from xcore_doctype.document import DocumentService
 from xcore_doctype.core.errors import DoctypeError, NotFound, PermissionDenied, ValidationFailed
 from xcore_doctype.features.files.file_service import FileService
 from xcore_doctype.features.files.files import ATTACHMENT_FIELD
-from xcore_doctype.features.notifications.notifier import NoNotifier, Notifier
+from xcore_doctype.features.notifications.notification_rules import may_write_rules
+from xcore_doctype.features.notifications.notifier import MESSAGE, NoNotifier, Notifier
 from xcore_doctype.security.permissions import Scope, scope_for, stored_kind
 from xcore_doctype.store.query import StoredDoc
 from xcore_doctype.features.tags import MAX_TAG, MAX_TAGS_PER_DOC, normalize_tag, supports_tags
@@ -42,6 +44,7 @@ MAX_MINE = 200
 MAX_PEOPLE = 20
 STATUSES = ("open", "done", "cancelled")
 _ID = re.compile(r"^[0-9a-f]{32}$")
+_BIDI = re.compile("[\u202a-\u202e\u2066-\u2069]")  # l'ordre d'affichage forcé : il retournerait la signature d'un message
 _CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")  # tout sauf la tabulation et les sauts de ligne
 
 
@@ -103,6 +106,9 @@ MAX_SHARES_PER_DOC = 100
 MAX_SHARED_WITH_ME = 200
 MAX_TAG_NAMES = 200  # documents d'une page de liste
 MAX_TAG_SUGGESTIONS = 100
+MAX_ADDRESSEES = 50
+MAX_MESSAGE = 2000
+MAX_MESSAGE_TITLE = 200
 # Une mention s'écrit @adresse@exemple.fr : seul un membre de l'organisation, désigné par son e-mail, est prévenu.
 _MENTION = re.compile(r"(?<![\w.+-])@([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})")
 
@@ -238,7 +244,7 @@ class CollaborationService:
             if who != ctx.owner_id:  # UNE notification pour le lot, pas une par document
                 n = f"{done} documents" if done > 1 else "1 document"
                 await self._notifier.notify(ctx.tenant_id, [who], title=f"{await self._author(ctx)} vous a assigné {n} ({self._label(doctype)})", message=_text(description, "description", limit=500, required=False), link="#/tasks", kind="ASSIGNMENT")
-        return {"results": results, "done": done, "failed": len(results) - done}
+        return {"results": localize_detail(self._docs.translations, ctx.language, results), "done": done, "failed": len(results) - done}
 
     # ── Étiquettes ────────────────────────────────────────────
     def _taggable(self, ctx: RequestContext, doctype: str, *, single: bool = False) -> Any:
@@ -354,7 +360,7 @@ class CollaborationService:
             except DoctypeError as e:
                 results.append({"name": name, "ok": False, "code": e.code, "message": e.message})
         done = sum(1 for r in results if r["ok"])
-        return {"results": results, "done": done, "failed": len(results) - done}
+        return {"results": localize_detail(self._docs.translations, ctx.language, results), "done": done, "failed": len(results) - done}
 
     # ── Partage (permissions.py) ──────────────────────────────
     def _shareable(self, ctx: RequestContext, doctype: str) -> Any:
@@ -458,8 +464,8 @@ class CollaborationService:
         return f"#/app/{quote(doctype, safe='')}/{quote(name, safe='')}"
 
     async def _author(self, ctx: RequestContext) -> str:
-        members = await self._members(ctx)
-        found = next((p for p in members or [] if p.id == ctx.owner_id), None)
+        people = await self._directory.everyone(ctx.tenant_id)
+        found = next((p for p in people or [] if p.id == ctx.owner_id), None)
         return found.label if found else ctx.owner_id
 
     async def _mentioned(self, ctx: RequestContext, doctype: str, name: str, text: str) -> None:
@@ -475,6 +481,44 @@ class CollaborationService:
             await self._notifier.notify(
                 ctx.tenant_id, ids, title=f"{await self._author(ctx)} vous a mentionné dans {self._label(doctype)} {name}", link=self._link(doctype, name), kind="MENTION"
             )
+
+    def can_message(self, ctx: RequestContext) -> bool:
+        """Peut-il écrire à un membre SANS document ? (`/notification-choices` répond par la même règle.)"""
+        return may_write_rules(self._docs, ctx)
+
+    async def notify(self, ctx: RequestContext, *, users: Any, message: Any, title: Any = None, doctype: Any = None, name: Any = None) -> dict[str, Any]:
+        """Écrire à des membres (`users` : identifiants ou e-mails) : la cloche, le temps réel et les canaux qui écoutent tout, comme une mention.
+
+        Avec un document, il suffit de LE LIRE et le lien y mène ; sans document, il faut `can_message` (on n'offre pas à chacun de quoi
+        faire sonner toute l'organisation). L'EXPÉDITEUR est écrit par le serveur, jamais par le client : dans le titre, ou en dernière
+        ligne quand le titre est choisi. À la différence des autres notifications, un échec remonte (502) : dire « envoyé » serait faux."""
+        about, doc = _text(doctype, "doctype", limit=255, required=False), _text(name, "name", limit=255, required=False)
+        self._docs._enter(ctx, "notify", about, doc)
+        if (about is None) != (doc is None):
+            raise ValidationFailed("doctype et name vont ensemble : le type ET le nom du document")
+        if about is not None and doc is not None:
+            await self._docs.get(ctx, about, doc)  # « introuvable » hors de son périmètre ; un réglage ou un type virtuel se cite aussi
+        elif not self.can_message(ctx):
+            raise DoctypeError("notify_reserved", "Écrire à quelqu'un sans partir d'un document est réservé aux administrateurs", status=403)
+        if not isinstance(users, list) or not 1 <= len(users) <= MAX_ADDRESSEES:
+            raise ValidationFailed(f"users : une liste de 1 à {MAX_ADDRESSEES} membres")
+        text, subject = _text(message, "message", limit=MAX_MESSAGE) or "", _text(title, "title", limit=MAX_MESSAGE_TITLE, required=False)
+        if _BIDI.search(text) or _BIDI.search(subject or ""):
+            raise ValidationFailed("Le message contient un caractère qui retourne le sens du texte")
+        sender = await self._author(ctx)
+        if subject:
+            signature = f"\n— {sender}"
+            if len(text) + len(signature) > MAX_MESSAGE:  # la cloche couperait la fin, donc la signature
+                raise ValidationFailed(f"message : {MAX_MESSAGE - len(signature)} caractères au plus avec un titre (la signature est ajoutée)")
+            text += signature
+        ids = list(dict.fromkeys([await self._assignee(ctx, u) for u in users]))
+        sent = await self._notifier.notify(
+            ctx.tenant_id, ids, title=" ".join(subject.split()) if subject else f"Message de {sender}", message=text,
+            link=self._link(about, doc) if about and doc else None, kind=MESSAGE,
+        )
+        if not sent:
+            raise DoctypeError("notification_not_sent", "La notification n'a pas pu être envoyée : personne n'a été prévenu. Réessayez dans un instant", status=502)
+        return {"sent": sent}
 
     async def update_assignment(self, ctx: RequestContext, assignment_id: Any, *, status: Any = None, description: Any = None, due_date: Any = None, **extra: Any) -> dict[str, Any]:
         """Termine, annule ou rouvre une assignation (l'assigné, ou qui peut écrire le document), ou en change la description / l'échéance (qui
@@ -575,14 +619,14 @@ class CollaborationService:
 
     async def resolve(self, ctx: RequestContext, ids: Any) -> dict[str, Any]:
         """De quoi AFFICHER des identifiants : `{id: {id, email, name}}`. Avec un annuaire, seuls les membres de l'organisation de l'appelant sont
-        connus (un identifiant d'une autre organisation est absent) ; sans annuaire, l'identifiant lui-même sert de nom."""
+        connus, ceux désactivés aussi (un identifiant d'une autre organisation est absent) ; sans annuaire, l'identifiant lui-même sert de nom."""
         self._docs._enter(ctx, "collab.users")
         if not isinstance(ids, (list, tuple)) or len(ids) > MAX_RESOLVE or not all(isinstance(i, str) and 0 < len(i) <= 255 for i in ids):
             raise ValidationFailed(f"ids : une liste d'au plus {MAX_RESOLVE} identifiants")
-        members = await self._members(ctx)
-        if members is None:
+        people = await self._directory.everyone(ctx.tenant_id)
+        if people is None:
             return {"items": {i: Person(i).as_dict() for i in ids}, "directory": False}
-        known = {p.id: p for p in members}
+        known = {p.id: p for p in people}
         return {"items": {i: known[i].as_dict() for i in ids if i in known}, "directory": True}
 
     async def _assignee(self, ctx: RequestContext, value: Any) -> str:
@@ -592,12 +636,12 @@ class CollaborationService:
         members = await self._members(ctx)
         if members is None:
             return who
-        if any(p.id == who for p in members):
-            return who
-        by_mail = [p for p in members if p.email and p.email.lower() == who.lower()]
-        if len(by_mail) == 1:
-            return by_mail[0].id
-        raise ValidationFailed(f"{who!r} n'est pas membre de cette organisation", code="unknown_user")
+        found = member_id(members, who)
+        if found is None:
+            left = member_id(await self._directory.everyone(ctx.tenant_id) or [], who) is not None
+            why = "est désactivé dans cette organisation" if left else "n'est pas membre de cette organisation"
+            raise ValidationFailed(f"{who!r} {why}", code="unknown_user")
+        return found
 
     # ── Pièces jointes ────────────────────────────────────────
     async def attach(self, ctx: RequestContext, doctype: str, name: str, *, content: bytes, filename: str | None, content_type: str | None) -> dict[str, Any]:

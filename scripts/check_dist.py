@@ -30,6 +30,7 @@ REQUIRED = [
     f"{PKG}/ui/dist/shared/vue.js",
     f"{PKG}/ui/dist/shared/sdk.js",
     f"{PKG}/plugin_dir/plugin.yaml",
+    f"{PKG}/translations/errors/en.yaml",
     f"{PKG}/plugin_dir/src/main.py",
     f"{PKG}/system_plugin_dir/src/main.py",
     *(f"{PKG}/platform/{name}/plugin.yaml" for name in ("xflow", "xlicense", "xpulse", "xprint")),

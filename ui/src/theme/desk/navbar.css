@@ -163,3 +163,57 @@ kbd {
   overflow-wrap: anywhere;
 }
 
+
+/* Le pied de la cloche : écrire à quelqu'un, quand on en a le droit. */
+.notif-foot {
+  padding-top: 0.5rem;
+}
+
+/* Une notification à l'écran ne déborde jamais d'un téléphone (PrimeVue la fait large de 25rem). */
+.p-toast {
+  max-width: calc(100vw - 2.5rem);
+}
+
+/* Ce qui arrive se pose sous l'en-tête ET sous la barre d'actions de la page : ni la cloche, ni « Enregistrer » ne sont couverts pendant
+   qu'on travaille. `.p-toast` devant : PrimeVue écrit `top` dans l'élément. */
+.p-toast.live-alerts {
+  top: calc(var(--desk-navbar-height) + 4.5rem) !important;
+}
+
+/* Les boutons y passent sous le titre (`narrow-screens.css`). */
+@media (max-width: 900px) {
+  .p-toast.live-alerts {
+    top: calc(var(--desk-navbar-height) + 6rem) !important;
+  }
+}
+
+.live-alert {
+  display: flex;
+  flex: 1;
+  align-items: flex-start;
+  gap: 0.625rem;
+  min-width: 0;
+}
+
+.live-alert > .pi {
+  margin-top: 0.15rem;
+}
+
+.live-alert-text {
+  display: grid;
+  flex: 1;
+  gap: 0.25rem;
+  justify-items: start;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.live-alert-text p {
+  margin: 0;
+  color: var(--p-text-color);
+  font-size: 0.8125rem;
+}
+
+.live-alert-text .p-button {
+  margin-top: 0.25rem;
+}

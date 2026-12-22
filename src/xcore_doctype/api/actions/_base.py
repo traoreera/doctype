@@ -12,6 +12,7 @@ HOOKS_SERVICE = "doctype_hooks"  # service exporté : `self.get_service("doctype
 SCOPES_SERVICE = "doctype_scopes"  # service exporté : les périmètres par utilisateur d'un plugin, `.register(plugin, "<plugin>.<nom>", coroutine)`
 GRANTS_SERVICE = "doctype_grants"  # service exporté : `self.get_service("doctype_grants").for_plugin(nom)`
 CHANNELS_SERVICE = "doctype_channels"  # service exporté : les canaux de notification des plugins (WhatsApp, SMS…), voir channels.py
+NOTIFIER_SERVICE = "doctype_notifier"  # service exporté : prévenir des membres (cloche), `await .notify(tenant, [id ou e-mail], title=…, link=…)`
 JOBS_SERVICE = "doctype_jobs"  # service exporté : tâches de fond avec reprise, `.register(plugin, tâche, coroutine)` puis `await .enqueue(tenant, "<plugin>.<tâche>", payload, key=…)`
 PRINT_SERVICE = "doctype_print"  # service exporté : imprimer un ÉTAT (des données qui ne sont pas un document), `.as_request(request)` ou `.system(tenant, raison)`
 WRITER_SERVICE = "doctype_writer"  # service exporté : écriture des plugins, `.as_request(request)` (bouton) ou `.system(plugin, tenant, raison)` (tâche)

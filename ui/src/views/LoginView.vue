@@ -72,6 +72,7 @@ async function handle(out: LoginOutcome): Promise<void> {
     if (!invite) return void router.replace({ name: 'onboarding' })
     const joined = await session.setupJoin(invite)
     if (joined.status === 'ok') return void (await router.replace('/'))
+    step.value = 'credentials' // le code de double authentification a servi : le redemander ne mènerait nulle part
     error.value = joined.status === 'error' ? joined.message : t.login.onboarding.failed
     return
   }
@@ -102,9 +103,7 @@ async function submitMfa(): Promise<void> {
   error.value = null
   busy.value = true
   try {
-    const out = await session.verifyMfa(code.value.trim())
-    if (out.status === 'ok') return await done()
-    error.value = out.status === 'error' ? out.message : t.login.mfaInvalid
+    await handle(await session.verifyMfa(code.value.trim()))
   } finally {
     busy.value = false
   }

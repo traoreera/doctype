@@ -1,6 +1,6 @@
 import type { MenuItem } from 'primevue/menuitem'
 import { useConfirm } from 'primevue/useconfirm'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useNotify } from '@/composables/useNotify'
 import { t } from '@/i18n'
@@ -24,6 +24,12 @@ export function useMoreMenu(page: FormState, rights: FormRights, { extActions, r
 
   /** Le dialogue d'impression est ouvert. */
   const printing = ref(false)
+
+  /** Prévenir quelqu'un de CE document : la fenêtre est ouverte. Elle se referme quand la fiche en montre un autre. */
+  const notifying = ref(false)
+  watch([() => props.doctype, () => record.value?.name], () => (notifying.value = false)) // deux sources : un tableau rendu par UNE source serait neuf à chaque relecture
+  /** Un document enregistré, qu'un membre peut ouvrir : ni un réglage (aucune fiche à citer), ni un document qui n'existe pas encore. */
+  const canNotify = computed(() => !!record.value && record.value.version > 0 && !props.embedded && !!meta.value && !meta.value.single)
 
   function duplicate(): void {
     const current = record.value
@@ -67,6 +73,7 @@ export function useMoreMenu(page: FormState, rights: FormRights, { extActions, r
     if (canPrint.value) {
       out.push({ label: t.printBuilder.menu, icon: 'pi pi-file-edit', testid: 'print-customize', command: () => void router.push({ name: 'print-builder', params: { doctype: props.doctype } }) })
     }
+    if (canNotify.value) out.push({ label: t.messages.notifyMenu, icon: 'pi pi-megaphone', testid: 'notify-someone', command: () => (notifying.value = true) })
     if (canRename.value) out.push({ label: t.form.rename, icon: 'pi pi-pencil', testid: 'rename', command: openRename })
     if (canDuplicate.value) out.push({ label: t.form.duplicate, icon: 'pi pi-clone', testid: 'duplicate', command: duplicate })
     // « Personnaliser » : le Form Builder, une page (onglets, sections, champs à glisser), à la manière de Frappe.
@@ -88,5 +95,5 @@ export function useMoreMenu(page: FormState, rights: FormRights, { extActions, r
     return ext.length && out.length ? [...ext, { separator: true } as FormMenuItem, ...out] : [...ext, ...out]
   })
 
-  return { moreItems, printing }
+  return { moreItems, printing, canNotify, notifying }
 }

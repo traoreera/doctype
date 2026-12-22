@@ -8,7 +8,7 @@ import Select from 'primevue/select'
 import Textarea from 'primevue/textarea'
 import { computed, ref, watch } from 'vue'
 import { t } from '@/i18n'
-import { FIELD_GROUPS, optionsKind, typedDefault, type DevField } from '@/lib/doctypebuilder'
+import { FIELD_GROUPS, PICKERS_WITH_TYPE, optionsKind, pickersFor, typedDefault, type DevField } from '@/lib/doctypebuilder'
 import type { Nudge } from '@/lib/formbuilder'
 import type { FieldType } from '@/lib/types'
 
@@ -48,6 +48,13 @@ const typeOptions = computed(() =>
 const kind = computed(() => optionsKind(props.field.fieldtype))
 const str = (key: string): string => (typeof props.field[key] === 'string' ? (props.field[key] as string) : '')
 const bool = (key: string): boolean => props.field[key] === true
+/** Les aides à la saisie que le schéma admet pour ce champ, et si l'une d'elles a besoin du champ qui dit le type. */
+const pickers = computed(() => pickersFor(props.field.fieldtype, props.istable === true).map((value) => ({ value, label: t.devBuilder.pickers[value] })))
+/** Une autre aide repart de zéro ; revalider la même (la liste émet quand même) garde ses réglages. */
+function setPicker(kind: string | null): void {
+  if ((kind ?? '') !== str('picker')) emit('patch', { picker: kind ?? '', picker_from: '', picker_types: [] })
+}
+const pickerNeedsType = computed(() => (PICKERS_WITH_TYPE as readonly string[]).includes(str('picker')))
 
 // Le nom technique se tape librement et ne s'applique qu'à la validation (Entrée, sortie du champ) : chaque frappe renommerait partout.
 const nameDraft = ref(props.field.fieldname)
@@ -195,6 +202,15 @@ const FLAGS: { key: string; label: () => string; childOk?: false }[] = [
     <label v-if="field.fieldtype === 'Rating'" class="wf-field" for="dev-stars">
       <span>{{ t.devBuilder.stars }}</span>
       <InputNumber input-id="dev-stars" :model-value="typeof field.stars === 'number' ? field.stars : null" :min="1" :max="10" size="small" @update:model-value="emit('patch', { stars: $event ?? undefined })" />
+    </label>
+    <label v-if="pickers.length" class="wf-field" for="dev-picker">
+      <span>{{ t.devBuilder.picker }}</span>
+      <Select label-id="dev-picker" :model-value="str('picker') || null" :options="pickers" option-label="label" option-value="value" show-clear size="small" :placeholder="t.devBuilder.pickerNone" data-testid="dev-picker" @update:model-value="setPicker" />
+    </label>
+    <label v-if="pickerNeedsType" class="wf-field" for="dev-picker-from">
+      <span>{{ t.devBuilder.pickerFrom }}</span>
+      <Select label-id="dev-picker-from" :model-value="str('picker_from') || null" :options="siblings" size="small" data-testid="dev-picker-from" @update:model-value="emit('patch', { picker_from: $event ?? '' })" />
+      <span class="desk-muted wf-help">{{ t.devBuilder.pickerFromHint }}</span>
     </label>
 
     <details class="fb-fold" open>

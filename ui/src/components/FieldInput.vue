@@ -10,6 +10,7 @@ import DatetimeInput from '@/components/DatetimeInput.vue'
 import FileField from '@/components/FileField.vue'
 import SecretField from '@/components/SecretField.vue'
 import LinkField from '@/components/LinkField.vue'
+import { pickerComponent } from '@/components/pickers'
 import { allowedDocstatus } from '@/lib/docstatus'
 import { canonicalDecimal, normalizeDecimal } from '@/lib/decimal'
 import { formatDuration, parseDuration } from '@/lib/duration'
@@ -28,10 +29,14 @@ const props = defineProps<{
   dynamicTarget?: string | null
   /** Link : les documents proposés (D29), `$champ` déjà résolu par le conteneur. */
   linkFilters?: Record<string, unknown> | null
+  /** `picker_from` : le type de document choisi à côté, lu par le conteneur (`lib/pickers.pickerTarget`). */
+  pickerTarget?: string | null
 }>()
 const emit = defineEmits<{ 'update:modelValue': [value: unknown] }>()
 
 const set = (v: unknown) => emit('update:modelValue', v)
+/** Une aide à la saisie (`picker`) remplace la zone de texte ; elle écrit la même valeur. */
+const picker = computed(() => (props.field.fieldtype === 'Text' || props.field.fieldtype === 'LongText' ? pickerComponent(props.field.picker) : null))
 // Le champ Nombre de PrimeVue n'émet `update:modelValue` qu'au blur, à Tab ou à Entrée ; pendant la frappe il n'émet que `input`.
 // Sans lui, une condition `depends_on` sur un nombre ne réagirait pas à la frappe et Ctrl+S enverrait l'ancienne valeur.
 // Une option de Select se CHOISIT par sa valeur et se LIT par son libellé (traduit par le serveur, `option_labels`).
@@ -90,8 +95,10 @@ const asColor = computed(() => (typeof props.modelValue === 'string' && /^#[0-9a
 </script>
 
 <template>
+  <component :is="picker" v-if="picker" :field="field" :model-value="modelValue" :input-id="inputId" :invalid="invalid" :doctype="doctype" :target="pickerTarget" @update:model-value="set" />
+
   <InputText
-    v-if="field.fieldtype === 'Text'"
+    v-else-if="field.fieldtype === 'Text'"
     :id="inputId"
     :model-value="asText"
     :invalid="invalid"

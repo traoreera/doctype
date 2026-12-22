@@ -8,7 +8,7 @@ title_field: rule_name
 fields:
   - { fieldname: rule_name, label: Nom de la règle, fieldtype: Text, required: true, in_list_view: true }
   - { fieldname: enabled, label: Active, fieldtype: Boolean, default: true, in_list_view: true }
-  - { fieldname: report, label: Rapport de l'application, fieldtype: Text, required: true, in_list_view: true }
+  - { fieldname: report, label: Rapport de l'application, fieldtype: Text, picker: report, required: true, in_list_view: true }
   - { fieldname: recipients, label: Destinataires (e-mails), fieldtype: LongText, required: true }
   - { fieldname: filters, label: Filtres du rapport, fieldtype: JSON }
   - { fieldname: subject, label: Objet, fieldtype: Text }

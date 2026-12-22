@@ -11,7 +11,7 @@ import { useLinks } from '@/stores/links'
 import { useMeta } from '@/stores/meta'
 
 /** `statuses` : les seuls états de la cible que le lien admet (`target_status`, voir `allowedDocstatus`) ; l'autocomplétion ne propose qu'eux. */
-const props = defineProps<{ modelValue: unknown; target: string; inputId?: string; invalid?: boolean; readonly?: boolean; statuses?: number[] | null; filters?: Record<string, unknown> | null }>()
+const props = defineProps<{ modelValue: unknown; target: string; inputId?: string; invalid?: boolean; readonly?: boolean; statuses?: number[] | null; filters?: Record<string, unknown> | null; /** Choisir seulement : pas de « + » pour créer le document cherché. */ pickOnly?: boolean }>()
 const emit = defineEmits<{ 'update:modelValue': [value: string | null] }>()
 
 interface Option {
@@ -47,7 +47,7 @@ watch(
 const targetMeta = ref<DocTypeMeta | null>(null)
 const typed = ref('')
 const creating = ref(false)
-const canCreate = computed(() => !!targetMeta.value && targetMeta.value.rights?.create !== undefined && targetMeta.value.rights.create !== 'none' && !targetMeta.value.single && !targetMeta.value.virtual)
+const canCreate = computed(() => !props.pickOnly && !!targetMeta.value && targetMeta.value.rights?.create !== undefined && targetMeta.value.rights.create !== 'none' && !targetMeta.value.single && !targetMeta.value.virtual)
 const quick = computed(() => !!targetMeta.value && quickEntryFields(targetMeta.value) !== null)
 const label = computed(() => targetMeta.value?.label ?? props.target)
 /** Combien de boutons dans le champ (ouvrir, créer) : le champ réserve leur place à droite. */

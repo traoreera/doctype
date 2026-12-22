@@ -1,0 +1,14 @@
+# Les écrans de xlicense sont écrits en français ; ses OPTIONS sont des codes anglais (stockés, comparés) : voici leurs libellés. En
+# contexte (« Type|texte ») : le moteur réunit les catalogues de tous les plugins, et ces mots courts ont ailleurs un autre genre.
+context:
+  "License|trial": Essai
+  "License|active": Active
+  "License|suspended": Suspendue
+  "License|expired": Expirée
+  "License|revoked": Révoquée
+  "Module|month": Par mois
+  "Module|year": Par an
+  "Module|once": Une fois
+  "Tenant Module|free": Gratuit
+  "Tenant Module|paid": Payé
+  "Tenant Module|granted": Accordé

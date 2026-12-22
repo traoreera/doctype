@@ -8,7 +8,7 @@
  * pas (hooks, permissions, workflow, vues…) voyage tel quel : on ne perd rien d'un type existant en le modifiant ici.
  */
 import { fromLayout, placed, toLayout, unplace, type Board } from './formbuilder'
-import type { FieldType, LayoutSection } from './types'
+import type { FieldType, LayoutSection, PickerKind } from './types'
 
 /** Un champ tel qu'il s'écrit dans le YAML : les clés absentes prennent leur valeur par défaut. */
 export interface DevField {
@@ -110,13 +110,22 @@ export function patchField(def: DevDefinition, name: string, patch: Record<strin
   }
 }
 
-/** Change le type d'un champ : les propriétés propres à l'ancien type (options, décimales, étoiles, format) partent avec lui. */
+/** Les aides à la saisie qui ont besoin d'un champ voisin disant le type de document (`picker_from`). */
+export const PICKERS_WITH_TYPE = ['field', 'condition', 'template'] as const satisfies readonly PickerKind[]
+/** Les aides que le schéma admet : du texte seulement, `template` seul sur un texte long, et dans une ligne `doctype` et `member` seuls. */
+export function pickersFor(type: FieldType, istable: boolean): PickerKind[] {
+  if (type === 'LongText') return istable ? [] : ['template']
+  if (type !== 'Text') return []
+  return istable ? ['doctype', 'member'] : ['doctype', 'field', 'member', 'condition', 'template', 'channel', 'report']
+}
+
+/** Change le type d'un champ : les propriétés propres à l'ancien type (options, décimales, étoiles, format, aide à la saisie) partent avec lui. */
 export function retypeField(def: DevDefinition, name: string, fieldtype: FieldType): DevDefinition {
   return {
     ...def,
     fields: def.fields.map((f) => {
       if (f.fieldname !== name || f.fieldtype === fieldtype) return f
-      const { options: _o, decimals: _d, stars: _s, format: _f, default: _def, ...rest } = f
+      const { options: _o, decimals: _d, stars: _s, format: _f, default: _def, picker: _p, picker_from: _pf, picker_types: _pt, ...rest } = f
       const out: DevField = { ...rest, fieldtype }
       if (fieldtype === 'Select') out.options = ['Option 1', 'Option 2']
       if (fieldtype === 'Decimal' || fieldtype === 'Currency') out.decimals = 2
@@ -125,7 +134,7 @@ export function retypeField(def: DevDefinition, name: string, fieldtype: FieldTy
   }
 }
 
-/** Renomme un champ PARTOUT où le type le cite : disposition, champ titre, champ qui nomme, `fetch_from` et `options` d'un DynamicLink. */
+/** Renomme un champ PARTOUT où le type le cite : disposition, champ titre, champ qui nomme, `fetch_from`, `picker_from` et `options` d'un DynamicLink. */
 export function renameField(def: DevDefinition, board: Board, from: string, to: string): { def: DevDefinition; board: Board } | null {
   if (!to || to === from || def.fields.some((f) => f.fieldname === to) || !/^[a-z][a-z0-9_]{0,62}$/.test(to)) return null
   const swap = (v: unknown) => (v === from ? to : v)
@@ -133,6 +142,7 @@ export function renameField(def: DevDefinition, board: Board, from: string, to: 
     const out: DevField = { ...f, fieldname: swap(f.fieldname) as string }
     if (typeof f.fetch_from === 'string' && f.fetch_from.startsWith(`${from}.`)) out.fetch_from = `${to}.${f.fetch_from.slice(from.length + 1)}`
     if (f.fieldtype === 'DynamicLink') out.options = swap(f.options)
+    if (f.picker_from) out.picker_from = swap(f.picker_from)
     return out
   })
   const naming = def.naming && typeof def.naming === 'object' && 'field' in def.naming ? { field: swap(def.naming.field) as string } : def.naming

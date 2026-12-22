@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any, Mapping, Sequence
 from pydantic import TypeAdapter, ValidationError
 from xcore_doctype.features.dashboards import MAX_BLOCKS, DashboardBlock, check_measured
-from xcore_doctype.core.errors import ValidationFailed
+from xcore_doctype.core.errors import ValidationFailed, said
 
 from xcore_doctype.features.overrides._common import check_size
 
@@ -33,7 +33,7 @@ def validate_dashboard_override(compiled: Any, config: object) -> dict[str, Any]
     try:
         blocks = _DASHBOARD.validate_python(raw)
     except ValidationError as e:
-        shown = "; ".join(f"blocs.{'.'.join(str(x) for x in err['loc'])}: {err['msg']}" for err in e.errors()[:5])
+        shown = "; ".join(f"blocs.{'.'.join(str(x) for x in err['loc'])}: {said(err)}" for err in e.errors()[:5])
         raise ValidationFailed(f"habillage de tableau de bord invalide : {shown}") from e
     name = compiled.definition.name
     problems: list[str] = []

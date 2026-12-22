@@ -30,6 +30,7 @@ from collections import Counter
 from datetime import UTC, date, datetime
 from typing import TYPE_CHECKING, Any
 
+from xcore_doctype.features.error_texts import localize_detail
 from xcore_doctype.core.decimals import canonical
 from xcore_doctype.core.errors import DoctypeError, FieldNotWritable, ValidationFailed
 from xcore_doctype.features.overrides import KIND_FORM
@@ -300,7 +301,7 @@ async def import_csv(documents: "DocumentService", ctx: "RequestContext", doctyp
             documents._log.error("import row failed", doctype=doctype, row=number, error=repr(e))
             results.append({"row": number, "ok": False, "code": "internal_error", "message": "Erreur interne"})
     done = sum(1 for r in results if r["ok"])
-    return {"results": results, "done": done, "failed": len(results) - done}
+    return {"results": localize_detail(documents.translations, ctx.language, results), "done": done, "failed": len(results) - done}
 
 
 async def _organisation_labels(documents: "DocumentService", ctx: "RequestContext", doctype: str) -> dict[str, str]:

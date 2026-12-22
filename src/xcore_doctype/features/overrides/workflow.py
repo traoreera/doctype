@@ -6,7 +6,7 @@ import re
 from typing import Any, Mapping, Sequence
 from pydantic import ValidationError
 from xcore_doctype.core.builder import NO_WORKFLOW_RULES, WorkflowRules
-from xcore_doctype.core.errors import ValidationFailed
+from xcore_doctype.core.errors import ValidationFailed, said
 from xcore_doctype.core.expr import ExprError, compile_expr, referenced_fields
 from xcore_doctype.core.schema import DECIMAL_TYPES, FLOW_NAME
 
@@ -162,7 +162,7 @@ def _validate_additions(compiled: Any, raw_states: Any, raw_added: Any) -> tuple
         try:
             st = WorkflowState.model_validate(raw)
         except ValidationError as e:
-            problems += [f"état ajouté {i + 1} : {err['msg']}" for err in e.errors()[:3]]
+            problems += [f"état ajouté {i + 1} : {said(err)}" for err in e.errors()[:3]]
             continue
         if st.docstatus != "draft" and not compiled.definition.submittable:
             problems.append(f"état {st.name!r} : un état soumis ou annulé demande un type soumettable")
@@ -176,7 +176,7 @@ def _validate_additions(compiled: Any, raw_states: Any, raw_added: Any) -> tuple
         try:
             t = WorkflowTransition.model_validate(raw)
         except ValidationError as e:
-            problems += [f"transition ajoutée {i + 1} : {'.'.join(str(x) for x in err['loc'])} {err['msg']}" for err in e.errors()[:3]]
+            problems += [f"transition ajoutée {i + 1} : {'.'.join(str(x) for x in err['loc'])} {said(err)}" for err in e.errors()[:3]]
             continue
         if t.grant is None:
             problems.append(f"{t.action} : choisissez le droit qui ouvre cette transition")
@@ -193,7 +193,7 @@ def _validate_additions(compiled: Any, raw_states: Any, raw_added: Any) -> tuple
     try:
         _merged_workflow(compiled, states, added)
     except (ValueError, ValidationError) as e:
-        shown = "; ".join(err["msg"] for err in e.errors()[:3]) if isinstance(e, ValidationError) else str(e)
+        shown = "; ".join(said(err) for err in e.errors()[:3]) if isinstance(e, ValidationError) else str(e)
         raise ValidationFailed(f"habillage d'automate invalide : {shown}", code="invalid_workflow_addition") from None
     return states, added
 

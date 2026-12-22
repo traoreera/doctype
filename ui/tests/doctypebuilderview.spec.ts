@@ -3,11 +3,13 @@ import { createPinia } from 'pinia'
 import Checkbox from 'primevue/checkbox'
 import PrimeVue from 'primevue/config'
 import ToastService from 'primevue/toastservice'
+import Select from 'primevue/select'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { ApiError } from '@/lib/api'
 import type { DevDefinition } from '@/lib/doctypebuilder'
 import { SERVICES } from '@/lib/services'
+import DevFieldPanel from '@/components/formbuilder/DevFieldPanel.vue'
 import DoctypeBuilderView from '@/views/DoctypeBuilderView.vue'
 
 const downloads = vi.hoisted(() => [] as { name: string; text: string }[])
@@ -130,4 +132,21 @@ describe('le constructeur de DocTypes (mode développeur)', () => {
     expect(q('dev-error')?.textContent).toContain('developer_mode: true')
     expect(q('dev-check')).toBeNull()
   })
+})
+
+it('un champ texte choisit son aide à la saisie, et le champ du type quand elle en a besoin', async () => {
+  const panel = mount(DevFieldPanel, { attachTo: document.body, props: { field: { fieldname: 'watched', fieldtype: 'Text' }, siblings: ['kind'], doctypes: [] } as never, global: { plugins: [PrimeVue] } })
+  wrapper = panel as unknown as VueWrapper
+  const select = (id: string) => panel.findAllComponents(Select).find((c) => c.attributes('data-testid') === id)
+  expect(select('dev-picker-from')).toBeUndefined()
+  select('dev-picker')!.vm.$emit('update:modelValue', 'field')
+  expect(panel.emitted('patch')!.at(-1)).toEqual([{ picker: 'field', picker_from: '', picker_types: [] }])
+  await panel.setProps({ field: { fieldname: 'watched', fieldtype: 'Text', picker: 'field' } } as never)
+  const before = panel.emitted('patch')!.length
+  select('dev-picker')!.vm.$emit('update:modelValue', 'field') // revalider la même aide garde le champ du type et les types proposés
+  expect(panel.emitted('patch')).toHaveLength(before)
+  select('dev-picker-from')!.vm.$emit('update:modelValue', 'kind')
+  expect(panel.emitted('patch')!.at(-1)).toEqual([{ picker_from: 'kind' }])
+  await panel.setProps({ field: { fieldname: 'n', fieldtype: 'Int' } } as never)
+  expect(select('dev-picker')).toBeUndefined()
 })

@@ -110,7 +110,7 @@ class DocumentWriter:
         found = await self._svc.list(self._ctx, doctype, filters={unique: data[unique]}, limit=1)
         if not found["items"]:
             # La valeur est prise par un document que CET appelant ne lit pas : on ne le lui montre pas.
-            raise NotFound("document_not_found", f"{doctype} : la valeur {unique} existe déjà hors de votre périmètre")
+            raise NotFound("document_not_found", f"{doctype} : la valeur du champ {unique} existe déjà hors de votre périmètre")
         return found["items"][0], False
 
     async def update(self, doctype: str, name: str, data: Any, version: Any) -> dict[str, Any]:

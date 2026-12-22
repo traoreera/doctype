@@ -28,7 +28,7 @@ from pydantic import (
 
 from xcore_doctype.core import fieldtypes
 from xcore_doctype.core.decimals import canonical
-from xcore_doctype.core.errors import ValidationFailed
+from xcore_doctype.core.errors import ValidationFailed, said
 from xcore_doctype.core.expr import ExprError, Node, compile_expr, evaluate, referenced_fields
 from xcore_doctype.core.schema import DECIMAL_TYPES, MAX_TABLE_ROWS, PARENT_PREFIX, TODAY, DocTypeDef, FieldDef
 from xcore_doctype.security.sealing import kept
@@ -115,7 +115,7 @@ def checked_value(field: FieldDef, value: Any) -> Any:
     try:
         return TypeAdapter(python_type(field)).validate_python(value)
     except ValidationError as e:
-        raise ValueError(" ; ".join(error["msg"].removeprefix("Value error, ") for error in _errors(e))) from None
+        raise ValueError(" ; ".join(error["msg"] for error in _errors(e))) from None
 
 
 def resting_value(field: FieldDef) -> Any:
@@ -595,6 +595,6 @@ def _tag_filter(value: Any) -> Any:
 def _errors(e: ValidationError) -> list[dict[str, str]]:
     # Ni `input` ni `ctx` : une valeur refusée peut être sensible.
     return [
-        {"field": ".".join(str(p) for p in err["loc"]), "msg": err["msg"], "type": err["type"]}
+        {"field": ".".join(str(p) for p in err["loc"]), "msg": said(err), "type": err["type"]}
         for err in e.errors(include_url=False, include_input=False, include_context=False)
     ]

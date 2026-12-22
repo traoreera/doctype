@@ -3,6 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import PrimeVue from 'primevue/config'
 import ConfirmationService from 'primevue/confirmationservice'
 import { ConfirmationEventBus } from 'primevue'
+import ToastEventBus from 'primevue/toasteventbus'
 import ToastService from 'primevue/toastservice'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
@@ -12,6 +13,7 @@ import PermissionsCatalog from '@/components/admin/PermissionsCatalog.vue'
 import PlatformAccounts from '@/components/admin/PlatformAccounts.vue'
 import UsersSettings from '@/components/admin/UsersSettings.vue'
 import NotificationsMenu from '@/components/NotificationsMenu.vue'
+import { t } from '@/i18n'
 import { ApiError } from '@/lib/api'
 import { SERVICES } from '@/lib/services'
 import { decodeEntities, safeTarget, useNotifications } from '@/stores/notifications'
@@ -93,13 +95,68 @@ describe('Mon compte : la suite', () => {
     expect(none.find('[data-testid="linked-none"]').exists()).toBe(true)
   })
 
-  it('les invitations reçues mènent à l’écran d’invitation avec leur jeton', async () => {
+  describe('lier un fournisseur', () => {
+    const transport = { request: async () => ({ status: 200, json: { providers: ['github', 'microsoft'] } }) }
+    const page = async (auth: Api, at = '/settings/~account') => {
+      const r = router()
+      await r.push(at)
+      const services = provide(auth)
+      Object.assign(services[SERVICES as symbol] as object, { transport })
+      const w = mount(AccountSettings as never, { attachTo: document.body, global: { plugins: [PrimeVue, ToastService, ConfirmationService, createPinia(), r], provide: services } }) as unknown as VueWrapper
+      await flushPromises()
+      return { w, r }
+    }
+
+    it('propose ceux qui ne le sont pas encore, et part chez le fournisseur en demandant à revenir ici', async () => {
+      const linkedAccounts = async () => [{ provider: 'github', provider_email: null, provider_name: null, provider_avatar: null, linked_at: '2026-10-01T00:00:00Z' }]
+      const linkProviderUrl = vi.fn(async () => 'https://login.test/')
+      const leave = vi.spyOn(globalThis.location, 'assign').mockImplementation(() => undefined)
+      const { w } = await page(base({ linkedAccounts, linkProviderUrl }))
+      expect(w.find('[data-testid="link-github"]').exists()).toBe(false)
+      await click(w, 'link-microsoft')
+      expect(linkProviderUrl).toHaveBeenCalledWith('microsoft', `${globalThis.location.origin}${globalThis.location.pathname}#/settings/~account`)
+      expect(leave).toHaveBeenCalledWith('https://login.test/')
+    })
+
+    it('renoncer chez le fournisseur n’est pas annoncé comme un échec', async () => {
+      const seen: { severity?: string; summary?: string }[] = []
+      const on = (m: { severity?: string; summary?: string }) => seen.push(m)
+      ToastEventBus.on('add', on)
+      const { r } = await page(base(), '/settings/~account?error=oauth_cancelled&app_state=x')
+      ToastEventBus.off('add', on)
+      expect(seen.map((m) => [m.severity, m.summary])).toEqual([['info', t.admin.account.linkCancelled]])
+      expect(r.currentRoute.value.fullPath).toBe('/settings/~account')
+    })
+
+    it.each([
+      ['success=true&provider=github', 'est lié'],
+      ['error=oauth_callback_failed', 'n’a pas abouti'],
+    ])('au retour (%s), le résultat se dit une fois et quitte l’adresse', async (query, said) => {
+      const seen: string[] = []
+      ToastEventBus.on('add', (m: { detail?: string; summary?: string }) => seen.push(`${m.summary ?? ''} ${m.detail ?? ''}`))
+      const { r } = await page(base(), `/settings/~account?${query}`)
+      expect(seen.join()).toContain(said)
+      expect(r.currentRoute.value.fullPath).toBe('/settings/~account')
+    })
+  })
+
+  it('les invitations reçues mènent à l’écran d’invitation quand le serveur rend encore leur jeton (ancien xauth)', async () => {
     const myInvites = async () => [{ id: 'i1', tenant_id: 't-9', tenant_name: 'Acme Corp', email: 'me@acme.test', token: 'tok-9', role_id: null, expires_at: '2026-10-30T00:00:00Z', used_at: null, is_active: true, invited_by: 'u-x' }]
     const w = setup(AccountSettings, base({ myInvites }))
     await flushPromises()
     const row = w.find('[data-testid="received-invite"]')
     expect(row.text()).toContain('Acme Corp')
     expect(row.find('[data-testid="received-invite-open"]').attributes('href')).toBe('/invite?token=tok-9')
+  })
+
+  it('sans jeton (il ne prouve l’adresse que s’il vient du lien reçu), dit d’ouvrir ce lien, et n’en propose pas un mort', async () => {
+    const myInvites = async () => [{ id: 'i1', tenant_id: 't-9', tenant_name: 'Acme Corp', email: 'me@acme.test', role_id: null, expires_at: '2026-10-30T00:00:00Z', used_at: null, is_active: true, invited_by: 'u-x' }]
+    const w = setup(AccountSettings, base({ myInvites }))
+    await flushPromises()
+    const row = w.find('[data-testid="received-invite"]')
+    expect(row.text()).toContain('Acme Corp')
+    expect(row.text()).toContain('ouvrez le lien d’invitation')
+    expect(row.find('a').exists()).toBe(false)
   })
 
   it('une panne des comptes liés ou des invitations n’empêche pas le reste de s’afficher', async () => {

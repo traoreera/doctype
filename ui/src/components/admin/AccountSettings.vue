@@ -5,11 +5,14 @@ import InputText from 'primevue/inputtext'
 import Message from 'primevue/message'
 import Password from 'primevue/password'
 import { computed, onMounted, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useAuth } from '@/composables/useAuth'
 import { describeError, useNotify } from '@/composables/useNotify'
 import { t } from '@/i18n'
 import { relativeTime } from '@/lib/format'
+import { useHost } from '@/lib/host'
 import type { AuthSession, AuthUser, LinkedAccount, MfaSetup, ReceivedInvite } from '@/lib/xauth'
+import { useSession } from '@/stores/session'
 
 /**
  * Mon compte (xauth) : mon adresse, mon mot de passe, la double authentification et mes sessions ouvertes. Chacun ne touche qu'à SON compte :
@@ -17,10 +20,15 @@ import type { AuthSession, AuthUser, LinkedAccount, MfaSetup, ReceivedInvite } f
  */
 const auth = useAuth()
 const notify = useNotify()
+const session = useSession()
+const host = useHost()
+const route = useRoute()
+const router = useRouter()
 const me = ref<AuthUser | null>(null)
 const sessions = ref<AuthSession[]>([])
 const failure = ref<string | null>(null)
 const linked = ref<LinkedAccount[]>([])
+const providers = ref<string[]>([])
 const received = ref<ReceivedInvite[]>([])
 
 /** Ce qui est accessoire (comptes liés, invitations) ne doit jamais empêcher d'afficher le reste : une panne ici donne une liste vide. */
@@ -39,9 +47,16 @@ async function load(): Promise<void> {
   } catch (e) {
     failure.value = describeError(e)
   }
-  ;[linked.value, received.value] = await Promise.all([soft(() => auth.linkedAccounts()), soft(() => auth.myInvites())])
+  ;[linked.value, received.value, providers.value] = await Promise.all([
+    soft(() => auth.linkedAccounts()),
+    soft(() => auth.myInvites()),
+    soft(() => session.oauthProviders()),
+  ])
 }
-onMounted(load)
+onMounted(() => {
+  void load()
+  void greetReturn()
+})
 
 // ── Mot de passe ──────────────────────────────────────────
 const pw = ref({ current: '', next: '', confirm: '', otp: '' })
@@ -80,6 +95,32 @@ async function setPassword(): Promise<void> {
   } finally {
     pwBusy.value = false
   }
+}
+
+// ── Comptes externes ──────────────────────────────────────
+const LINK_ROUTE = '/settings/~account'
+/** Ce qui reste à lier. En bureau, rien : le retour du fournisseur n'y connaît que la connexion. */
+const linkable = computed(() => (session.oauthReturnTo(LINK_ROUTE) ? providers.value.filter((p) => !linked.value.some((a) => a.provider === p)) : []))
+const linkedNote = computed(() => (!providers.value.length ? t.admin.account.linkedOff : session.oauthReturnTo(LINK_ROUTE) ? '' : t.admin.account.linkedWeb))
+
+async function link(provider: string): Promise<void> {
+  const back = session.oauthReturnTo(LINK_ROUTE)
+  if (!back) return
+  try {
+    await host.leave(await auth.linkProviderUrl(provider, back))
+  } catch (e) {
+    notify.error(e)
+  }
+}
+
+/** Le fournisseur ramène ici avec le résultat dans l'adresse : le dire une fois, puis l'effacer (un rechargement ne le redit pas). La liste, lue du serveur, fait foi. */
+async function greetReturn(): Promise<void> {
+  const { success, error } = route.query
+  if (success !== 'true' && !error) return
+  if (success === 'true') notify.success(t.admin.account.linkDone)
+  else if (error === 'oauth_cancelled') notify.info(t.admin.account.linkCancelled) // il a renoncé : rien n'a échoué
+  else notify.fail(t.admin.account.linkFailed)
+  await router.replace({ path: route.path })
 }
 
 async function unlink(a: LinkedAccount): Promise<void> {
@@ -274,14 +315,15 @@ const mfaNeedsCode = computed(() => !!me.value?.mfa_enabled || !!setup.value)
       <ul class="admin-list">
         <li v-for="i in received" :key="i.id" class="admin-row" data-testid="received-invite">
           <strong>{{ t.admin.account.invitationFrom(i.tenant_name ?? i.tenant_id) }}</strong>
-          <RouterLink :to="{ name: 'invite', query: { token: i.token } }" class="desk-link" data-testid="received-invite-open">{{ t.admin.account.accept }}</RouterLink>
+          <RouterLink v-if="i.token" :to="{ name: 'invite', query: { token: i.token } }" class="desk-link" data-testid="received-invite-open">{{ t.admin.account.accept }}</RouterLink>
+          <span v-else class="desk-muted" data-testid="received-invite-how">{{ t.admin.account.invitationHow }}</span>
         </li>
       </ul>
     </section>
 
     <section class="desk-card admin-card" data-testid="account-linked">
       <h3>{{ t.admin.account.linked }}</h3>
-      <p v-if="!linked.length" class="desk-muted" data-testid="linked-none">{{ t.admin.account.linkedNone }} {{ t.admin.account.linkedHint }}</p>
+      <p v-if="!linked.length" class="desk-muted" data-testid="linked-none">{{ t.admin.account.linkedNone }}</p>
       <ul v-else class="admin-list">
         <li v-for="a in linked" :key="a.provider" class="admin-row" data-testid="linked-account">
           <div>
@@ -291,6 +333,10 @@ const mfaNeedsCode = computed(() => !!me.value?.mfa_enabled || !!setup.value)
           <Button :label="t.admin.account.unlink" text size="small" severity="secondary" data-testid="linked-unlink" @click="unlink(a)" />
         </li>
       </ul>
+      <p v-if="linkedNote" class="desk-muted" data-testid="linked-note">{{ linkedNote }}</p>
+      <div v-if="linkable.length" class="admin-actions">
+        <Button v-for="p in linkable" :key="p" :label="t.admin.account.link(p)" icon="pi pi-link" outlined size="small" severity="secondary" :data-testid="`link-${p}`" @click="link(p)" />
+      </div>
     </section>
 
     <Dialog v-model:visible="nameDialog" modal :header="me?.username ? t.admin.account.changeUsername : t.admin.account.usernameSet" :style="{ width: '420px', maxWidth: '95vw' }" data-testid="username-dialog">

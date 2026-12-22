@@ -72,6 +72,15 @@ const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
 ]
 
 /** « il y a 5 minutes », « hier »… `now` est injectable pour les tests. */
+/**
+ * xauth et xflow écrivent leurs dates en UTC SANS fuseau (`2026-11-05T10:57:21.937`) : on le précise, sinon le navigateur les lirait en
+ * heure locale. Une date qui porte déjà son fuseau reste telle quelle.
+ */
+export function asUtc(stamp: unknown): string | null {
+  if (typeof stamp !== 'string' || !stamp) return null
+  return /(?:Z|[+-]\d\d:?\d\d)$/.test(stamp) ? stamp : `${stamp}Z`
+}
+
 export function relativeTime(iso: string, now = Date.now()): string {
   const then = Date.parse(iso)
   if (Number.isNaN(then)) return iso

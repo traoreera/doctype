@@ -33,7 +33,7 @@ from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable, Sequence
 from urllib.parse import unquote
 
-from xcore_doctype.features.notifications.notifier import Notifier
+from xcore_doctype.features.notifications.notifier import MESSAGE, Notifier
 
 SEND_TIMEOUT = 15.0  # secondes par envoi : au-delà, l'envoi est abandonné et journalisé
 MAX_CHANNELS = 32
@@ -43,7 +43,7 @@ _APP_LINK = re.compile(r"#/app/([^/]+)/([^/]+)")
 
 @dataclass(frozen=True, slots=True)
 class Notification:
-    """Ce qu'un canal reçoit. `kind` : RULE, ASSIGNMENT, MENTION, SHARE (ce que la cloche connaît). `emails` : les adresses des
+    """Ce qu'un canal reçoit. `kind` : RULE, ASSIGNMENT, MENTION, SHARE, MESSAGE (ce que la cloche connaît). `emails` : les adresses des
     destinataires que l'annuaire connaît (peut être vide). `doctype`/`name` : le document concerné, quand il y en a un. `rule` : le
     nom de la règle qui l'envoie (kind RULE)."""
 
@@ -182,20 +182,26 @@ def document_of(link: str | None) -> tuple[str | None, str | None]:
 class ChannelNotifier:
     """Le notificateur de l'hôte, qui passe aussi chaque notification aux canaux `listen_all`, APRÈS la cloche. Les règles de
     notification ne passent pas par lui : elles ont le notificateur nu et font leur propre diffusion (avec le nom de la règle, et sans
-    envoyer deux fois à un canal qu'elles nomment déjà)."""
+    envoyer deux fois à un canal qu'elles nomment déjà).
+
+    Un MESSAGE que la cloche n'a pas pris ne part pas non plus vers les canaux : son expéditeur apprend l'échec et recommencera, un canal
+    déjà servi le recevrait deux fois. Les autres (assignation, mention…) n'ont pas de seconde chance : ils partent quand même."""
 
     def __init__(self, inner: Notifier, channels: ChannelRegistry, directory: Any = None) -> None:
         self._inner, self._channels, self._directory = inner, channels, directory
 
     async def notify(self, tenant_id: str, user_ids: Sequence[str], *, title: str, message: str | None = None, link: str | None = None,
-                     kind: str = "DOCUMENT") -> None:
-        await self._inner.notify(tenant_id, user_ids, title=title, message=message, link=link, kind=kind)
+                     kind: str = "DOCUMENT") -> int:
+        reached = await self._inner.notify(tenant_id, user_ids, title=title, message=message, link=link, kind=kind)
+        if kind == MESSAGE and not reached:
+            return 0
         ids = tuple(dict.fromkeys(u for u in user_ids if u))
         if not ids or not any(c["listen_all"] for c in self._channels.describe()):
-            return
+            return reached
         doctype, name = document_of(link)
         emails = await emails_of(self._directory, tenant_id, ids)
         self._channels.broadcast(Notification(tenant_id, ids, title, message, link, kind, emails, doctype, name))
+        return reached
 
     def __getattr__(self, name: str) -> Any:
         return getattr(self._inner, name)

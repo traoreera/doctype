@@ -20,9 +20,11 @@ const devConfig = (): Plugin => ({
       let developer = false // le mode développeur (constructeur de DocTypes) : celui que le manifeste du backend ouvre
       let realtime = false // le flux d'xpulse : seulement si le backend l'annonce (sinon le Desk le demanderait et recevrait 404)
       let automations = false // xflow chargé : Paramètres › Automatisations
+      let language: string | undefined // la langue de l'installation (`doctype.language`)
       try {
         const backend = await fetch(`${process.env.DESK_API_URL ?? 'http://127.0.0.1:8000'}/app/xcore-doctype/desk/config.json`)
-        const body = (await backend.json()) as { extensions?: { name: string; url: string }[]; developer?: boolean; realtime?: boolean; automations?: boolean }
+        const body = (await backend.json()) as { extensions?: { name: string; url: string }[]; developer?: boolean; realtime?: boolean; automations?: boolean; language?: string }
+        language = body.language
         developer = body.developer === true
         realtime = body.realtime === true
         automations = body.automations === true
@@ -31,7 +33,7 @@ const devConfig = (): Plugin => ({
         // backend pas encore démarré
       }
       res.setHeader('Content-Type', 'application/json')
-      res.end(JSON.stringify({ api_base: '/app/xcore-doctype', login_url: process.env.DESK_LOGIN_URL || null, extensions, developer, realtime, automations }))
+      res.end(JSON.stringify({ api_base: '/app/xcore-doctype', login_url: process.env.DESK_LOGIN_URL || null, extensions, developer, realtime, automations, language }))
     })
   },
 })

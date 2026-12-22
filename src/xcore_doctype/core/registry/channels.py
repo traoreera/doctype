@@ -9,6 +9,7 @@ from typing import Any, Awaitable, Callable, Mapping
 from xcore_doctype.core.builder import CompiledDocType
 from xcore_doctype.features.desk_extensions import DeskExtensions
 from xcore_doctype.core.errors import InvalidDefinition, NotFound
+from xcore_doctype.features.error_texts import localized_errors
 from xcore_doctype.features.translations import Translations
 
 from .catalog import DocTypeRegistry  # noqa: F401
@@ -153,6 +154,15 @@ class DocTypeChannel:
         except NotFound:
             label = None
         return str(self._translations.text(lang, label or doctype, doctype))
+
+    def translate_error(self, text: str, lang: str | None) -> str:
+        """Un message d'erreur dans la langue `lang` (catalogues `translations/errors/` de tous les plugins), sinon tel quel."""
+        return self._translations.error(lang, text)
+
+    def localized_errors(self) -> Callable[..., Any]:
+        """Pour le routeur d'un plugin, `APIRouter(dependencies=[Depends(registry.localized_errors())])` : ses refus partent dans la langue
+        de la requête, comme ceux de l'API du moteur."""
+        return localized_errors(self._translations)
 
     def languages(self) -> list[str]:
         """Les langues dont un catalogue est chargé (l'organisation choisit la sienne parmi elles)."""

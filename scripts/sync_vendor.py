@@ -108,8 +108,63 @@ MODULES: tuple[Module, ...] = (
             "pytest.ini",
             "src/runtime/Untitled-1.json",
         ),
+        # `runtime/boundary.py` : ce qu'une étape n'a pas le droit d'appeler. Un flux s'écrit par organisation, xflow est de confiance chez
+        # auth et xpulse : sans cette garde, le propriétaire d'une organisation lisait et modifiait les membres des autres.
+        overlay="adaptations/xflow",
         rewrites={
             "plugin.yaml": (("requires: [auth]", "requires: [auth, xcore-doctype]"),),
+            # À l'exécution, au seul point de passage des étapes : des flux sont déjà déployés. `RetryExhausted` : un refus ne se réessaie pas.
+            "src/runtime/engine.py": (
+                (
+                    "from .retry import RetryExhausted, execute_with_retry\n",
+                    "from .boundary import refusal\n"
+                    "from .retry import RetryExhausted, execute_with_retry\n",
+                ),
+                (
+                    '        caller = getattr(self.ctx, "caller", None)\n'
+                    "        if caller is None:  # plugin sandboxé",
+                    "        if why := refusal(plugin_name, payload, run.tenant_id):\n"
+                    "            raise RetryExhausted(why, 1)\n"
+                    '        caller = getattr(self.ctx, "caller", None)\n'
+                    "        if caller is None:  # plugin sandboxé",
+                ),
+            ),
+            # Au déploiement, pour que l'auteur du flux le sache tout de suite.
+            "src/services/registry.py": (
+                (
+                    "from ..schemas.workflow import TriggerType, WorkflowDefinition\n",
+                    "from ..runtime.boundary import definition_refusals\n"
+                    "from ..schemas.workflow import TriggerType, WorkflowDefinition\n",
+                ),
+                (
+                    "    async def register(self, tenant_id: str, definition: WorkflowDefinition) -> WorkflowDefinition:\n",
+                    "    async def register(self, tenant_id: str, definition: WorkflowDefinition) -> WorkflowDefinition:\n"
+                    "        if refusals := definition_refusals(definition.steps, tenant_id):\n"
+                    '            raise ValueError(" ".join(refusals))\n',
+                ),
+            ),
+            # Le catalogue des actions appelables ne propose pas ce qui serait refusé.
+            "src/main.py": (
+                ("from .runtime import WorkflowEngine\n", "from .runtime import WorkflowEngine\nfrom .runtime.boundary import INFRASTRUCTURE\n"),
+                (
+                    '    return sorted(out.values(), key=lambda a: a["qualified_name"])\n',
+                    '    return sorted((a for a in out.values() if a.get("plugin") not in INFRASTRUCTURE), key=lambda a: a["qualified_name"])\n',
+                ),
+            ),
+            "docs/security.md": (
+                (
+                    "- `plugins.*` — appel de n'importe quel plugin\n",
+                    "- `plugins.*` — appel des autres plugins, sauf l'infrastructure (voir « Isolation des plugins »)\n",
+                ),
+                (
+                    "Le middleware d'authentification et les permissions XCore s'appliquent normalement.\n",
+                    "Le middleware d'authentification et les permissions XCore s'appliquent normalement.\n"
+                    "\n"
+                    "Une étape `action` ne peut appeler ni `auth`, ni `xpulse`, ni `xlicense`, ni `xflow` (ils servent toutes les organisations et\n"
+                    "croient leur appelant), ni passer un `tenant_id` autre que celui du run. Le refus est dit au déploiement et répété à l'exécution.\n"
+                    "Pour prévenir quelqu'un : l'action `doc.notify` de `xcore-doctype`.\n",
+                ),
+            ),
         },
     ),
     Module(
@@ -236,6 +291,14 @@ MODULES: tuple[Module, ...] = (
                     '                    "usable": bool(m.free) or everything or m.code in entitled,\n',
                 ),
             ),
+            # Ses écrans sont écrits en français, ses options en anglais : un catalogue par langue (overlay `translations/`).
+            "src/main.py": (
+                (
+                    '        registry.load_workspaces(me, BASE / "workspaces")\n',
+                    '        registry.load_workspaces(me, BASE / "workspaces")\n'
+                    '        registry.load_translations(me, BASE / "translations")\n',
+                ),
+            ),
             # Les shims racine de xcore_doctype ont été supprimés (refonte d'architecture) : les imports
             # de l'amont doivent viser les paquets canoniques, sinon `No module named 'xcore_doctype.context'`.
             "src/doctypes.py": (
@@ -264,8 +327,75 @@ MODULES: tuple[Module, ...] = (
             "src/bridge/handlers.py": (
                 ("extensions.extpubsub", "xcore_doctype.ext.pubsub"),
             ),
+            # Par IPC, un appel fait POUR une organisation ne diffuse que chez elle : la porte HTTP le refusait, celle-ci non.
+            "src/bridge/ipc.py": (
+                (
+                    "from ..utils import InvalidChannel, validate_channels\n",
+                    "from ..utils import InvalidChannel, validate_channels\nfrom .organisation import own_channels\n",
+                ),
+                (
+                    "channels = validate_channels(self._normalize_channels(payload.channels))\n",
+                    "channels = own_channels(validate_channels(self._normalize_channels(payload.channels)))\n",
+                ),
+            ),
             "src/routes/sse.py": (
                 ("extensions.extpubsub", "xcore_doctype.ext.pubsub"),
+                # Un membre s'adresse sur un canal PERSONNEL. Sans ce refus, `channels: ["tenant-<une autre>"]` (ou `system`) portait
+                # le texte à tous les abonnés d'une autre organisation, que l'amont laissait passer.
+                (
+                    '        redis = require_pubsub(svc)\n'
+                    '        parsed_channels = parse_channels(body.channels)\n'
+                    '\n'
+                    '        if caller is None:\n',
+                    '        redis = require_pubsub(svc)\n'
+                    '        parsed_channels = parse_channels(body.channels)\n'
+                    '        if any(is_broadcast_channel(ch) for ch in parsed_channels):\n'
+                    '            raise HTTPException(\n'
+                    '                status_code=status.HTTP_403_FORBIDDEN,\n'
+                    '                detail="Un canal de diffusion ne s\'adresse pas à un membre : /tenant/broadcast.",\n'
+                    '            )\n'
+                    '\n'
+                    '        if caller is None:\n',
+                ),
+                # `xauth.users.list.tenant` rend `[{id, email}]`, pas des identifiants : la comparaison de l'amont refusait TOUT membre.
+                # Et un annuaire qui refuse (`xpulse` absent d'`allowed_callers`) n'est pas « pas membre » : 503, avec la raison.
+                (
+                    '        users = (\n'
+                    '            await caller("auth", "xauth.users.list.tenant", {"tenant_id": tenant_id})\n'
+                    '        ).get("users", [])\n'
+                    '        if body.user_id not in users:\n',
+                    '        answer = await caller("auth", "xauth.users.list.tenant", {"tenant_id": tenant_id})\n'
+                    '        if not isinstance(answer, dict) or answer.get("status", "ok") != "ok":\n'
+                    '            logger.warning(\n'
+                    '                "Publish tenant impossible : annuaire refusé (%s). `xpulse` est-il dans allowed_callers d\'auth ?",\n'
+                    '                answer.get("code") if isinstance(answer, dict) else type(answer).__name__,\n'
+                    '            )\n'
+                    '            raise HTTPException(\n'
+                    '                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,\n'
+                    '                detail="Annuaire des membres indisponible.",\n'
+                    '            )\n'
+                    '        # Un membre désactivé ne reçoit plus rien d\'ici. `active` absent : un xauth qui ne le dit pas encore.\n'
+                    '        members = {u.get("id") for u in answer.get("users") or [] if isinstance(u, dict) and u.get("active") is not False}\n'
+                    '        if body.user_id not in members:\n',
+                ),
+            ),
+            # Les grants d'organisation vont aussi à qui l'administre (`default_roles`) : ils n'allaient qu'à l'administrateur de la
+            # PLATEFORME, et le propriétaire d'une organisation ne pouvait ni écrire à un membre ni diffuser chez lui.
+            "plugin.yaml": (
+                (
+                    '    - name: xpulse:tenant:publish\n'
+                    '      description: "Envoi d\'une notification a tout les utilisateurs"\n',
+                    '    - name: xpulse:tenant:publish\n'
+                    '      description: "Envoyer un message en direct à un membre de son organisation"\n'
+                    '      default_roles: [tenant_admin]\n',
+                ),
+                (
+                    '    - name: xpulse:tenant:broadcast\n'
+                    '      description: "Envoi d\'une notification a tout les utilisateurs"\n',
+                    '    - name: xpulse:tenant:broadcast\n'
+                    '      description: "Envoyer un message en direct à toute son organisation"\n'
+                    '      default_roles: [tenant_admin]\n',
+                ),
             ),
         },
     ),

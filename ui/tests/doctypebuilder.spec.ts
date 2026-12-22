@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  addField, assemble, boardOf, typedDefault, emptyDefinition, fieldnameOf, optionsKind, patchField, permEntries, permMode, permRows, PERM_ACTIONS, removeField, renameField, retypeField, uniqueName, withPermEntries, withPermRows, yamlFileName,
+  addField, assemble, boardOf, typedDefault, emptyDefinition, fieldnameOf, optionsKind, patchField, pickersFor, permEntries, permMode, permRows, PERM_ACTIONS, removeField, renameField, retypeField, uniqueName, withPermEntries, withPermRows, yamlFileName,
   type DevDefinition,
 } from '@/lib/doctypebuilder'
 import { moveField, placed, unplace } from '@/lib/formbuilder'
@@ -128,5 +128,21 @@ describe('le constructeur de DocTypes (mode développeur)', () => {
     expect((edited.permissions as Record<string, unknown>).create).toEqual(['@authenticated', { grant: 'system:system_settings:write', if_owner: true }])
     expect(PERM_ACTIONS).toContain('submit')
     expect(PERM_ACTIONS).toContain('email')
+  })
+})
+
+describe('les aides à la saisie d’un champ (`picker`)', () => {
+  const RULE = { ...DEF, fields: [{ fieldname: 'kind', fieldtype: 'Text', picker: 'doctype' }, { fieldname: 'watched', fieldtype: 'Text', picker: 'field', picker_from: 'kind', picker_types: ['Date'] }] } as DevDefinition
+
+  it('seulement celles que le schéma admet : du texte, et deux dans une ligne', () => {
+    expect(pickersFor('Text', false)).toContain('condition')
+    expect(pickersFor('LongText', false)).toEqual(['template'])
+    expect(pickersFor('Text', true)).toEqual(['doctype', 'member'])
+    expect(pickersFor('Link', false)).toEqual([])
+  })
+
+  it('renommer le champ du type suit dans `picker_from` ; changer de type retire l’aide', () => {
+    expect(renameField(RULE, boardOf(RULE), 'kind', 'target')!.def.fields[1]!.picker_from).toBe('target')
+    expect(retypeField(RULE, 'watched', 'Int').fields[1]).toEqual({ fieldname: 'watched', fieldtype: 'Int' })
   })
 })

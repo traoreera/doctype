@@ -9,6 +9,7 @@ import FormTabs from '@/components/FormTabs.vue'
 import CollabPanel from '@/components/collab/CollabPanel.vue'
 import ConnectionsPanel from '@/components/ConnectionsPanel.vue'
 import HistoryPanel from '@/components/HistoryPanel.vue'
+import MessageDialog from '@/components/MessageDialog.vue'
 import PrintDialog from '@/components/PrintDialog.vue'
 import TableField from '@/components/TableField.vue'
 import TagBar from '@/components/tags/TagBar.vue'
@@ -17,6 +18,8 @@ import { t } from '@/i18n'
 import { childOf, resolveLinkFilters, type Row } from '@/lib/form'
 import { actionLabel, formatTimestamp, relativeTime } from '@/lib/format'
 import { piIcon } from '@/lib/icons'
+import { lazyView } from '@/lib/lazyview'
+import { pickerTarget } from '@/lib/pickers'
 import { supportsTags } from '@/lib/tags'
 import type { DocRecord } from '@/lib/types'
 import { useUsers } from '@/stores/users'
@@ -24,6 +27,7 @@ import FormBanners from './form/FormBanners.vue'
 import FormMenus from './form/FormMenus.vue'
 import FormStatus from './form/FormStatus.vue'
 import RenameDialog from './form/RenameDialog.vue'
+import RuleEmailNote from './form/RuleEmailNote.vue'
 import { useCreateFrom } from './form/useCreateFrom'
 import { useFormEditing } from './form/useFormEditing'
 import { useFormErrors } from './form/useFormErrors'
@@ -39,6 +43,8 @@ import { useRename } from './form/useRename'
 import { useSubmission } from './form/useSubmission'
 import { useUnsavedGuard } from './form/useUnsavedGuard'
 import { useWorkflow } from './form/useWorkflow'
+
+const RuleTry = lazyView(() => import('./form/RuleTry.vue'))
 
 /** La fiche d'un document : ce fichier en est le PLAN (qui tient quoi, et le gabarit) ; chaque sujet vit dans `form/`. */
 const props = defineProps<{
@@ -57,7 +63,7 @@ const panelId = `${formId}-panel`
 // L'ordre de ces appels est celui dans lequel leurs `watch` réagissent à un même changement : le chargement vient après ceux qui
 // suivent le document chargé.
 const page = useFormState(props)
-const { meta, record, values, saved, loading, saving, loadError, banner, changedElsewhere, errors, collapsed, pickedTab, newName, copiedFrom, mappedFrom, isNew, original, touched } = page
+const { meta, record, values, saved, loading, saving, loadError, banner, changedElsewhere, errors, unfinished, collapsed, pickedTab, newName, copiedFrom, mappedFrom, isNew, original, touched } = page
 watch(touched, (v) => emit('dirty', v))
 const rights = useFormRights(page)
 const { states, frozen, editableAfterSubmit, writable, canPrint, submittable } = rights
@@ -68,14 +74,14 @@ const { createItems } = useCreateFrom(page)
 const { unitFor, dynamicTarget, edit, editCell } = useFormEditing(page, layout)
 const loader = useFormLoading(page)
 const formErrors = useFormErrors(page, layout, formId)
-const { errorLines, focusField } = formErrors
+const { errorLines, focusField, showUnfinished } = formErrors
 const { save } = useFormSave(page, rights, formErrors, loader, (rec) => emit('saved', rec))
 const { transitions, confirmTransition, amend } = useSubmission(page, formErrors, loader)
 const extensions = useFormExtensions(page, loader)
 const { extPrimary, extPanels, runExtension } = extensions
 const { reloadElsewhere } = useLiveRecord(page, loader)
 const renaming = useRename(page)
-const { moreItems, printing } = useMoreMenu(page, rights, extensions, renaming.open)
+const { moreItems, printing, canNotify, notifying } = useMoreMenu(page, rights, extensions, renaming.open)
 useUnsavedGuard(page, save)
 
 const label = computed(() => meta.value?.label ?? props.doctype)
@@ -210,6 +216,7 @@ const frozenNotice = computed(() => (frozen.value && submittable.value ? (editab
                   :parent-values="values"
                   :original="original"
                   :parent-fields="meta.fields"
+                  :doctype="doctype"
                   :form-id="formId"
                   @update:model-value="edit(n, $event)"
                   @cell="(i, col, v) => editCell(n, i, col, v)"
@@ -224,10 +231,12 @@ const frozenNotice = computed(() => (frozen.value && submittable.value ? (editab
                   :unit="unitFor(fieldOf(n)!)"
                   :dynamic-target="dynamicTarget(fieldOf(n)!)"
                   :link-filters="resolveLinkFilters(fieldOf(n)!, values)"
+                  :picker-target="pickerTarget(fieldOf(n)!, values)"
                   :form-id="formId"
                   :doctype="doctype"
                   @update:model-value="edit(n, $event)"
                 />
+                <RuleEmailNote v-if="doctype === 'Notification Rule' && n === 'channel' && states[n]" :channel="values[n]" />
               </template>
             </div>
           </div>
@@ -235,6 +244,9 @@ const frozenNotice = computed(() => (frozen.value && submittable.value ? (editab
         </div>
         <button type="submit" hidden tabindex="-1" aria-hidden="true" />
       </form>
+
+      <!-- Une règle de notification s'essaie avec ce qui est à l'écran, enregistrée ou non. -->
+      <RuleTry v-if="doctype === 'Notification Rule' && writable && !embedded" :meta="meta" :values="values" :unfinished="unfinished" @unfinished="showUnfinished" />
 
       <!-- D28 : les panneaux que des extensions ajoutent à la fiche, chacun isolé (une erreur n'atteint pas la page). -->
       <section v-for="p in extPanels" :key="`${p.extension}:${p.title ?? ''}:${record!.name}`" class="desk-card form-section ext-panel" :data-extension="p.extension" data-testid="ext-panel">
@@ -254,6 +266,9 @@ const frozenNotice = computed(() => (frozen.value && submittable.value ? (editab
       <PrintDialog v-if="record && canPrint" v-model:visible="printing" :doctype="doctype" :name="record.name" :label="`${meta.label || doctype} ${record.name}`" />
 
       <RenameDialog :form-id="formId" :renaming="renaming" />
+
+      <!-- Prévenir quelqu'un de ce document : une fenêtre par document, une saisie ne passe pas d'une fiche à l'autre. -->
+      <MessageDialog v-if="record && canNotify" :key="`${doctype}/${record.name}`" v-model:visible="notifying" :doctype="doctype" :name="record.name" :about="`${label} ${record.name}`" />
 
       <p v-if="record" class="desk-muted" style="font-size: 0.8rem" data-testid="form-footer">
         <template v-if="record.amended_from">

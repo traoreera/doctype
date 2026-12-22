@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 
+from xcore_doctype.features import i18n_check
 from tests.integration.conftest import boot_host
 from xcore_doctype import system_plugin_dir
 
@@ -183,3 +184,24 @@ async def test_labels_follow_accept_language_and_each_user_keeps_a_language(tmp_
         assert (await h.http("PUT", "/preferences/language", token=bob, json={"language": "de"})).status_code == 422
         await h.http("PUT", "/preferences/language", token=bob, json={"language": None})
         assert "my_language" not in (await h.http("GET", "/preferences", token=bob)).json()
+
+
+async def test_a_refusal_follows_accept_language_on_a_real_host(tmp_path):
+    """Les messages d'erreur du moteur, dans la langue de la requête : une lecture refusée, une écriture refusée champ par champ, le
+    compte rendu d'un lot, et le refus de la dépendance d'identité. Le `code` ne change jamais."""
+    async with boot_host(tmp_path, inline_plugins=SYSTEM) as h:
+        admin = h.token(permissions=ADMIN)
+
+        async def ask(lang, method, path, **kw):
+            return await h.client.request(method, h.base + path, headers={**h.headers(admin, "acme"), "Accept-Language": lang}, **kw)
+
+        french, english = [(await ask(lang, "GET", "/meta/Rien")).json()["detail"] for lang in ("fr-FR", "en-GB,en;q=0.9")]
+        assert french["code"] == english["code"] == "doctype_not_found" and "Rien" in english["msg"]
+        assert "inconnu" in french["msg"] and english["msg"] != french["msg"] and "inconnu" not in english["msg"]
+
+        r = await ask("en", "PUT", "/doc/System Settings/System Settings", json={"version": 0, "data": {"rien": 1}})
+        assert r.status_code == 422, r.text
+        assert not i18n_check.FRENCH.search(r.text), r.text
+
+        r = await h.client.get(h.base + "/meta/Rien", headers={"Accept-Language": "en"})
+        assert r.status_code == 401 and not i18n_check.FRENCH.search(r.text), r.text

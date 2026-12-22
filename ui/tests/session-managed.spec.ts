@@ -1,6 +1,7 @@
 import { createPinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp } from 'vue'
+import { t } from '@/i18n'
 import { browserHost, type ManagedLogin, type ManagedSession, type ManagedState } from '@/lib/host'
 import { SERVICES } from '@/lib/services'
 import type { HttpRequest, Transport } from '@/lib/transport'
@@ -61,7 +62,7 @@ function fakeHost(script: { login?: ManagedLogin; steps?: Record<string, Managed
       return current
     }),
   }
-  return { ...browserHost(), kind: 'desktop' as const, oauth: { redirect: 'erp://oauth-callback', strict: true }, managed, asked }
+  return { ...browserHost(), kind: 'desktop' as const, oauth: { redirect: 'erp://oauth-callback' }, managed, asked }
 }
 
 const opened = (extra: Record<string, unknown> = {}): ManagedState => ({ authenticated: true, claims: claimsOf(extra), persistent: true, renewable: true })
@@ -131,6 +132,16 @@ describe('la page ne détient aucun jeton', () => {
     expect(session.mfaToken).toBe('host') // un marqueur d'écran, pas un secret
     expect(await session.verifyMfa('123456')).toEqual({ status: 'ok' })
     expect(session.authenticated).toBe(true)
+  })
+
+  it('double authentification sans organisation : le code passé, il reste à en créer ou en rejoindre une', async () => {
+    const host = fakeHost({
+      login: { status: 200, body: { mfa_required: true }, state: { authenticated: false, claims: null, persistent: true, renewable: false } },
+      steps: { 'verify-mfa': { status: 200, body: { onboarding_required: true }, state: opened({ tenant_id: undefined }) } },
+    })
+    const { session } = setup(host)
+    expect(await session.login('alice@example.fr', 'secret')).toEqual({ status: 'mfa' })
+    expect(await session.verifyMfa('123456')).toEqual({ status: 'onboarding' })
   })
 
   it('compte sans organisation : le parcours continue jusqu’à en rejoindre une', async () => {
@@ -223,6 +234,14 @@ describe('le retour OAuth ne traverse plus la page', () => {
     const { session } = setup(host)
     const out = await session.completeOAuth({ app_state: nonce })
     expect(out.status).toBe('error')
+    expect(host.asked).toEqual([])
+  })
+
+  it('renoncer chez le fournisseur se dit, sans rien demander à l’hôte', async () => {
+    const host = fakeHost({})
+    const { session } = setup(host)
+    host.flow.set('xdt.desk.oauth', nonce)
+    expect(await session.completeOAuth({ error: 'oauth_cancelled', app_state: nonce })).toEqual({ status: 'error', message: t.login.oauthCancelled })
     expect(host.asked).toEqual([])
   })
 

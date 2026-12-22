@@ -37,9 +37,10 @@ export function describeError(e: unknown): string {
 export function useNotify() {
   const toast = useToast()
   // Une seule notification à l'écran : la dernière remplace la précédente. Cinq « Document créé » empilés ne disent rien de plus, et
-  // cachent la page.
+  // cachent la page. On ne vide que CE conteneur (celui sans groupe) : ce qui ARRIVE a le sien (`LiveAlerts`), et « Document enregistré »
+  // ne doit pas effacer le message que quelqu'un vient d'écrire. `null` est le groupe d'un `<Toast>` qui n'en a pas (comparé strictement).
   const show = (message: { severity: 'success' | 'info' | 'warn' | 'error'; summary: string; life: number }) => {
-    toast.removeAllGroups()
+    toast.removeGroup(null as unknown as string)
     toast.add({ ...message, closable: true })
   }
   return {

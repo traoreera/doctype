@@ -23,11 +23,13 @@ import sys
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Literal, Sequence
+from typing import Any, Literal, Mapping, Sequence
 
 import yaml
 
 from . import PLATFORM_PLUGINS, __version__, platform_plugins_dir, plugin_dir, system_plugin_dir
+from xcore_doctype.features import i18n_check
+from xcore_doctype.features.translations import LANGUAGE_RE
 from xcore_doctype.features.desk_extensions import DeskExtensions
 from xcore_doctype.core.errors import InvalidDefinition
 from xcore_doctype.core.registry import DocTypeRegistry
@@ -116,6 +118,44 @@ def tenancy_findings(tenancy: dict, engine_claim: str) -> list[Finding]:
     return out
 
 
+XPULSE_TENANT_GRANTS = ("xpulse:tenant:publish", "xpulse:tenant:broadcast")
+
+
+def _allowed_callers(manifest: Mapping[str, Any]) -> list[str]:
+    callers = manifest.get("allowed_callers")
+    return [callers] if isinstance(callers, str) else [str(c) for c in callers or []]
+
+
+def _xpulse_findings(app_dir: Path) -> list[Finding]:
+    """Ce qu'un `plugin.yaml` gardé d'une version précédente ferme dans xpulse. On le dit, sans réécrire le fichier de l'opérateur."""
+    pulse, auth = app_dir / "xpulse" / "plugin.yaml", app_dir / "auth" / "plugin.yaml"
+    if not pulse.is_file():
+        return []
+    try:
+        manifest = _load_yaml(pulse)
+    except (OSError, ValueError, yaml.YAMLError):
+        manifest = {}
+    out = []
+    if not _allowed_callers(manifest):  # avant le 5 nov. ; xcore répond alors `ipc_denied` à tout module (docs/guide.md §3.7)
+        out.append(Finding("warn", f"{pulse} n'a pas d'allowed_callers : xcore refusera (ipc_denied) les appels des modules à xpulse.publish "
+                                   "et xpulse.broadcast. Ajoutez allowed_callers: [\"*\"] (ou les noms des plugins permis)"))
+    rbac = manifest.get("rbac")
+    grants = rbac.get("grants") if isinstance(rbac, dict) else None
+    given = {g.get("name") for g in grants or [] if isinstance(g, dict) and g.get("default_roles")}
+    if missing := [g for g in XPULSE_TENANT_GRANTS if g not in given]:  # avant le 22 déc. : aucun rôle ne portait ces droits
+        out.append(Finding("warn", f"{pulse} ne donne {' ni '.join(missing)} à aucun rôle : le propriétaire d'une organisation ne peut pas y "
+                                   "envoyer de message en direct (403). Ajoutez default_roles: [tenant_admin] sous ces droits"))
+    if auth.is_file():
+        try:
+            callers = _allowed_callers(_load_yaml(auth))
+        except (OSError, ValueError, yaml.YAMLError):
+            return out  # illisible : xcore le dira lui-même au démarrage
+        if "*" not in callers and "xpulse" not in callers:
+            out.append(Finding("warn", f"{auth} ne nomme pas xpulse dans allowed_callers : un message en direct à un membre répondra 503, faute "
+                                       "de pouvoir vérifier qu'il est de l'organisation. Ajoutez xpulse à cette liste"))
+    return out
+
+
 def diagnose(config_path: Path, plugins_dir: Path | None = None) -> list[Finding]:
     """Ce qui, dans l'instance, empêcherait xcore-doctype de fonctionner (CLAUDE.md : « xcore integration facts »)."""
     try:
@@ -190,17 +230,7 @@ def diagnose(config_path: Path, plugins_dir: Path | None = None) -> list[Finding
                 engine_claim = str((manifest_data.get("doctype") or {}).get("tenant_claim") or "tenant_id")
                 out.extend(tenancy_findings(tenancy, engine_claim))
 
-    # xpulse : un manifeste installé avant le 5 nov. n'a pas `allowed_callers` (gardé par `install`) ; xcore refuse alors `ipc_denied` à
-    # tout module qui publie un message temps réel (`xpulse.publish`, docs/guide.md §3.7). On le dit, sans réécrire le fichier.
-    pulse = app_dir / "xpulse" / "plugin.yaml"
-    if pulse.is_file():
-        try:
-            callers = _load_yaml(pulse).get("allowed_callers")
-        except (OSError, ValueError, yaml.YAMLError):
-            callers = None
-        if not callers:
-            out.append(Finding("warn", f"{pulse} n'a pas d'allowed_callers : xcore refusera (ipc_denied) les appels des modules à xpulse.publish "
-                                       "et xpulse.broadcast. Ajoutez allowed_callers: [\"*\"] (ou les noms des plugins permis)"))
+    out.extend(_xpulse_findings(app_dir))
 
     # Le Desk se connecte à un plugin d'authentification : sans lui, l'adresse de connexion répond 404. On ne peut pas deviner le rôle d'un
     # plugin arbitraire ; on signale l'absence du nom conventionnel `auth` (xauth, `app/auth`) quand le Desk attend une connexion.
@@ -455,6 +485,31 @@ def new_desk_extension(plugin_home: Path, name: str | None = None, *, label: str
 # ── Ligne de commande ─────────────────────────────────────────────────────────────────────────────
 
 
+def _i18n(homes: Sequence[Path], lang: str, catalogs: Sequence[Path], *, as_stub: bool, sources: Sequence[Path] = ()) -> int:
+    absent = [str(d) for d in (*homes, *catalogs) if not d.is_dir()] + [str(p) for p in sources if not p.exists()]
+    if absent or not LANGUAGE_RE.fullmatch(lang):
+        print(f"✖ dossier(s) introuvable(s) : {', '.join(absent)}" if absent else f"✖ langue illisible : {lang!r} (deux lettres : fr, en)", file=sys.stderr)
+        return 2
+    try:
+        if sources:
+            places = i18n_check.missing_errors(sources, lang, [*(h / "translations" for h in homes), *catalogs])
+            found = {path: [t if as_stub else f"{line}: {t}" for t, line in lost.items()] for path, lost in places.items()}
+        else:
+            found = i18n_check.missing(homes, lang, catalogs)
+    except InvalidDefinition as e:
+        print(f"✖ {e}", file=sys.stderr)
+        return 2
+    everything = list(dict.fromkeys(t for texts in found.values() for t in texts))
+    if as_stub:
+        print(i18n_check.stub(everything, errors=bool(sources)) if everything else "", end="")
+    else:
+        for home, texts in found.items():
+            print(f"{home} : {len(texts)} texte(s) sans traduction en « {lang} »" if texts else f"{home} : complet en « {lang} »")
+            for text in texts:
+                print(f"  {text}")
+    return 1 if everything else 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="xcore-doctype", description="Installer et vérifier xcore-doctype dans une instance xcore.")
     ap.add_argument("--version", action="version", version=f"xcore-doctype {__version__}")
@@ -482,6 +537,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     p.add_argument("--name", help="nom du plugin (défaut : le nom du dossier)")
     p.add_argument("--label", help="libellé de sa page et de son lien (défaut : déduit du nom)")
     p.add_argument("--force", action="store_true", help="remplacer un desk/index.js existant")
+
+    p = sub.add_parser("i18n", help="lister les textes d'un plugin sans traduction dans une langue (sort 1 s'il en manque : pour sa CI)")
+    p.add_argument("plugin_homes", type=Path, nargs="+", help="dossiers de plugins (celui de leur plugin.yaml) : leurs catalogues se réunissent, comme sur un hôte")
+    p.add_argument("--lang", required=True, help="la langue à vérifier (fr, en…)")
+    p.add_argument("--with", dest="catalogs", type=Path, action="append", default=[], metavar="DIR", help="dossier de catalogues en plus, répétable")
+    p.add_argument("--errors", type=Path, action="append", default=[], metavar="SRC",
+                   help="vérifier plutôt les messages d'erreur de ce code Python (translations/errors/<langue>.yaml), répétable")
+    p.add_argument("--stub", action="store_true", help="écrire sur la sortie un catalogue YAML à compléter, au lieu de la liste")
 
     sub.add_parser("path", help="afficher le dossier du plugin dans le paquet installé")
 
@@ -511,6 +574,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             for f in findings:
                 print(f, file=sys.stderr if f.level == "error" else sys.stdout)
             return 1 if any(f.level == "error" for f in findings) else 0
+        if args.command == "i18n":
+            return _i18n(args.plugin_homes, args.lang, args.catalogs, as_stub=args.stub, sources=args.errors)
         if args.command == "check":
             summary, problems = check(args.directories, args.owner, args.needs)
             for line in summary:
