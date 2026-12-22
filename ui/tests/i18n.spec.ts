@@ -70,6 +70,7 @@ describe('les dictionnaires', () => {
 
 // Des mots identiques dans les deux langues (ou des noms) : les seuls permis.
 const SAME_IN_BOTH = new Set([
+  'minutes',
   'Desk', 'Extensions', 'Extension', 'Transition', 'Description', 'Module', 'Kanban', 'Gantt', 'Notifications', 'Image', 'Code', 'Total',
   'Minimum', 'Maximum', 'Orange', 'Portrait', 'Normal', 'Tenant', 'Actions', 'Action', 'Permissions', 'Plugin', 'Condition', 'Message',
   'Logo', 'Type', 'Documents', 'Document', 'Options', 'Format', 'Page', 'Section', 'Sections', 'Rapport', 'JSON', 'Version', 'Mode', 'Ctrl G',

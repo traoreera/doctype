@@ -1,3 +1,5 @@
+import { formatDuration } from '@/lib/duration'
+
 /** Les textes de l'interface en français : la langue de référence (sa FORME est le type `Messages` que toute autre langue doit remplir). */
 export const fr = {
   appName: 'Desk',
@@ -1634,11 +1636,17 @@ export const fr = {
     deploy: 'Déployer',
     cancel: 'Annuler',
     secret: 'Secret de signature du webhook (affiché une seule fois)',
-    statuses: { pending: 'En file', running: 'En cours', success: 'Réussi', failed: 'Échoué', cancelled: 'Annulé', paused: 'En pause', timeout: 'Délai dépassé' } as Record<string, string>,
+    resumes: (at: string) => `reprend le ${at}`,
+    stop: 'Arrêter',
+    stopTitle: 'Arrêter cette exécution ?',
+    stopAsk: (name: string) => `« ${name} » ne fera pas les étapes suivantes. Ce qui est déjà fait le reste.`,
+    stopped: 'Exécution arrêtée',
+    statuses: { pending: 'En file', waiting: 'En attente', running: 'En cours', success: 'Réussi', failed: 'Échoué', cancelled: 'Annulé', paused: 'En pause', timeout: 'Délai dépassé' } as Record<string, string>,
     origins: { manual: 'À la main', event: 'Événement', ipc: 'Transition ou plugin', scheduler: 'Planifié', webhook: 'Appel entrant' } as Record<string, string>,
   },
   /** L'éditeur d'une automatisation : le graphe, la palette des étapes et le panneau de propriétés. */
   flowBuilder: {
+    units: { seconds: 'secondes', minutes: 'minutes', hours: 'heures', days: 'jours' },
     toList: 'Automatisations',
     graph: 'Graphe',
     canvas: 'Le flux : le déclencheur, ses étapes et leur enchaînement',
@@ -1780,7 +1788,7 @@ export const fr = {
       noDelay: 'Posez un délai',
       unknown: 'Étape non reconnue',
       branches: (n: number) => (n > 1 ? `${n} branches` : `${n} branche`),
-      delay: (s: number) => `${s} s`,
+      delay: (s: number) => formatDuration(s),
     },
     fields: {
       id: 'Identifiant',
@@ -1826,8 +1834,9 @@ export const fr = {
       items: 'Liste à parcourir',
       itemsHint: 'Ce que l’étape répète : chaque élément de cette liste.',
       loopParallel: 'Traiter les éléments en parallèle',
-      delay: 'Délai (secondes)',
-      delayHint: 'L’attente n’est pas durable : un redémarrage du serveur l’interrompt.',
+      delay: 'Attendre',
+      delayUnit: 'Unité du délai',
+      delayHint: 'La suite reprend à l’heure prévue, même si le serveur a redémarré entre-temps. Elle suit l’automatisation telle qu’elle était au départ.',
       service: 'Que faire',
       prompt: 'Consigne',
     },

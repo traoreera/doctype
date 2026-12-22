@@ -947,7 +947,7 @@ flux « à la demande », en supprime un, et ouvre l'éditeur pleine page pour e
 ailleurs.
 
 **Ce qu'il faut côté xauth** : l'action IPC `xauth.user.permissions` (les grants d'un membre), avec `xflow` dans ses
-`allowed_callers`. **Limites connues** : l'étape `wait` d'xflow attend en mémoire (un redémarrage l'interrompt) et `wait_for_event` n'est pas implémenté ; la liste des exécutions renvoie le résultat de chaque étape à qui a
+`allowed_callers`. **Limites connues** : `wait_for_event` n'est pas implémenté (l'étape `wait`, elle, survit à un redémarrage : `process/automatisations.md`) ; la liste des exécutions renvoie le résultat de chaque étape à qui a
 `xflow:runs:read` (l'écran ne l'affiche pas).
 
 
