@@ -175,6 +175,42 @@ try {
     await page.getByTestId('list-count').filter({ hasText: '2 sur 2' }).waitFor()
   }, page)
 
+  await r.step('une saisie en cours ne se perd pas en ouvrant une autre fiche, ni par « Précédent », ni en fermant l’onglet', async () => {
+    const list = (await api(cfg, 'GET', '/list/Customer')).json.items
+    const other = list.find((c) => c.data.customer_name === 'Dupont')
+    const at = (name) => `${cfg.desk}#/app/Customer/${encodeURIComponent(name)}`
+    const name = field('customer_name').locator('input')
+    const answer = (label) => page.locator('.p-confirmdialog').getByRole('button', { name: label, exact: true }).click()
+    const shows = (value) => page.waitForFunction((v) => document.querySelector('[data-field="customer_name"] input')?.value === v, value)
+    await page.goto(at(other.name))
+    await shows('Dupont')
+    await page.goto(at(docName))
+    await page.waitForFunction(() => !['', 'Dupont'].includes(document.querySelector('[data-field="customer_name"] input')?.value ?? ''))
+    await name.fill('Saisie en cours')
+
+    await page.goto(at(other.name)) // une autre fiche du MÊME type : la page reste montée
+    await answer('Rester')
+    await page.waitForURL((u) => u.href === at(docName))
+    assert((await name.inputValue()) === 'Saisie en cours', 'rester garde la saisie')
+
+    await page.goBack()
+    await answer('Rester')
+    await page.waitForURL((u) => u.href === at(docName))
+    assert((await name.inputValue()) === 'Saisie en cours', '« Précédent » puis rester garde la saisie')
+
+    let warned = false
+    page.once('dialog', (d) => { warned = d.type() === 'beforeunload'; void d.dismiss() })
+    await page.reload({ timeout: 3000 }).catch(() => {}) // refusé : la page ne se recharge pas
+    assert(warned, 'fermer ou recharger l’onglet prévient')
+    assert((await name.inputValue()) === 'Saisie en cours', 'et la saisie est toujours là')
+
+    await page.goto(at(other.name))
+    await answer('Quitter')
+    await shows('Dupont')
+    const kept = (await api(cfg, 'GET', `/doc/Customer/${encodeURIComponent(docName)}`)).json
+    assert(kept.data.customer_name !== 'Saisie en cours', 'rien n’a été enregistré sans le demander')
+  })
+
   await r.step('conflit de version : proposer de recharger', async () => {
     await page.goto(`${cfg.desk}#/app/Customer/${encodeURIComponent(docName)}`)
     await page.getByTestId('form-title').waitFor()

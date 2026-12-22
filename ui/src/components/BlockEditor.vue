@@ -4,13 +4,12 @@ import Menu from 'primevue/menu'
 import SelectButton from 'primevue/selectbutton'
 import { useConfirm } from 'primevue/useconfirm'
 import { computed, ref, watch } from 'vue'
-import { onBeforeRouteLeave } from 'vue-router'
 import BlockDialog from '@/components/BlockDialog.vue'
 import BlockGrid from '@/components/BlockGrid.vue'
 import OverrideEditor from '@/components/OverrideEditor.vue'
+import { useLeaveGuard } from '@/composables/useLeaveGuard'
 import { useNotify } from '@/composables/useNotify'
 import { t } from '@/i18n'
-import { askToLeave } from '@/lib/questions'
 import { blankBlock, declare, MAX_BLOCKS, MAX_COMPOSED_BLOCKS, moveBlock, preview, removeBlock, replaceBlock, resizeBlock, type BlockKind, type DeclaredBlock, type Known } from '@/lib/blocksedit'
 import type { LayoutScope, WorkspaceBlock } from '@/lib/types'
 import { useMeta } from '@/stores/meta'
@@ -155,10 +154,8 @@ function askReset(): void {
   })
 }
 
-onBeforeRouteLeave(() => {
-  if (!dirty.value || saving.value) return true
-  return askToLeave(confirm, t.form.unsaved)
-})
+// Un autre espace, un autre type, ou une autre VUE de la même liste : chacun démonte cet éditeur, et le brouillon avec lui.
+useLeaveGuard(() => dirty.value, t.form.unsaved, { sending: () => saving.value, loses: (to, from) => to.path !== from.path || to.query.view !== from.query.view })
 
 // Le parent change de type sans nous démonter : on ne lui emporte pas le brouillon de l'autre (un autre espace, lui, nous remonte : `:key`).
 watch(() => props.doctype, stop)

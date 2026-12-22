@@ -7,13 +7,14 @@ import InputText from 'primevue/inputtext'
 import Message from 'primevue/message'
 import Select from 'primevue/select'
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
-import { RouterLink, onBeforeRouteLeave, useRouter } from 'vue-router'
+import { RouterLink, useRouter } from 'vue-router'
 import FlowNode from '@/components/flow/FlowNode.vue'
 import FlowPalette from '@/components/flow/FlowPalette.vue'
 import StepPanel from '@/components/flow/StepPanel.vue'
 import TriggerNode from '@/components/flow/TriggerNode.vue'
 import TriggerPanel from '@/components/flow/TriggerPanel.vue'
 import CanvasControls from '@/components/workflow/CanvasControls.vue'
+import { useLeaveGuard } from '@/composables/useLeaveGuard'
 import { describeError, useNotify } from '@/composables/useNotify'
 import { t } from '@/i18n'
 import { ApiError } from '@/lib/api'
@@ -377,7 +378,7 @@ async function deploy(): Promise<void> {
 
 onMounted(load)
 watch(() => props.name, load)
-onBeforeRouteLeave(() => !dirty.value || window.confirm(t.flowBuilder.leave))
+useLeaveGuard(() => dirty.value, t.flowBuilder.leave)
 </script>
 
 <template>

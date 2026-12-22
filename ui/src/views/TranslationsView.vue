@@ -4,6 +4,7 @@ import Dialog from 'primevue/dialog'
 import InputText from 'primevue/inputtext'
 import Select from 'primevue/select'
 import { computed, onMounted, ref, watch } from 'vue'
+import { useLeaveGuard } from '@/composables/useLeaveGuard'
 import { useNotify } from '@/composables/useNotify'
 import { LANGUAGES, t } from '@/i18n'
 import type { TranslationCatalog } from '@/lib/types'
@@ -129,6 +130,7 @@ function addEntry(): void {
 }
 
 watch(language, () => void load())
+useLeaveGuard(() => dirty.value, t.form.unsaved, { sending: () => saving.value })
 onMounted(load)
 </script>
 

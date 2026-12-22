@@ -226,8 +226,8 @@ try {
       payload: { doctype: 'Customer', name: '{{ trigger.name }}' } }] }
     const deployed = await fetch(`${base}/flows`, { method: 'POST', headers: { Authorization: `Bearer ${cfg.token}`, 'X-Tenant-ID': cfg.tenant, 'Content-Type': 'application/json' }, body: JSON.stringify(flow) })
     assert(deployed.ok, `déploiement : ${deployed.status}`)
-    page.once('dialog', (d) => d.accept()) // l'étape précédente laisse l'éditeur avec des étapes non déployées : « Quitter quand même ? »
     await page.goto(`${cfg.desk}#/automations`)
+    await page.locator('.p-confirmdialog').getByRole('button', { name: 'Quitter', exact: true }).click() // l'étape précédente laisse des étapes non déployées
     await page.waitForURL(/#\/automations$/)
     await page.reload()
     await page.getByTestId('flow-run-relire').click()

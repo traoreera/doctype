@@ -5,11 +5,12 @@ import InputText from 'primevue/inputtext'
 import Message from 'primevue/message'
 import Select from 'primevue/select'
 import { computed, onMounted, ref, watch } from 'vue'
-import { onBeforeRouteLeave, useRouter } from 'vue-router'
+import { useRouter } from 'vue-router'
 import DevFieldPanel from '@/components/formbuilder/DevFieldPanel.vue'
 import FieldCard from '@/components/formbuilder/FieldCard.vue'
 import FormCanvas, { type CardView, type Selection } from '@/components/formbuilder/FormCanvas.vue'
 import SectionPanel from '@/components/formbuilder/SectionPanel.vue'
+import { useLeaveGuard } from '@/composables/useLeaveGuard'
 import { describeError, useNotify } from '@/composables/useNotify'
 import { t } from '@/i18n'
 import { ApiError } from '@/lib/api'
@@ -322,7 +323,7 @@ watch(assembled, () => {
   if (verdict.value?.ok) verdict.value = null
 }, { deep: true })
 
-onBeforeRouteLeave(() => !dirty.value || window.confirm(t.devBuilder.leave))
+useLeaveGuard(() => dirty.value, t.devBuilder.leave)
 watch(() => [props.doctype, props.organization], () => void load())
 onMounted(() => {
   void loadGrantable()

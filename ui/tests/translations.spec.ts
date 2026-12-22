@@ -1,5 +1,6 @@
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import PrimeVue from 'primevue/config'
+import ConfirmationService from 'primevue/confirmationservice'
 import ToastService from 'primevue/toastservice'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import TranslationsView from '@/views/TranslationsView.vue'
@@ -28,7 +29,7 @@ function open(organization: TranslationCatalog = empty) {
   wrapper = mount(TranslationsView, {
     attachTo: document.body,
     global: {
-      plugins: [PrimeVue, ToastService],
+      plugins: [PrimeVue, ConfirmationService, ToastService],
       provide: { [SERVICES as symbol]: { api: { tenantTranslations, saveTenantTranslations, deleteTenantTranslations }, host: { saveText } } },
     },
   })

@@ -11,6 +11,7 @@ import { computed, onMounted, ref, shallowRef, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import BlockPanel from '@/components/printbuilder/BlockPanel.vue'
 import PrintDocEditor, { type Selected } from '@/components/printdoc/PrintDocEditor.vue'
+import { useLeaveGuard } from '@/composables/useLeaveGuard'
 import { describeError, useNotify, UserMessage } from '@/composables/useNotify'
 import type { TableCommand, TableStyle } from '@/lib/tablestyles'
 import { t } from '@/i18n'
@@ -140,6 +141,7 @@ const tables = computed(() => meta.value?.fields.filter((f) => f.fieldtype === '
 
 onMounted(load)
 watch(() => props.doctype, load)
+useLeaveGuard(() => dirty.value, t.form.unsaved, { sending: () => saving.value })
 let timer: ReturnType<typeof setTimeout> | undefined
 watch(payload, () => {
   clearTimeout(timer)

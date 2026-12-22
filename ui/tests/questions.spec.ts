@@ -171,9 +171,13 @@ describe('« modifications non enregistrées », la question posée PENDANT une 
     const held = desk.router.push('/app/Task')
     await settle()
     expect(question()).not.toBeNull()
-    await go(desk, '/app/Task/b') // d'un document à l'autre : la même page, rien ne redemande
-    expect(question()).toBeNull()
+    await go(desk, '/app/Task/b') // d'un document à l'autre : la saisie se perdrait aussi, la question se repose pour CE départ
+    expect(question()!.textContent).toContain('non enregistrées')
     expect(await Promise.race([held.then(() => 'réglée'), settle().then(() => 'en attente')])).toBe('réglée')
+    expect(desk.router.currentRoute.value.fullPath).toBe('/app/Task/a') // la première n'est pas partie toute seule
+    button('Accept').click()
+    await settle()
+    expect(question()).toBeNull()
     expect(desk.router.currentRoute.value.fullPath).toBe('/app/Task/b')
   })
 

@@ -762,7 +762,9 @@ describe('FormView : une confirmation vise le document sur lequel elle a été d
     await w.find('[data-testid="save"]').trigger('click')
     await flushPromises()
     expect(asked).toHaveLength(1)
-    await router.push('/app/Customer/b')
+    void router.push('/app/Customer/b')
+    await flushPromises()
+    await asked[1]!.accept!() // « quitter quand même »
     await flushPromises()
     await nameInput(w).setValue('en cours')
     api.get.mockClear()
@@ -801,12 +803,11 @@ describe('FormView : « Créer depuis » (?from=)', () => {
     await router.push('/app/Customer/new?from=Invoice/FA-1')
     await flushPromises()
     expect(value()).toBe('Tiré de FA-1')
-    await router.push('/app/Customer/new?from=Invoice/FA-2')
-    await flushPromises()
+    const leave = async (path: string) => { asked.length = 0; void router.push(path); await flushPromises(); await asked[0]!.accept!(); await flushPromises() }
+    await leave('/app/Customer/new?from=Invoice/FA-2') // un brouillon prérempli n'est enregistré nulle part : on demande
     expect(value()).toBe('Tiré de FA-2')
     expect(w.find('[data-testid="form-mapped"]').text()).toContain('FA-2')
-    await router.push('/app/Customer/new')
-    await flushPromises()
+    await leave('/app/Customer/new')
     expect(value()).toBe('')
     expect(w.find('[data-testid="form-mapped"]').exists()).toBe(false)
   })

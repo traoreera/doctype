@@ -4,11 +4,12 @@ import InputText from 'primevue/inputtext'
 import Message from 'primevue/message'
 import Select from 'primevue/select'
 import { computed, onMounted, ref, watch } from 'vue'
-import { RouterLink, onBeforeRouteLeave } from 'vue-router'
+import { RouterLink } from 'vue-router'
 import FieldCard from '@/components/formbuilder/FieldCard.vue'
 import FieldPanel from '@/components/formbuilder/FieldPanel.vue'
 import FormCanvas, { type Selection } from '@/components/formbuilder/FormCanvas.vue'
 import SectionPanel from '@/components/formbuilder/SectionPanel.vue'
+import { useLeaveGuard } from '@/composables/useLeaveGuard'
 import { describeError, useNotify } from '@/composables/useNotify'
 import { t } from '@/i18n'
 import { DRAG_FIELD, boardProblems, fromLayout, locate, moveField, nudge, placed, toLayout, unplace, type Board, type Nudge } from '@/lib/formbuilder'
@@ -205,7 +206,7 @@ function addField(): void {
   draft.value = { label: '', fieldtype: 'Text', options: '' }
 }
 
-onBeforeRouteLeave(() => !dirty.value || window.confirm(t.workflowBuilder.leave))
+useLeaveGuard(() => dirty.value, t.form.unsaved)
 watch(() => props.doctype, () => void load())
 onMounted(load)
 </script>

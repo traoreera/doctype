@@ -1435,6 +1435,7 @@ export const en: Messages = {
     cancelDocument: 'Cancel the document',
     amend: 'Amend',
     saveFirst: 'Save your changes before submitting',
+    renameSaveFirst: 'Save your changes before renaming',
     confirmSubmit: 'Submit this document? It can no longer be edited.',
     // Workflow : le libellé du bouton EST le nom de la transition, tel que le YAML le dit. On n'ajoute que la confirmation,
     // qui annonce où le document va — et, quand la transition le fige, qu'il n'en reviendra pas.

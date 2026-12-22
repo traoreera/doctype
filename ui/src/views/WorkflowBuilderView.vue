@@ -8,10 +8,11 @@ import Select from 'primevue/select'
 import { Background } from '@vue-flow/background'
 import { MarkerType, VueFlow, type NodeDragEvent } from '@vue-flow/core'
 import { computed, onMounted, ref, watch } from 'vue'
-import { RouterLink, onBeforeRouteLeave } from 'vue-router'
+import { RouterLink } from 'vue-router'
 import CanvasControls from '@/components/workflow/CanvasControls.vue'
 import StateNode from '@/components/workflow/StateNode.vue'
 import TransitionEdge from '@/components/workflow/TransitionEdge.vue'
+import { useLeaveGuard } from '@/composables/useLeaveGuard'
 import { describeError, useNotify } from '@/composables/useNotify'
 import { t } from '@/i18n'
 import { readFlows, type FlowSummary } from '@/lib/automations'
@@ -279,7 +280,7 @@ async function reset(): Promise<void> {
   }
 }
 
-onBeforeRouteLeave(() => !dirty.value || window.confirm(t.workflowBuilder.leave))
+useLeaveGuard(() => dirty.value, t.workflowBuilder.leave)
 watch(() => props.doctype, () => {
   selected.value = null
   creating.value = null
