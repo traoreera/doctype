@@ -61,7 +61,9 @@ def old_database():
 def test_an_old_database_gains_the_column_and_a_unique_index_and_keeps_its_rows():
     engine = old_database()
     with engine.begin() as conn:
-        assert db_upgrade.add_missing_columns(conn) == ["xauth_users.username", "index ux_xauth_users_username"]
+        # xauth ajoute aussi les colonnes de ses autres évolutions : celles du nom viennent dans cet ordre, la colonne avant son index.
+        done = db_upgrade.add_missing_columns(conn)
+        assert [d for d in done if "username" in d] == ["xauth_users.username", "index ux_xauth_users_username"]
         assert conn.execute(sa.text("SELECT id, username FROM xauth_users ORDER BY id")).all() == [("u1", None), ("u2", None)]  # comptes anciens : sans nom, connexion par adresse
         conn.execute(sa.text("UPDATE xauth_users SET username = 'alice' WHERE id = 'u1'"))
         with pytest.raises(sa.exc.IntegrityError):

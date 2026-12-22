@@ -92,6 +92,8 @@ EXPECTED_ROUTES = sorted(
         ("GET", "/people/{doctype}"),
         ("GET", "/mentionable/{doctype}/{name}"),
         ("POST", "/notify"),
+        ("GET", "/notification-choices"),
+        ("POST", "/notification-rules/try"),
         ("POST", "/assign-many/{doctype}"),
         ("GET", "/shares/{doctype}/{name}"),
         ("POST", "/shares/{doctype}/{name}"),
