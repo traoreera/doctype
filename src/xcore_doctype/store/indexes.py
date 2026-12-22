@@ -31,6 +31,7 @@ RETIRED = ("ix_xdt_document_list", "ix_xdt_document_data_gin")
 _DIALECTS = {"postgresql": postgresql, "sqlite": sqlite}
 _BUSY = ("locknotavailable", "deadlock", "database is locked", "database table is locked")
 MAX_RETRY = 3600.0
+STATISTICS_EVERY = 3600.0  # SQLite ne refait jamais ses statistiques lui-même
 YIELD = 0.25
 _LOCK = 7_318_204_511  # un seul processus pose des index à la fois (PostgreSQL)
 
@@ -123,6 +124,7 @@ class IndexKeeper:
         self._asked = asyncio.Event()
         self._closed = False
         self._hold, self._booted = hold, not hold
+        self._statistics: asyncio.Task[None] | None = None
         self._unfinished = False
 
     def request(self) -> None:
@@ -145,9 +147,10 @@ class IndexKeeper:
 
     async def close(self) -> None:
         self._closed = True
-        if self._task is not None and not self._task.done():
-            self._task.cancel()
-            await asyncio.wait([self._task])
+        for task in (self._task, self._statistics):
+            if task is not None and not task.done():
+                task.cancel()
+                await asyncio.wait([task])
 
     async def _run(self) -> None:
         # Pendant le démarrage, d'autres plugins migrent LEURS tables : un index en cours de pose tient la base (SQLite n'a qu'un écrivain), leur
@@ -172,6 +175,8 @@ class IndexKeeper:
             if self._asked.is_set():
                 continue
             if not self._unfinished:
+                if self._dialect == "sqlite" and self._statistics is None:
+                    self._statistics = asyncio.get_running_loop().create_task(self._keep_statistics())
                 return
             # Un index à RETIRER qui reste peut faire refuser une valeur désormais permise : on y revient, de plus en plus rarement.
             try:
@@ -195,15 +200,23 @@ class IndexKeeper:
         gone = (*RETIRED, LINKS_INDEX) if self._rls else RETIRED
         stale = [n for n in have if n not in wanted and (n.startswith(owned) or (n in gone and replaced))]
         dropped = [n for n in stale if await self._execute(n, f"DROP INDEX IF EXISTS {n}")]
-        # Sans statistiques sur ces expressions, la base ne sait pas qu'un index est sélectif. PostgreSQL les tient ensuite à jour lui-même ;
-        # SQLite ne le fait jamais : on les refait à chaque passage, sur un échantillon (moins d'une milliseconde).
+        # Sans statistiques sur ces expressions, la base ne sait pas qu'un index est sélectif. PostgreSQL les tient ensuite à jour lui-même.
         if self._dialect == "sqlite":
-            await self._execute(DOCUMENT_TABLE, "PRAGMA analysis_limit = 400", f"ANALYZE {DOCUMENT_TABLE}")
+            await self._analyze()
         elif created:
             await self._execute(DOCUMENT_TABLE, f"ANALYZE {DOCUMENT_TABLE}")
         if (created or dropped) and self._log is not None:
             self._log.info("document indexes updated", created=created, dropped=dropped)
         return created, dropped
+
+    async def _analyze(self) -> None:
+        await self._execute(DOCUMENT_TABLE, "PRAGMA analysis_limit = 400", f"ANALYZE {DOCUMENT_TABLE}")  # un échantillon : une milliseconde
+
+    async def _keep_statistics(self) -> None:
+        """Une base neuve se remplit sans que le serveur redémarre : des statistiques prises sur une table vide font préférer tout le type."""
+        while True:
+            await asyncio.sleep(STATISTICS_EVERY)
+            await self._analyze()
 
     def _engine_indexes(self, table: Table) -> dict[str, str]:
         recent = next(i for i in table.indexes if i.name == LIST_INDEX)

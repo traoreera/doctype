@@ -117,7 +117,7 @@ et le renommage passent par la même recherche.
   `field_node` et `is_doctype` l'écrivent en littéral, pour les seuls champs déclarés. `test_indexes.py` rejoue sous EXPLAIN les instructions
   que `Query` émet vraiment.
 - **SQLite sans statistiques préfère la clé primaire**, donc tout le type, pour deux écritures lues par nom. Le nom termine chaque index, les
-  statistiques se refont à chaque passage, et une lecture complète (plus de 200 documents) lui cache l'ordre par un `+`.
+  statistiques se refont à chaque passage et toutes les heures, et une lecture complète (plus de 200 documents) lui cache l'ordre par un `+`.
 - **`NULLS LAST` sur une colonne toujours remplie** empêche PostgreSQL de lire l'index dans l'ordre : la clause n'est émise que si la colonne
   peut être vide.
 
