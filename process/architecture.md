@@ -71,7 +71,8 @@ src/xcore_doctype/
 │   ├── preferences.py · translations.py · workspaces.py · devtools.py
 │
 ├── api/                         # TRANSPORT — déjà sain (8 routeurs, ~1355 l.), on le garde
-│   ├── http.py                  # 46 routes document/méta/vues/tree
+│   ├── http.py                  # l'assemblage des routeurs de l'API, un module par domaine :
+│   │                            #   meta · definitions · reports · flow_nodes · lists · trash · views · overrides · documents · devtools
 │   ├── apikeys.py               # /api-keys
 │   ├── files.py · collab.py · print.py · jobs.py · desk.py
 │   └── actions/                 # les @action de plugin.py (1184) sortis par domaine :
