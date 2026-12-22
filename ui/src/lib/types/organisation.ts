@@ -16,3 +16,11 @@ export interface TranslationCatalog {
   messages: Record<string, string>
   context: Record<string, string>
 }
+
+/** Ce que l'éditeur de traductions ouvre : le catalogue des plugins, la surcharge de l'organisation, et le résultat combiné. */
+export interface TenantTranslations {
+  language: string
+  inherited: TranslationCatalog
+  organization: TranslationCatalog
+  catalog: TranslationCatalog
+}
