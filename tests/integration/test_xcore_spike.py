@@ -144,6 +144,8 @@ EXPECTED_ROUTES = sorted(
         ("GET", "/backups/download/{name}"),
         ("POST", "/backups/run"),
         ("POST", "/backups/restore"),
+        # La sauvegarde de nuit de l'instance : son état, pour l'administrateur de la plateforme seulement (test_backups_api.py).
+        ("GET", "/instance/backup"),
         # Tâches de fond (traoreera/doctype#71) : lire leur état, relancer un échec. Rien ne se dépose par HTTP.
         ("GET", "/jobs"),
         ("GET", "/jobs/{job_id}"),
