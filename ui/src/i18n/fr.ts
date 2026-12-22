@@ -172,6 +172,7 @@ export const fr = {
       noGrant: (action: string) => `« ${action} » : choisissez qui peut la faire.`,
     },
   },
+  lazyFailed: { text: 'Cette partie du Desk n’a pas pu être chargée : il a peut-être été mis à jour, ou le réseau est coupé.', reload: 'Recharger la page' },
   formBuilder: {
     title: (label: string) => `Personnaliser · ${label}`,
     menu: 'Personnaliser le formulaire',
