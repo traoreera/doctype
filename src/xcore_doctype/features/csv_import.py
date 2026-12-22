@@ -54,9 +54,10 @@ NOT_IMPORTED = ("Table", "Password", *FILE_TYPES)
 _SPACES = re.compile(r"[\s\u00a0\u202f]")
 _FR_DATE = re.compile(r"^([0-9]{1,2})/([0-9]{1,2})/([0-9]{4})$")
 _TIME = re.compile(r"^([0-9]{1,2}):([0-9]{2})(?::([0-9]{2}))?$")
-_INT = re.compile(r"-?[0-9]+")
+# Au plus 4300 chiffres : `int()` lève au-delà, et le rapport d'import montrerait son message à la place du nôtre.
+_INT = re.compile(r"-?[0-9]{1,4300}")
 _FLOAT = re.compile(r"-?([0-9]+\.?[0-9]*|\.[0-9]+)")
-_CLOCK = re.compile(r"([0-9]+):([0-5][0-9])(?::([0-5][0-9]))?")  # [0-9], jamais \d : `\d` et `int()` acceptent « ١٢ » (12)
+_CLOCK = re.compile(r"([0-9]{1,4300}):([0-5][0-9])(?::([0-5][0-9]))?")  # [0-9], jamais \d : `\d` et `int()` acceptent « ١٢ » (12)
 TRUE_WORDS = frozenset({"1", "oui", "vrai", "true", "yes", "o", "y", "x"})
 FALSE_WORDS = frozenset({"0", "non", "faux", "false", "no", "n"})
 
