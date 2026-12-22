@@ -276,56 +276,87 @@ def parse(content: str, block_adapter: TypeAdapter[Any] | None = None) -> Parsed
     b.close()
     if b.count > MAX_NODES:
         b._fault(f"le document compte plus de {MAX_NODES} balises")
-    files: list[str] = []
-    blocks = 0
+    c = _Checker(b._fault, block_adapter)
+    c.walk(b.root)
+    if len(c.files) > MAX_IMAGES:
+        b._fault(f"{MAX_IMAGES} images au plus dans un gabarit")
+    if c.blocks > MAX_EMBEDDED_BLOCKS:
+        b._fault(f"{MAX_EMBEDDED_BLOCKS} blocs incorporés au plus dans un gabarit")
+    return Parsed(b.root, b.problems, c.files)
 
-    def walk(node: Node) -> None:
-        nonlocal blocks
+
+class _Checker:
+    """Vérifie l'arbre construit, balise par balise : `_Builder` a jugé les NOMS (balises, attributs, styles), ici ce
+    sont les VALEURS des attributs. Relève au passage les images citées et valide les blocs incorporés."""
+
+    def __init__(self, fault: Callable[[str], None], block_adapter: TypeAdapter[Any] | None) -> None:
+        self._fault, self._adapter = fault, block_adapter
+        self.files: list[str] = []  # sans doublon, dans l'ordre du document
+        self.blocks = 0
+
+    def walk(self, node: Node) -> None:
         for child in node.children:
             if isinstance(child, str):
                 continue
-            a = child.attrs
-            if child.tag == "span" and "data-value" in a and not VALUE.match(a["data-value"]):
-                b._fault(f"valeur insérée inconnue : {a['data-value']!r} (permis : name, doctype, doc.<champ>)")
-            if child.tag == "img":
-                fid = a.get("data-file", "")
-                if not FILE_ID.match(fid):
-                    b._fault("une image cite un fichier du tenant par son identifiant (data-file), jamais une adresse")
-                elif fid not in files:
-                    files.append(fid)
-                if a.get("data-wrap", "inline") not in WRAPS:
-                    b._fault(f"image : data-wrap doit être {', '.join(WRAPS)}")
-                if a.get("data-wrap") != "front" and any(p in ("left", "top") for p, _ in child.style):
-                    b._fault("image : une position (left/top) n'existe que pour une image « devant le texte »")
-            if child.tag in ("td", "th"):
-                for key in ("colspan", "rowspan"):
-                    if key in a and not (a[key].isdigit() and 1 <= int(a[key]) <= 20):
-                        b._fault(f"<{child.tag}> : {key} doit être un entier de 1 à 20")
-                if "colwidth" in a and not re.fullmatch(r"\d{1,4}(,\d{1,4})*", a["colwidth"]):
-                    b._fault(f"<{child.tag}> : colwidth doit être une liste d'entiers")
-            if child.tag == "ol" and "start" in a and not (a["start"].isdigit() and int(a["start"]) <= 10_000):
-                b._fault("<ol> : start doit être un entier")
-            if child.tag == "table" and a.get("data-borders", "all") not in _LEGACY_BORDERS:
-                b._fault("<table> : data-borders doit être all ou none")
-            if child.tag == "table" and a.get("data-style", "bordered") not in TABLE_STYLES:
-                b._fault(f"<table> : data-style doit être {', '.join(TABLE_STYLES)}")
-            if child.tag == "div":
-                if ("data-block" in a) == ("data-page-break" in a):
-                    b._fault("<div> : seulement un bloc incorporé (data-block) ou un saut de page (data-page-break)")
-                elif "data-block" in a:
-                    blocks += 1
-                    child.block = _embedded(a["data-block"], block_adapter, b._fault)
-                if child.children and any(not isinstance(c, str) or c.strip() for c in child.children):
-                    b._fault("<div> : un bloc incorporé ou un saut de page n'a pas de contenu")
-                child.children = []
-            walk(child)
+            match child.tag:
+                case "span":
+                    self._value(child.attrs)
+                case "img":
+                    self._image(child)
+                case "td" | "th":
+                    self._cell(child.tag, child.attrs)
+                case "ol":
+                    self._list(child.attrs)
+                case "table":
+                    self._table(child.attrs)
+                case "div":
+                    self._block(child)
+            self.walk(child)
 
-    walk(b.root)
-    if len(files) > MAX_IMAGES:
-        b._fault(f"{MAX_IMAGES} images au plus dans un gabarit")
-    if blocks > MAX_EMBEDDED_BLOCKS:
-        b._fault(f"{MAX_EMBEDDED_BLOCKS} blocs incorporés au plus dans un gabarit")
-    return Parsed(b.root, b.problems, files)
+    def _value(self, a: dict[str, str]) -> None:
+        if "data-value" in a and not VALUE.match(a["data-value"]):
+            self._fault(f"valeur insérée inconnue : {a['data-value']!r} (permis : name, doctype, doc.<champ>)")
+
+    def _image(self, node: Node) -> None:
+        a = node.attrs
+        fid = a.get("data-file", "")
+        if not FILE_ID.match(fid):
+            self._fault("une image cite un fichier du tenant par son identifiant (data-file), jamais une adresse")
+        elif fid not in self.files:
+            self.files.append(fid)
+        if a.get("data-wrap", "inline") not in WRAPS:
+            self._fault(f"image : data-wrap doit être {', '.join(WRAPS)}")
+        if a.get("data-wrap") != "front" and any(p in ("left", "top") for p, _ in node.style):
+            self._fault("image : une position (left/top) n'existe que pour une image « devant le texte »")
+
+    def _cell(self, tag: str, a: dict[str, str]) -> None:
+        for key in ("colspan", "rowspan"):
+            if key in a and not (a[key].isdigit() and 1 <= int(a[key]) <= 20):
+                self._fault(f"<{tag}> : {key} doit être un entier de 1 à 20")
+        if "colwidth" in a and not re.fullmatch(r"\d{1,4}(,\d{1,4})*", a["colwidth"]):
+            self._fault(f"<{tag}> : colwidth doit être une liste d'entiers")
+
+    def _list(self, a: dict[str, str]) -> None:
+        if "start" in a and not (a["start"].isdigit() and int(a["start"]) <= 10_000):
+            self._fault("<ol> : start doit être un entier")
+
+    def _table(self, a: dict[str, str]) -> None:
+        if a.get("data-borders", "all") not in _LEGACY_BORDERS:
+            self._fault("<table> : data-borders doit être all ou none")
+        if a.get("data-style", "bordered") not in TABLE_STYLES:
+            self._fault(f"<table> : data-style doit être {', '.join(TABLE_STYLES)}")
+
+    def _block(self, node: Node) -> None:
+        """Un `<div>` n'est jamais du texte : un bloc incorporé OU un saut de page, et vide (son contenu est retiré de l'arbre)."""
+        a = node.attrs
+        if ("data-block" in a) == ("data-page-break" in a):
+            self._fault("<div> : seulement un bloc incorporé (data-block) ou un saut de page (data-page-break)")
+        elif "data-block" in a:
+            self.blocks += 1
+            node.block = _embedded(a["data-block"], self._adapter, self._fault)
+        if node.children and any(not isinstance(c, str) or c.strip() for c in node.children):
+            self._fault("<div> : un bloc incorporé ou un saut de page n'a pas de contenu")
+        node.children = []
 
 
 def _embedded(raw: str, adapter: TypeAdapter[Any] | None, fault: Callable[[str], None]) -> Any:
