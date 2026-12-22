@@ -116,13 +116,18 @@ async function free(page, where, ids) {
   }), ids)
   assert(!found.length, `${where} : ${found.join(' ; ')}`)
 }
+/** Attend la fin des transitions et des animations : une durée fixe ne suffit pas sur une machine chargée, on mesurait une couleur intermédiaire. */
+async function still(page) {
+  await page.waitForTimeout(50)
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running' || a.effect?.getComputedTiming().iterations === Infinity))
+}
 /** Les textes sous 4,5:1 parmi ceux des bandeaux (`Message`) et des alertes, dans les DEUX thèmes ; la page garde le sien. */
 async function legible(page, where) {
   const dark = await page.evaluate(() => document.documentElement.classList.contains('app-dark'))
   const faint = []
   for (const on of [!dark, dark]) {
     await page.evaluate((v) => document.documentElement.classList.toggle('app-dark', v), on)
-    await page.waitForTimeout(300) // les couleurs changent en transition
+    await still(page) // les couleurs changent en transition
     const { contrast } = await page.evaluate(measure)
     const texts = await page.evaluate(() => [...document.querySelectorAll('.p-message, .p-toast-message')].map((e) => e.textContent))
     assert(texts.length, `${where} : aucun bandeau à mesurer`)
@@ -202,9 +207,12 @@ try {
     await box.getByTestId('rule-try-run').click()
     await box.getByTestId('rule-try-reason').waitFor()
     await r.shot(admin, '06-essai-condition-fausse')
-    await legible(admin, 'essai')
-    await admin.getByTestId('condition-line-0').locator('[data-part="value"] .p-select').click()
-    await option(admin, 'Haute').click()
+    try {
+      await legible(admin, 'essai')
+    } finally { // sinon la règle s'enregistre avec la condition fausse, et toutes les étapes suivantes attendent une alerte qui ne viendra pas
+      await admin.getByTestId('condition-line-0').locator('[data-part="value"] .p-select').click()
+      await option(admin, 'Haute').click()
+    }
   }, admin)
 
   await r.step('l’essai envoyé n’arrive qu’à soi, à l’écran', async () => {
