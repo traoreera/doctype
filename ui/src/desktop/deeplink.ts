@@ -5,7 +5,7 @@
  * `erp://…`. Vocabulaire fermé, donc — deux cibles et rien d'autre — et aucune n'agit par elle-même :
  *
  * - `erp://oauth-callback?…` : le retour d'un fournisseur d'identité. Il n'est PAS une session : il est remis à `session.completeOAuth`,
- *   qui exige le nonce `app_state` de la tentative en cours dans cette fenêtre (`host.oauth.strict`). Sans tentative en cours, il est ignoré.
+ *   qui exige le nonce `app_state` de la tentative en cours dans cette fenêtre. Sans tentative en cours, il est ignoré.
  * - `erp://invite?token=…` : une invitation ; elle mène à l'écran `#/invite`, où l'utilisateur décide.
  *
  * Tout le reste est refusé avec sa raison (`erp://oauth-link`, la liaison d'un compte, n'a pas d'écran dans le Desk).

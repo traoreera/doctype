@@ -28,15 +28,14 @@ export function oauthCalls({ transport, config, host, pendingRefresh, mfaToken, 
     }
   }
 
-  /** L'origine web du Desk : dans un navigateur, le retour OAuth y revient (`…#/oauth?access_token=…`) ; en bureau, l'hôte donne un lien profond. */
-  function deskBase(): string {
-    const base = config.baseUrl.replace(/\/+$/, '')
-    return /^https?:\/\//i.test(base) ? base : `${globalThis.location.origin}${base}`
-  }
-
-  /** Où le fournisseur ramène vers une page du Desk (`/settings/~account`). `null` en bureau : son lien profond ne porte que la connexion. */
+  /**
+   * Où le fournisseur ramène vers une page du Desk (`/settings/~account`). `null` en bureau : son lien profond ne porte que la connexion.
+   * C'est l'adresse de CETTE page, jamais celle de l'API : le nonce est dans le stockage de son origine, et un Desk monté ailleurs que
+   * l'API (`mount_desk`) ne le retrouverait pas chez elle. Sans la requête de la page : xauth ajoute la sienne après le `#`.
+   */
   function oauthReturnTo(route: string): string | null {
-    return host.oauth.redirect ? null : `${deskBase()}/desk/#${route}`
+    const { origin, pathname } = globalThis.location
+    return host.oauth.redirect ? null : `${origin}${pathname}#${route}`
   }
 
   /** L'URL d'autorisation d'un fournisseur, à ouvrir par le navigateur ; `null` si le serveur refuse la cible de retour. */
@@ -64,10 +63,9 @@ export function oauthCalls({ transport, config, host, pendingRefresh, mfaToken, 
     const text = (key: string) => (typeof query[key] === 'string' ? (query[key] as string) : '')
     const expected = host.flow.get(OAUTH_STATE_KEY)
     host.flow.set(OAUTH_STATE_KEY, null)
-    // Un hôte STRICT (bureau : le retour est un lien profond, que tout programme de la machine peut invoquer) exige le nonce des deux
-    // côtés : sans connexion en cours ici, ou sans `app_state` rendu, ce n'est pas notre retour. Le navigateur garde sa tolérance.
-    if (host.oauth.strict && (!expected || text('app_state') !== expected)) return failed(t.login.oauthState)
-    if (expected && text('app_state') && text('app_state') !== expected) return failed(t.login.oauthState)
+    // Le nonce est exigé des deux côtés, partout : sans connexion en cours ici, ou sans `app_state` rendu, ce n'est pas notre retour. Un
+    // lien fabriqué (`#/oauth?access_token=…`, ou un lien profond) ferait sinon travailler la personne dans le compte de quelqu'un d'autre.
+    if (!expected || text('app_state') !== expected) return failed(t.login.oauthState)
     if (text('error')) return failed(text('error') === 'oauth_account_exists' ? t.login.oauthAccountExists : t.login.oauthFailed)
     if (text('mfa_required') === 'true') {
       if (!text('mfa_token')) return failed(t.login.mfaRequired)

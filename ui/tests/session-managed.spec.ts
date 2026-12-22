@@ -61,7 +61,7 @@ function fakeHost(script: { login?: ManagedLogin; steps?: Record<string, Managed
       return current
     }),
   }
-  return { ...browserHost(), kind: 'desktop' as const, oauth: { redirect: 'erp://oauth-callback', strict: true }, managed, asked }
+  return { ...browserHost(), kind: 'desktop' as const, oauth: { redirect: 'erp://oauth-callback' }, managed, asked }
 }
 
 const opened = (extra: Record<string, unknown> = {}): ManagedState => ({ authenticated: true, claims: claimsOf(extra), persistent: true, renewable: true })

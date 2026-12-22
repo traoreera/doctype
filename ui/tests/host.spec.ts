@@ -48,10 +48,10 @@ describe('le navigateur : le comportement d’avant, derrière le contrat', () =
     expect(host.session.get('k')).toBeNull()
   })
 
-  it('aucune capacité ne manque, le retour OAuth est la page `#/oauth` du Desk, tolérante comme avant', () => {
+  it('aucune capacité ne manque, le retour OAuth est la page `#/oauth` du Desk', () => {
     const host = browserHost()
     expect(host.unavailable).toEqual({})
-    expect(host.oauth).toEqual({ redirect: null, strict: false })
+    expect(host.oauth).toEqual({ redirect: null })
   })
 
   it('une sortie (paiement, fournisseur d’identité) est une navigation de l’onglet', async () => {

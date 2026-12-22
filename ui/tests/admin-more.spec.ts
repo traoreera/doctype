@@ -113,7 +113,7 @@ describe('Mon compte : la suite', () => {
       const { w } = await page(base({ linkedAccounts, linkProviderUrl }))
       expect(w.find('[data-testid="link-github"]').exists()).toBe(false)
       await click(w, 'link-microsoft')
-      expect(linkProviderUrl).toHaveBeenCalledWith('microsoft', `${globalThis.location.origin}/app/xcore-doctype/desk/#/settings/~account`)
+      expect(linkProviderUrl).toHaveBeenCalledWith('microsoft', `${globalThis.location.origin}${globalThis.location.pathname}#/settings/~account`)
       expect(leave).toHaveBeenCalledWith('https://login.test/')
     })
 
