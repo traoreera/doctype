@@ -107,6 +107,17 @@ class TestTheClosedSubset:
     def test_size_is_bounded(self):
         assert problems_of("<p>" + "a" * D.MAX_CONTENT + "</p>")
 
+    @pytest.mark.parametrize("number", ["²", "٣", "9" * 5000, "-1", "1.5", ""], ids=["exposant", "chiffre arabe", "5000 chiffres", "négatif", "décimal", "vide"])
+    @pytest.mark.parametrize("tag, key", [("td", "colspan"), ("th", "rowspan"), ("ol", "start")])
+    def test_a_number_is_written_in_plain_digits(self, tag, key, number):
+        """`str.isdigit()` dit vrai de « ² », que `int()` refuse : l'analyse levait au lieu de noter la faute."""
+        assert [p for p in problems_of(f'<{tag} {key}="{number}">a</{tag}>') if key in p]
+
+    def test_the_numbers_of_the_editor_are_kept(self):
+        out = html('<ol start="10000"><li>a</li></ol><table><tbody><tr><td colspan="20" rowspan="1">a</td></tr></tbody></table>')
+        assert '<ol start="10000">' in out and 'colspan="20" rowspan="1"' in out
+        assert problems_of('<ol start="10001"></ol>') and problems_of('<td colspan="0">a</td>') and problems_of('<td colspan="21">a</td>')
+
     def test_a_bottomless_document_is_refused_not_a_crash(self):
         """`<p>` × 3000 : la profondeur était notée en faute, mais l'arbre se construisait quand même et le parcours débordait la pile."""
         parsed = D.parse("<p>" * 3000)

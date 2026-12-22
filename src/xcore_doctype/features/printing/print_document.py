@@ -46,6 +46,9 @@ MAX_EMBEDDED_BLOCKS = 40
 
 FILE_ID = re.compile(r"^[0-9a-f]{32}$")
 VALUE = re.compile(r"^(name|doctype|doc\.[a-z][a-z0-9_]{0,62})$")
+# Un entier d'attribut (`colspan`, `start`) : `[0-9]` et une longueur bornée. `str.isdigit()` dit vrai de « ² », que `int()` refuse,
+# et `int()` lève aussi au-delà de 4300 chiffres.
+INTEGER = re.compile(r"[0-9]{1,5}")
 
 # Balise -> attributs permis. Rien d'autre n'existe.
 _TEXT_BLOCK = frozenset({"style"})
@@ -294,6 +297,10 @@ def parse(content: str, block_adapter: TypeAdapter[Any] | None = None) -> Parsed
     return Parsed(b.root, b.problems, c.files)
 
 
+def _integer_within(text: str, low: int, high: int) -> bool:
+    return INTEGER.fullmatch(text) is not None and low <= int(text) <= high
+
+
 class _Checker:
     """Vérifie l'arbre construit, balise par balise : `_Builder` a jugé les NOMS (balises, attributs, styles), ici ce
     sont les VALEURS des attributs. Relève au passage les images citées et valide les blocs incorporés."""
@@ -340,13 +347,13 @@ class _Checker:
 
     def _cell(self, tag: str, a: dict[str, str]) -> None:
         for key in ("colspan", "rowspan"):
-            if key in a and not (a[key].isdigit() and 1 <= int(a[key]) <= 20):
+            if key in a and not _integer_within(a[key], 1, 20):
                 self._fault(f"<{tag}> : {key} doit être un entier de 1 à 20")
         if "colwidth" in a and not re.fullmatch(r"\d{1,4}(,\d{1,4})*", a["colwidth"]):
             self._fault(f"<{tag}> : colwidth doit être une liste d'entiers")
 
     def _list(self, a: dict[str, str]) -> None:
-        if "start" in a and not (a["start"].isdigit() and int(a["start"]) <= 10_000):
+        if "start" in a and not _integer_within(a["start"], 0, 10_000):
             self._fault("<ol> : start doit être un entier")
 
     def _table(self, a: dict[str, str]) -> None:
@@ -450,7 +457,7 @@ def _render(node: Node | str, value: Callable[[str], str], block: Callable[[Any]
     if node.style:
         attrs += f' style="{_style(node.style)}"'
     for key in ("colspan", "rowspan", "start"):
-        if key in a and a[key].isdigit():
+        if key in a and INTEGER.fullmatch(a[key]):
             attrs += f' {key}="{int(a[key])}"'
     if tag == "table":
         attrs += f' class="lay {table_style(a)}"'
