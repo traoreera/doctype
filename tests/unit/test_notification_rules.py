@@ -730,3 +730,25 @@ async def test_a_deactivated_member_receives_nothing_by_any_source_of_a_rule(env
     # Ce qu'elle a fait avant porte toujours son nom, pas un identifiant.
     [sent] = await e.rules.evaluate(DocEvent("acme", "Ticket", "T-1", "create", {"title": "x"}, None, LEO, RITA, assignees=()))
     assert sent.subject == "Ticket T-1 créé par rita@acme.test"
+
+
+@pytest.mark.parametrize("language, written", [("en", "Support request"), ("fr", "Demande"), (None, "Demande")])
+async def test_the_type_a_rule_cites_is_said_in_the_organisation_s_language(env, tmp_path, language, written):
+    """« New {{ doctype }} » d'une organisation anglaise disait « New Demande ». L'objet que le moteur compose reste, lui, une phrase française."""
+    e = env()
+    for lang, word in (("fr", "Demande"), ("en", "Support request")):
+        (tmp_path / f"{lang}.yaml").write_text(f"messages: {{Ticket: {word}}}")
+    e.svc.translations.load_dir("helpdesk", tmp_path)
+    if language:
+        await e.svc.update(RequestContext.system("acme", "test"), "System Settings", "System Settings", {"language": language}, 0)
+    await e.rule(subject="New {{ doctype }}", message="{{ doctype }} {{ name }}")
+    await e.rule(rule_name="Sans objet", subject="")
+    doc = await e.ticket()
+    made, default = e.bell.sent
+    assert (made["title"], made["message"]) == (f"New {written}", f"{written} {doc['name']}")
+    assert default["title"] == f"Demande {doc['name']} créé par leo@acme.test"
+    # Changer la langue vaut dès l'écriture suivante, sans attendre la relecture périodique.
+    stored = await e.svc.get(RequestContext.system("acme", "test"), "System Settings", "System Settings")
+    await e.svc.update(RequestContext.system("acme", "test"), "System Settings", "System Settings", {**stored["data"], "language": "en"}, stored["version"])
+    await e.ticket()
+    assert e.bell.sent[2]["title"] == "New Support request"

@@ -44,6 +44,7 @@ if TYPE_CHECKING:
 RULE_DOCTYPE = "Notification Rule"
 RULE_HOOK = "doctype.notification_rule"
 RULE_NAME_HOOK = "doctype.notification_rule_name"  # `before_save` : une règle sans nom prend celui de ce qu'elle surveille
+SETTINGS_DOCTYPE = "System Settings"  # les réglages de l'organisation : sa langue
 MAX_RULES = 100  # par type et par tenant : au-delà, les suivantes sont ignorées (et on le journalise)
 MAX_TENANT_RULES = 1000  # toutes les règles actives d'une organisation, lues d'un coup (au-delà : ignorées, journalisé)
 RULES_TTL = 30.0  # secondes : les règles d'une organisation sont relues au plus une fois par période (et aussitôt après qu'une règle change ici)
@@ -61,7 +62,8 @@ EVENTS = {
     "Annulation": "cancel",
     "Suppression": "delete",
 }
-# La langue des phrases que le moteur compose (`EVENT_WORDS`, l'objet par défaut) : le libellé du type s'y lit dans la même.
+# La langue des phrases que le moteur compose (`EVENT_WORDS`, l'objet par défaut) : le libellé du type s'y lit dans la même. Un modèle ÉCRIT
+# par l'auteur de la règle, lui, cite le type dans la langue de l'organisation.
 MESSAGE_LANGUAGE = "fr"
 EVENT_WORDS = {"create": "créé", "update": "modifié", "submit": "soumis", "cancel": "annulé", "delete": "supprimé"}
 PLUGIN_ONLY = "Canal du plugin seul"
@@ -189,6 +191,7 @@ class Target:
 
     definition: DocTypeDef
     translate: Callable[[str], str]
+    sentence_label: str = ""  # le libellé du type pour une phrase du moteur (`MESSAGE_LANGUAGE`) ; vide : `label`
 
     @property
     def label(self) -> str:
@@ -456,6 +459,7 @@ class NotificationRules:
         self._closed = False
         # tenant -> (échéance, type -> règles actives) : une organisation sans règle ne coûte qu'une lecture par période, pas une par écriture.
         self._cache: dict[str, tuple[float, dict[str, list[dict[str, Any]]]]] = {}
+        self._languages: dict[str, tuple[float, str]] = {}  # tenant -> (échéance, langue), relue au même rythme
         self._generation: dict[str, int] = {}  # +1 à chaque règle changée : une lecture partie avant ne remplace pas le cache vidé après
 
     def dispatch(self, event: DocEvent) -> None:
@@ -470,6 +474,8 @@ class NotificationRules:
             if e.doctype == RULE_DOCTYPE:
                 self._cache.pop(e.tenant_id, None)  # une règle a changé ici : relue à la prochaine écriture
                 self._generation[e.tenant_id] = self._generation.get(e.tenant_id, 0) + 1
+            elif e.doctype == SETTINGS_DOCTYPE:
+                self._languages.pop(e.tenant_id, None)
         wanted = [e for e in events if e.doctype != RULE_DOCTYPE]
         if not wanted:
             return
@@ -553,7 +559,30 @@ class NotificationRules:
         return getattr(self._mailer, "unavailable", None)
 
     async def target(self, tenant_id: str, doctype: str) -> Target | None:
-        return await target_of(self._docs, RequestContext.system(tenant_id, "notification rules"), doctype, language=MESSAGE_LANGUAGE)
+        """Le type dit dans la langue de l'ORGANISATION : le message part vers plusieurs lecteurs, aucune requête n'en décide."""
+        ctx = RequestContext.system(tenant_id, "notification rules")
+        language = await self._language(tenant_id)
+        target = await target_of(self._docs, ctx, doctype, language=language)
+        if target is None or language == MESSAGE_LANGUAGE:
+            return target
+        spoken = await target_of(self._docs, ctx, doctype, language=MESSAGE_LANGUAGE)
+        return replace(target, sentence_label=spoken.label if spoken is not None else "")
+
+    async def _language(self, tenant_id: str) -> str:
+        """La langue choisie dans les réglages de l'organisation ; sans plugin `system` ou sans réglage, celle des phrases du moteur."""
+        if SETTINGS_DOCTYPE not in self._docs._registry.names():
+            return MESSAGE_LANGUAGE
+        now = self._clock()
+        hit = self._languages.get(tenant_id)
+        if hit is None or hit[0] <= now:
+            try:
+                ctx = RequestContext.system(tenant_id, "notification language")
+                chosen = (await self._docs.get(ctx, SETTINGS_DOCTYPE, SETTINGS_DOCTYPE))["data"].get("language")
+            except DoctypeError:
+                chosen = None
+            hit = (now + RULES_TTL, chosen if isinstance(chosen, str) and chosen else MESSAGE_LANGUAGE)
+            self._languages[tenant_id] = hit
+        return hit[1]
 
     async def _rules(self, event: DocEvent) -> list[dict[str, Any]]:
         now = self._clock()
@@ -637,7 +666,7 @@ class NotificationRules:
         if rule.get("notify_assignees"):
             wanted.extend(assignees)
             if not assignees:
-                empty.append("personne n'est assigné à ce document")
+                empty.append("à la création, personne n'est encore assigné" if event.kind == "create" else "personne n'est assigné à ce document")
         field = rule.get("recipient_field")
         if isinstance(field, str) and field:
             value = event.data.get(field)
@@ -674,10 +703,10 @@ class NotificationRules:
         by_id = {p.id: p for p in members or []}
         emails = tuple(by_id[u].email for u in ids if u in by_id and by_id[u].email)  # type: ignore[misc]
         values = self._values(event, members, target)
-        template = str(rule.get("subject") or "")
-        if not template.strip():
-            template = "{{ doctype }} {{ name }} {{ event }} par {{ actor }}"
-        subject = _CONTROL.sub(" ", render(template, values, event.data)).strip()[:MAX_SUBJECT]
+        subject = render(str(rule.get("subject") or ""), values, event.data)
+        if not str(rule.get("subject") or "").strip():
+            subject = f"{target.sentence_label or target.label} {event.name} {values['event']} par {values['actor']}"
+        subject = _CONTROL.sub(" ", subject).strip()[:MAX_SUBJECT]
         message = render(str(rule.get("message") or ""), values, event.data).strip()[:MAX_MESSAGE]
         return Delivery(str(rule.get("_name")), tuple(ids), emails, subject or values["doctype"], message)
 
