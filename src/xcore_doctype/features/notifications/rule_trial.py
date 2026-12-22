@@ -68,13 +68,20 @@ async def try_rule(rules: NotificationRules, ctx: RequestContext, data: Any, *, 
     if not out["matches"]:
         why.append(f"La condition n'est pas remplie par {doc['name']}.")
     members = await rules._directory.everyone(ctx.tenant_id)
-    assignees = await rules._assignees(event) if rule.get("notify_assignees") else []
-    who = rules._recipients(rule, replace(event, actor=None), members, assignees, target)  # le changement fait par quelqu'un d'AUTRE
+    creation = event.kind == "create"
+    # À la création, personne n'est encore assigné et c'est l'auteur qui fait le changement : l'essai sur un document déjà là l'oublierait.
+    assignees = await rules._assignees(event) if rule.get("notify_assignees") and not creation else []
+    # Le changement fait par quelqu'un d'AUTRE que l'appelant.
+    who = rules._recipients(rule, replace(event, actor=event.owner if creation else None), members, assignees, target)
     mine = rules._recipients(rule, event, members, assignees, target)  # et le même, fait par l'appelant
     known = {p.id: p.as_dict() for p in members or []}
     out["recipients"] = [known.get(u, {"id": u, "name": u, "email": None}) for u in who.ids]
     why += _nobody(who)
-    if mine.actor_left_out:
+    if creation and rule.get("notify_assignees") and who.ids:
+        why.append("À la création, personne n'est encore assigné.")
+    if who.actor_left_out:
+        why.append("À la création, l'auteur est la personne qui fait le changement : cochez « Prévenir aussi la personne qui fait le changement ».")
+    elif mine.actor_left_out:
         why.append("Vous ne serez pas prévenu de vos propres changements : la règle écarte la personne qui fait le changement.")
 
     delivery = rules._render(rule, event, members, who.ids, target)
@@ -131,6 +138,8 @@ def _nobody(who: Recipients) -> list[str]:
     lost += [f"{g} est désactivé dans l'organisation" for g in who.gone]
     if who.ids:
         return [f"{'; '.join(lost)}."] if lost else []
+    if who.actor_left_out:
+        lost.append("la règle écarte l'auteur du document")
     return [f"Personne ne serait prévenu : {' ; '.join([*who.empty, *lost]) or 'la règle ne désigne personne'}."]
 
 

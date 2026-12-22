@@ -9,6 +9,7 @@ import pytest
 
 from tests.conftest import make_ctx
 from tests.unit.test_notification_rules import ADA, ADMIN, AGENT, EMAIL_ADMIN, LEO, RITA, RULES, TICKET, Bell, Env, Log
+from xcore_doctype.security.context import RequestContext
 from xcore_doctype.security.directory import Person
 from xcore_doctype.core.errors import NotFound, PermissionDenied, ValidationFailed
 from xcore_doctype.core.registry import DocTypeRegistry
@@ -88,9 +89,9 @@ async def test_the_reason_says_why_nothing_would_go(env):
     assert missed["matches"] is False and "condition n'est pas remplie" in missed["reason"]
     nobody = await why(recipients=[], recipient_field="approver")
     assert nobody["recipients"] == [] and "« approver » est vide" in nobody["reason"]
-    assert "personne n'est assigné" in (await why(recipients=[], notify_assignees=True))["reason"]
+    assert "personne n'est assigné" in (await why(event="Modification", recipients=[], notify_assignees=True))["reason"]
     assert "ailleurs@x.test n'est pas membre" in (await why(recipients=[{"email": "ailleurs@x.test"}]))["reason"]
-    left = await why(notify_owner=True, notify_actor=False)
+    left = await why(event="Modification", notify_owner=True, notify_actor=False)
     assert ADA in {r["id"] for r in left["recipients"]} and "vos propres changements" in left["reason"]
 
 
@@ -212,3 +213,26 @@ async def test_the_trial_says_a_named_member_is_deactivated(env):
         assert out["recipients"] == [] and "rita@acme.test est désactivé" in out["reason"], out
     out = await try_rule(e.rules, ADMIN, {**RULE, "recipients": [{"email": "rita@acme.test"}, {"email": "leo@acme.test"}]})
     assert [r["id"] for r in out["recipients"]] == [LEO] and "rita@acme.test est désactivé" in out["reason"]
+
+
+@pytest.mark.parametrize("rule, said_why", [
+    ({"notify_owner": True, "notify_actor": False}, "l'auteur est la personne qui fait le changement"),
+    ({"notify_assignees": True}, "personne n'est encore assigné"),
+])
+async def test_a_creation_rule_that_can_reach_nobody_is_denounced_by_the_trial(env, rule, said_why):
+    """À la création l'auteur fait le changement et personne n'est assigné : essayée sur un document DÉJÀ là, la règle semblait bonne."""
+    e = env()
+    rule = {**RULE, "recipients": [], **rule}
+    doc = await e.ticket()  # créé par Léo, puis confié à Rita
+    system = RequestContext.system("acme", "test")
+    async with e.svc._query(system) as q:
+        await q.add_assignment("Ticket", doc["name"], assignee=RITA, description=None, due_date=None)
+    out = await try_rule(e.rules, ADMIN, rule, name=doc["name"])
+    assert out["recipients"] == [] and said_why in out["reason"] and "ne désigne personne" not in out["reason"], out
+    await e.svc.create(ADMIN, RULE_DOCTYPE, rule)
+    for ctx in (AGENT, ADMIN):
+        await e.ticket(ctx=ctx)
+    assert e.bell.sent == []  # l'essai disait vrai
+    # Avec un membre nommé en plus, l'essai annonce celui-là seul et dit encore ce qui manque.
+    out = await try_rule(e.rules, ADMIN, {**rule, "recipients": RULE["recipients"]}, name=doc["name"])
+    assert [r["id"] for r in out["recipients"]] == [RITA] and said_why in out["reason"]
