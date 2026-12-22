@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from typing import Any
 from xcore_doctype.features.dashboards import check_measured
-from xcore_doctype.core.errors import InvalidDefinition, ValidationFailed
+from xcore_doctype.core.errors import ValidationFailed
 from xcore_doctype.features.workspaces import WorkspaceDef, parse_workspace
 
-from ._common import *
+from xcore_doctype.features.overrides._common import check_size
 
 
 def validate_workspace_override(registry: Any, name: str, config: object) -> dict[str, Any]:

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import pytest
 import yaml
-from datetime import date
 
 from tests.conftest import make_ctx
 from xcore_doctype import system_plugin_dir

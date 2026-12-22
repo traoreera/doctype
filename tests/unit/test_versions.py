@@ -16,7 +16,7 @@ from sqlalchemy import update
 from tests.conftest import CUSTOMER, CUSTOMER_GRANTS, make_ctx
 from xcore_doctype.security.context import RequestContext
 from xcore_doctype.document import DocumentService
-from xcore_doctype.core.errors import InvalidDefinition, NotFound, PermissionDenied, ValidationFailed, VersionConflict
+from xcore_doctype.core.errors import InvalidDefinition, NotFound, ValidationFailed, VersionConflict
 from xcore_doctype.store.query import Query
 from xcore_doctype.core.registry import DocTypeRegistry
 from xcore_doctype.core.schema import parse_definition

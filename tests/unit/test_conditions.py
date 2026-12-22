@@ -5,9 +5,7 @@ from __future__ import annotations
 import pytest
 
 from tests.conftest import make_ctx
-from xcore_doctype import DocumentValidationError
 from xcore_doctype.core.builder import CompiledDocType
-from xcore_doctype.security.context import RequestContext
 from xcore_doctype.document import DocumentService
 from xcore_doctype.core.errors import ValidationFailed
 from xcore_doctype.document.hooks import HookRegistry

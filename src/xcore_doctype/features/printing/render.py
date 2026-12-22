@@ -14,7 +14,24 @@ from xcore_doctype.core.decimals import canonical, to_decimal
 from xcore_doctype.features.notifications.notification_rules import render as render_text
 from xcore_doctype.core.schema import DECIMAL_TYPES, DocTypeDef
 
-from .template import *
+from xcore_doctype.features.printing.template import (
+    FieldsBlock,
+    Formats,
+    Linked,
+    Money,
+    NUMERIC,
+    PageBreakBlock,
+    PageSetup,
+    PrintBlock,
+    PrintTemplate,
+    QrBlock,
+    SpacerBlock,
+    TableBlock,
+    TextBlock,
+    TitleBlock,
+    Titles,
+    TotalsBlock,
+)
 
 _PAGE_COUNTER = re.compile(r"\{(page|pages)\}")
 

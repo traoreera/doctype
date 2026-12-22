@@ -4,31 +4,21 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
-from datetime import date
-from typing import Annotated, Any, Callable, Iterable, Literal
+from typing import Annotated, Any, Callable, Literal
 
 from pydantic import (
     BaseModel,
-    BeforeValidator,
     ConfigDict,
     StrictBool,
     StringConstraints,
-    ValidationError,
     model_validator,
 )
 from pydantic import Field as PydanticField
 
-from xcore_doctype.features.dashboards import VIEW_NAMES, ViewsDef, default_dashboard
-from xcore_doctype.core.decimals import MAX_DECIMALS, MAX_DIGITS, canonical
-from xcore_doctype.core.errors import InvalidDefinition
-from xcore_doctype.core import fieldtypes
-from xcore_doctype.core.expr import ExprError, compile_expr, referenced_fields
 from xcore_doctype.core.naming import SeriesPattern
 
-from .fields import *  # noqa: F401,F403
+from xcore_doctype.core.schema.fields import ACTION_HOOK_EVENTS, ACTION_HOOK_RE, HOOK_EVENTS, MAX_TABS, TRUSTED_HOOK_RE
 from .fields import _ACTIONS, _CONVENTION_LABEL, _DocTypeName, _FieldGrant, _Fieldname, _FIELDNAME_RE, _Grant, _Module, _PrincipalAttr  # noqa: F401
-from .fields import _DocTypeName  # noqa: F401
 
 class LayoutSection(BaseModel):
     """Une section du formulaire : des colonnes de champs (process/doctype.md §12), rangée dans un onglet quand la fiche en a (`tab`, voir

@@ -447,7 +447,7 @@ def new_desk_extension(plugin_home: Path, name: str | None = None, *, label: str
         (target / source.name).write_text(text, encoding="utf-8")
     return [
         Finding("ok", f"extension du Desk posée dans {target}"),
-        Finding("warn", f"à faire : dans le on_load du plugin, self.get_service(\"doctype_registry\").load_desk(self.ctx.name, <dossier>/desk)"),
+        Finding("warn", "à faire : dans le on_load du plugin, self.get_service(\"doctype_registry\").load_desk(self.ctx.name, <dossier>/desk)"),
         Finding("warn", f"à faire : l'opérateur l'autorise dans le manifeste d'xcore-doctype : doctype.desk.extensions: [{name}]"),
     ]
 

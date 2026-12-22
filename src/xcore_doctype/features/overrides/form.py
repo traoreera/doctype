@@ -10,8 +10,7 @@ from xcore_doctype.core.decimals import canonical
 from xcore_doctype.core.errors import ValidationFailed
 from xcore_doctype.core.schema import DECIMAL_TYPES, FILE_TYPES, NO_DEFAULT_TYPES, TODAY, FieldDef, complete_layout, layout_tab_problems
 
-from ._common import *
-from .workflow import workflow_grant_choices
+from xcore_doctype.features.overrides._common import MAX_FORM_TWEAKS, check_size
 
 
 # Ce qu'un habillage retouche sur un champ : l'AFFICHAGE (`/meta` seulement)...

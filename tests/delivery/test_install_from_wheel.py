@@ -12,7 +12,6 @@ Ignoré, avec la raison, quand il manque `poetry`, le build du Desk (`make build
 
 from __future__ import annotations
 
-import json
 import os
 import shutil
 import socket

@@ -6,7 +6,6 @@ import pytest
 
 from tests.conftest import make_ctx
 from xcore_doctype.features.automations import Automations
-from xcore_doctype.security.context import RequestContext
 from xcore_doctype.security.directory import Person
 from xcore_doctype.document import DocumentService
 from xcore_doctype.core.errors import InvalidDefinition

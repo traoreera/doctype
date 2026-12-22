@@ -95,6 +95,7 @@ include = [
 
 [dependency-groups]
 dev = [
+    "ruff (>=0.17.8,<0.18.0)",
     "mkdocs (>=1.6.1,<2.0.0)",
     "pytest (>=9.0.0,<10.0.0)",
     "pytest-asyncio (>=1.3.0,<2.0.0)",
@@ -122,3 +123,16 @@ markers = [
 [build-system]
 requires = ["poetry-core>=2.0.0,<3.0.0"]
 build-backend = "poetry.core.masonry.api"
+
+# Garde-fou, pas un formateur : noms non définis, imports et variables inutiles, fermetures sur une variable de boucle (`make lint`, CI).
+[tool.ruff]
+target-version = "py314"
+extend-exclude = ["src/xcore_doctype/platform", "src/xcore_doctype/ext", "vendor", "app", "extensions"]
+
+[tool.ruff.lint]
+select = ["E9", "F", "B023"]
+
+[tool.ruff.lint.per-file-ignores]
+"__init__.py" = ["F401", "F403", "F405"]  # ré-exports
+"tests/**" = ["F811"]                                       # une fixture importée porte le nom du paramètre qui la reçoit
+"tests/unit/test_field_permissions.py" = ["F811", "B023"]     # les fermetures sont appelées dans le tour de boucle qui les crée

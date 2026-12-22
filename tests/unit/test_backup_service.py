@@ -144,7 +144,6 @@ async def test_scheduled_runs_a_policy_only_when_it_is_due(world):
 
 async def test_a_frequent_policy_waits_between_two_runs(world):
     docs, store = world
-    system = RequestContext.system(ACME, "test")
     await _policy(docs, every=60)
     clock = Clock(datetime(2026, 12, 10, 10, 0, tzinfo=UTC))
     svc = _service(docs, store, clock)

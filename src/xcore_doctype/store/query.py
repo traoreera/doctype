@@ -7,31 +7,12 @@ pour les types partagés. Ce fichier garde la façade `Query` et son constructeu
 
 from __future__ import annotations
 
-import secrets
-from dataclasses import dataclass
-from datetime import UTC, datetime
-from decimal import Decimal
-from typing import Any, Collection, Mapping, Sequence
 
-from sqlalchemy import JSON, Integer, SmallInteger, String, and_, case, cast, column, delete, exists, false, func, insert, literal, literal_column, null, or_, select, true, update
-from sqlalchemy.dialects import postgresql, sqlite
-from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from xcore_doctype.features.aggregation import BUCKET_WIDTH, SYSTEM_CATEGORIES, SYSTEM_TIMES, Group, Metric
-from xcore_doctype.core.builder import FILTER_OPS, SYSTEM_FILTERS, Filter, RowFilter
-from xcore_doctype.core.decimals import MAX_DIGITS
 from xcore_doctype.security.context import RequestContext
 from xcore_doctype.store.tables import SystemTables
-from xcore_doctype.core.errors import AlreadyExists, DocumentLocked, InvalidDocStatus, NotFound, ValidationFailed, VersionConflict
-from xcore_doctype.features.files.files import ATTACHMENT_FIELD
-from xcore_doctype.security.permissions import USER_PERMISSION, Facts, Scope
-from xcore_doctype.core.schema import DECIMAL_TYPES, DocTypeDef
-from xcore_doctype.features.tags import TAG_FILTER
-from xcore_doctype.core.versions import KEPT_ACTIONS
 
-from .qbase import *  # noqa: F401,F403
 from .q_reads import _Reads
 from .q_writes import _Writes
 from .q_trash import _Trash
@@ -46,6 +27,19 @@ from .q_tagsstore import _TagsStore
 from .q_series import _Series
 from .q_backup import _BackupStore
 from .q_sql import _Sql
+
+# Ré-exports : demandés à ce module par d'autres (moteur, tests ou plugins).
+from xcore_doctype.store.qbase import (  # noqa: F401
+    CANCELLED,
+    DRAFT,
+    FILE_SORTABLE,
+    FileCiters,
+    STATUS_WORDS,
+    SUBMITTED,
+    SYSTEM_SORTABLE,
+    StoredDoc,
+    UniqueViolation,
+)
 
 
 class Query(_Sql, _Reads, _Writes, _Trash, _Refs, _Unique, _Versions, _ViewStore, _FileStore, _CollabStore, _AclStore, _TagsStore, _Series, _BackupStore):

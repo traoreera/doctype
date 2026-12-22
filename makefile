@@ -132,6 +132,9 @@ test-pg: vendor-sync ## Tous les tests Python aussi sur PostgreSQL (PG_URL=postg
 test-ui: $(UI)/node_modules ## Tests du Desk (vitest)
 	@pnpm -C $(UI) test
 
+lint: ## Défauts sûrs du Python (ruff : noms non définis, imports inutiles…), pas un formateur
+	@poetry run ruff check src tests scripts
+
 typecheck-ui: $(UI)/node_modules ## Vérification de types du Desk (vue-tsc)
 	@pnpm -C $(UI) typecheck
 
@@ -175,7 +178,7 @@ clean-all: clean clean-ui ## clean + clean-ui + node_modules (puis `make install
 	@rm -rf $(UI)/node_modules
 
 
-.PHONY: help install install-py install-ui env \
+.PHONY: help lint install install-py install-ui env \
         dev dev-backend dev-frontend serve token member \
         vendor-init vendor-sync \
         build-ui build release-check \

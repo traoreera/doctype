@@ -5,6 +5,8 @@ le module plugin (cycle d'imports)."""
 
 from typing import Any
 
+from xcore_doctype.core.errors import ValidationFailed
+
 
 HOOKS_SERVICE = "doctype_hooks"  # service exporté : `self.get_service("doctype_hooks").register(...)`
 SCOPES_SERVICE = "doctype_scopes"  # service exporté : les périmètres par utilisateur d'un plugin, `.register(plugin, "<plugin>.<nom>", coroutine)`

@@ -22,7 +22,6 @@ from typing import Any
 
 from sqlalchemy import DateTime, func, insert, select
 
-from .qbase import *  # noqa: F401,F403
 
 # Tables système sauvegardées, par nom logique. `documents` est traitée à part (une ligne par document, groupée par type).
 BACKUP_TABLES = (

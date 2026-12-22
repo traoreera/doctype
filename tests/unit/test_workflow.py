@@ -185,7 +185,6 @@ class TestWhatAWorkflowRequiresOfItsDocType:
 from tests.conftest import make_ctx  # noqa: E402
 from xcore_doctype.document import DocumentService  # noqa: E402
 from xcore_doctype.core.errors import DoctypeError, InvalidDocStatus, NotFound, PermissionDenied, ValidationFailed, VersionConflict  # noqa: E402
-from xcore_doctype.document.hooks import HookRegistry  # noqa: E402
 from xcore_doctype.core.registry import DocTypeRegistry  # noqa: E402
 
 BASE = ["hr:leave_request:read", "hr:leave_request:write", "hr:leave_request:delete"]
@@ -337,7 +336,7 @@ class TestListsSeeTheState:
         assert (await svc.list(who(), "Leave Request", filters={"workflow_state": ["in", ["Brouillon", "À approuver"]]}))["total"] == 2
 
     async def test_sort_a_list_by_state(self, svc):
-        a = await demande(svc)
+        await demande(svc)
         b = await demande(svc)
         await svc.workflow_transition(who(SOUMETTRE), "Leave Request", b["name"], "Soumettre", b["version"])
         listed = await svc.list(who(), "Leave Request", order_by="workflow_state", descending=False)

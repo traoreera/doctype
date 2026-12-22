@@ -23,7 +23,6 @@ from typing import Any
 from urllib.parse import quote
 
 from xcore_doctype.features import aggregation
-from xcore_doctype.features.files import files as F
 from xcore_doctype.security.context import RequestContext
 from xcore_doctype.security.directory import Directory, NoDirectory, Person
 from xcore_doctype.document import DocumentService

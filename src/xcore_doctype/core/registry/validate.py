@@ -1,30 +1,16 @@
 """La validation croisée des définitions : liens, mappings, fetch, nommage, unités, compute."""
 
 
-import asyncio
-import json
-import re
-from dataclasses import dataclass
-from pathlib import Path
-from typing import Any, Awaitable, Callable, Mapping, Sequence
+from typing import Any, Mapping, Sequence
 
-import yaml
 
-from xcore_doctype.core.builder import SYSTEM_FILTERS, CompiledDocType
-from xcore_doctype.features.dashboards import MAX_BLOCKS, MAX_COMPOSED_BLOCKS, check_measured
-from xcore_doctype.features.desk_extensions import DeskExtensions
-from xcore_doctype.core.errors import InvalidDefinition, NotFound, ValidationFailed
-from xcore_doctype.core.expr import ExprError
-from xcore_doctype.features.extensions import Extension, merge, parse_extension, target_problem
+from xcore_doctype.core.builder import SYSTEM_FILTERS
+from xcore_doctype.core.errors import InvalidDefinition, ValidationFailed
 from xcore_doctype.core.mapping import mappable_types, same_number_kind
 from xcore_doctype.core.compute import compute_order, compute_problems, parse_compute
-from xcore_doctype.features.printing.print_data import PrintSource, compile_source
-from xcore_doctype.features.printing.template import parse_template, template_fields_problems
-from xcore_doctype.core.schema import LINK_FILTER_REF, NAMING_FIELD_TYPES, PARENT_PREFIX, DocTypeDef, NamingTemplate, parse_definition
-from xcore_doctype.features.translations import Translations
-from xcore_doctype.features.workspaces import WorkspaceContribution, WorkspaceDef, parse_contribution, parse_workspace, with_contributions
+from xcore_doctype.core.schema import LINK_FILTER_REF, NAMING_FIELD_TYPES, PARENT_PREFIX, DocTypeDef, NamingTemplate
 
-from .base import *  # noqa: F401,F403
+from xcore_doctype.core.registry.base import fetch_incompatible
 from .base import _SUFFIXES, _filter_incompatible  # noqa: F401
 
 

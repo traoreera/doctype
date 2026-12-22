@@ -12,7 +12,7 @@ import pytest
 
 from tests.conftest import make_ctx
 from tests.unit.test_properties_h2 import ALICE, GLOBEX, GRANTS, Env as H2Env
-from xcore_doctype.core.errors import DoctypeError, NotFound, PermissionDenied, ValidationFailed
+from xcore_doctype.core.errors import NotFound, PermissionDenied, ValidationFailed
 
 
 @pytest.fixture

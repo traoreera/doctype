@@ -74,6 +74,9 @@ jobs:
       - name: Dépendances Python (avec l'extra d'impression PDF)
         run: poetry install --extras pdf
 
+      - name: Défauts sûrs du Python (ruff)
+        run: make lint
+
       - uses: pnpm/action-setup@v4 # la version vient du champ packageManager de ui/package.json
         with:
           package_json_file: ui/package.json

@@ -7,8 +7,7 @@ from pydantic import TypeAdapter, ValidationError
 from xcore_doctype.features.dashboards import MAX_BLOCKS, DashboardBlock, check_measured
 from xcore_doctype.core.errors import ValidationFailed
 
-from ._common import *
-from ._common import *
+from xcore_doctype.features.overrides._common import check_size
 
 
 _DASHBOARD = TypeAdapter(list[DashboardBlock])
