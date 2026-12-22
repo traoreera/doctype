@@ -25,7 +25,7 @@ import asyncio
 import re
 import time
 from dataclasses import dataclass, replace
-from typing import TYPE_CHECKING, Any, Awaitable, Callable, Mapping, Protocol, Sequence
+from typing import TYPE_CHECKING, Any, Awaitable, Callable, Iterable, Mapping, Protocol, Sequence
 from urllib.parse import quote
 
 from xcore_doctype.security.context import RequestContext
@@ -221,11 +221,12 @@ async def target_of(documents: "DocumentService", ctx: RequestContext, doctype: 
 
 def rule_problems(
     registry: Any, data: Mapping[str, Any], channels: ChannelRegistry | None = None, *, definition: DocTypeDef | None = None,
+    label: Callable[[str], str] = str,
 ) -> list[dict[str, str]]:
     """Les défauts d'une règle, champ par champ (vide = la règle est bonne). Pure : sert au hook et, à l'évaluation, à écarter une règle
     que la définition de son type a rendue invalide depuis (un champ retiré). `channels` : les canaux des plugins, jugés à
     l'ENREGISTREMENT seulement (à l'évaluation, un canal dont le plugin est déchargé est journalisé, la cloche part quand même).
-    `definition` : le type vu par l'organisation (`target_of`) ; sinon celui du registre."""
+    `definition` : le type vu par l'organisation (`target_of`) ; sinon celui du registre. `label` : le nom d'un champ à l'écran."""
     target = data.get("document_type")
     if definition is None:
         if not isinstance(target, str) or not registry.has(target):
@@ -236,7 +237,7 @@ def rule_problems(
     fields = {f.fieldname: f for f in definition.fields}
     return [  # toutes les familles, même quand la première est fautive : l'auteur corrige sa règle en une fois
         *_event_faults(data, definition, fields),
-        *_condition_faults(data, fields),
+        *_condition_faults(data, fields, label),
         *_channel_faults(data, channels),
         *_recipient_faults(data, fields),
         *_text_faults(data, fields),
@@ -265,7 +266,15 @@ def _event_faults(data: Mapping[str, Any], definition: DocTypeDef, fields: Mappi
     return []
 
 
-def _condition_faults(data: Mapping[str, Any], fields: Mapping[str, FieldDef]) -> list[dict[str, str]]:
+def incomparable(used: Iterable[str], fields: Mapping[str, FieldDef], label: Callable[[str], str]) -> str | None:
+    """Le refus d'une condition qui lit un champ que le langage ne sait pas comparer, avec le nom que l'auteur voit à l'écran."""
+    names = [f"« {label(n)} »" for n in sorted(used) if fields[n].fieldtype in ("Table", "Password", "JSON", *DECIMAL_TYPES)]
+    if not names:
+        return None
+    return f"{', '.join(names)} : un montant, un nombre à décimales, un tableau ou un champ secret ne peut pas servir de condition"
+
+
+def _condition_faults(data: Mapping[str, Any], fields: Mapping[str, FieldDef], label: Callable[[str], str]) -> list[dict[str, str]]:
     """SI : l'expression se compile, et ne lit que des champs qu'une condition sait comparer et que tout destinataire peut connaître."""
     condition = data.get("condition")
     if not isinstance(condition, str) or not condition.strip():
@@ -274,9 +283,8 @@ def _condition_faults(data: Mapping[str, Any], fields: Mapping[str, FieldDef]) -
         used = referenced_fields(compile_expr(condition, fields))
     except ExprError as e:
         return [_fault("condition", str(e))]
-    opaque = sorted(n for n in used if fields[n].fieldtype in ("Table", "Password", "JSON", *DECIMAL_TYPES))
-    if opaque:
-        return [_fault("condition", f"{', '.join(opaque)} ne peut pas servir dans une condition (table, secret, JSON ou décimal)")]
+    if opaque := incomparable(used, fields, label):
+        return [_fault("condition", opaque)]
     if any(fields[n].read_grants is not None for n in used):
         return [_fault("condition", RESERVED_FIELD)]
     return []
@@ -369,7 +377,8 @@ async def rule_faults(
 ) -> list[dict[str, str]]:
     """Ce qui empêche `ctx` d'enregistrer cette règle : elle est incohérente, ou il ne lit pas TOUS les documents du type qu'elle diffuse."""
     target = await target_of(documents, ctx, data.get("document_type"))
-    problems = rule_problems(documents._registry, data, channels, definition=target.definition if target is not None else None)
+    seen = {} if target is None else {"definition": target.definition, "label": target.field_label}
+    problems = rule_problems(documents._registry, data, channels, **seen)
     if problems or ctx.is_system or target is None:
         return problems
     read = scope_for(target.definition, ctx, "read")

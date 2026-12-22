@@ -32,9 +32,8 @@ def _refuse(field: str, msg: str) -> DocumentValidationError:
 
 
 def make_user_permission_hooks(documents: "DocumentService", directory: Directory) -> dict[str, Callable[["HookEvent"], Awaitable[None]]]:
-    registry = documents._registry
-
     async def check(event: "HookEvent") -> None:
+        registry = (await documents.for_context(event.ctx))._registry  # avec les types que l'organisation s'est faits : le formulaire les propose
         allow, value, applies = event.data.get("allow"), event.data.get("for_value"), event.data.get("applies_to")
         if not isinstance(allow, str) or not registry.has(allow) or not stored_kind(registry.get(allow).definition) or allow == USER_PERMISSION:
             raise _refuse("allow", "Un type de document connu, dont les documents sont gardés ici (ni réglage, ni type virtuel, ni table enfant)")

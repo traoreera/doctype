@@ -752,3 +752,15 @@ async def test_the_type_a_rule_cites_is_said_in_the_organisation_s_language(env,
     await e.svc.update(RequestContext.system("acme", "test"), "System Settings", "System Settings", {**stored["data"], "language": "en"}, stored["version"])
     await e.ticket()
     assert e.bell.sent[2]["title"] == "New Support request"
+
+
+async def test_a_condition_on_an_amount_is_refused_in_plain_words_with_the_name_seen_on_the_screen(env):
+    e = env()
+    e.reg.register(parse_definition({"schema_version": 1, "name": "Order", "module": "helpdesk", "fields": [
+        {"fieldname": "amount", "fieldtype": "Currency", "decimals": 2, "label": "Montant"}, {"fieldname": "secret", "fieldtype": "Password"}]}), owner="helpdesk")
+    boss = make_ctx("acme", ADA, permissions=RULES + ["helpdesk:order:read"])
+    with pytest.raises(DocumentValidationError) as err:
+        await e.rule(ctx=boss, document_type="Order", condition="amount > 1000")
+    [fault] = err.value.details
+    assert fault["field"] == "condition" and fault["msg"].startswith("« Montant » : un montant")
+    assert "amount" not in fault["msg"] and "JSON" not in fault["msg"]
