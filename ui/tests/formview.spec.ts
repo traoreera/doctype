@@ -496,6 +496,45 @@ describe('FormView : workflow', () => {
   })
 })
 
+describe('FormView : « Créer depuis » (?from=)', () => {
+  const draftFrom = () => vi.fn(async (_d: string, _source: string, name: string) => ({ doctype: 'Customer', values: { customer_name: `Tiré de ${name}` } }))
+
+  it('le bandeau « prérempli depuis » s’en va une fois le document enregistré, et ne suit pas sur les suivants', async () => {
+    const { w, router } = setup({
+      mapped: draftFrom(),
+      create: vi.fn(async () => rec('Customer', 'c9', { customer_name: 'Tiré de FA-1' })),
+      get: vi.fn(async (_d: string, name: string) => rec('Customer', name, { customer_name: 'Bravo' })),
+    })
+    await router.push('/app/Customer/new?from=Invoice/FA-1')
+    await flushPromises()
+    expect(w.find('[data-testid="form-mapped"]').text()).toContain('FA-1')
+    await w.find('[data-testid="save"]').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.params.name).toBe('c9')
+    expect(w.find('[data-testid="form-mapped"]').exists()).toBe(false)
+    await router.push('/app/Customer/b')
+    await flushPromises()
+    expect(title(w)).toBe('Bravo')
+    expect(w.find('[data-testid="form-mapped"]').exists()).toBe(false)
+  })
+
+  it('une autre source dans l’adresse recharge le formulaire neuf ; sans source, il est vierge', async () => {
+    const { w, router } = setup({ mapped: draftFrom() })
+    const value = () => (nameInput(w).element as HTMLInputElement).value
+    await router.push('/app/Customer/new?from=Invoice/FA-1')
+    await flushPromises()
+    expect(value()).toBe('Tiré de FA-1')
+    await router.push('/app/Customer/new?from=Invoice/FA-2')
+    await flushPromises()
+    expect(value()).toBe('Tiré de FA-2')
+    expect(w.find('[data-testid="form-mapped"]').text()).toContain('FA-2')
+    await router.push('/app/Customer/new')
+    await flushPromises()
+    expect(value()).toBe('')
+    expect(w.find('[data-testid="form-mapped"]').exists()).toBe(false)
+  })
+})
+
 describe('imprimer depuis la fiche', () => {
   const templates = { doctype: 'Invoice', default: 'standard', pdf: true, templates: [{ name: 'standard', label: 'Facture', source: 'plugin' as const }] }
   const printed = { doctype: 'Invoice', name: 'FA-1', template: 'standard', html: '<html><body>FA-1</body></html>', background: false }

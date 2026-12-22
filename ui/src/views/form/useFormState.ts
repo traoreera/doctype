@@ -66,7 +66,9 @@ export function useFormState(props: FormProps) {
     values.value = { ...base, ...(copy ?? {}) }
     saved.value = rec ? { ...base } : null
     newName.value = ''
+    // D'où vient le brouillon : seul le chargement le sait, et il le dit après `init`. Un document enregistré, ou le suivant, n'en vient plus.
     copiedFrom.value = null
+    mappedFrom.value = null
     // Une copie : les champs lus d'un lien ne sont pas recopiés (le serveur les relira), mais on les MONTRE tout de suite, comme quand on choisit le lien.
     if (copy) {
       for (const f of m.fields) {
