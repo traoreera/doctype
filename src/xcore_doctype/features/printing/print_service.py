@@ -297,7 +297,8 @@ class PrintService:
     async def _formats(self, ctx: RequestContext) -> printing.Formats:
         """Comment écrire nombres et dates : la langue et le format de date de l'ORGANISATION (`System Settings`, lus en contexte
         système sur ces deux champs seulement, comme le fond PDF), dans son fuseau. Une pièce sort de l'entreprise : elle ne dépend pas
-        de la langue du navigateur de celui qui l'imprime. Sans le plugin `system` ou sans réglage : la langue de la requête, puis `fr`."""
+        de la langue du navigateur de celui qui l'imprime. Sans réglage : celle de l'installation. Sans le plugin `system` : celle de la
+        requête, puis de l'installation."""
         language, date_format = ctx.language, None
         if SETTINGS_DOCTYPE in self._docs._registry.names():
             try:
@@ -305,10 +306,10 @@ class PrintService:
             except DoctypeError:
                 record = None
             if record is not None:
-                language = record["data"].get("language") or language
+                language = record["data"].get("language") or self._docs.default_language
                 date_format = record["data"].get("date_format")
         return printing.Formats(
-            language if isinstance(language, str) and language else "fr",
+            language if isinstance(language, str) and language else self._docs.default_language,
             date_format if isinstance(date_format, str) else None,
             self._docs._timezone,
         )

@@ -18,7 +18,7 @@ fields:
   - { fieldname: print_background_pages, label: Fond sur, fieldtype: Select, options: [Toutes les pages, Première page seulement], default: Toutes les pages }
   - { fieldname: print_offset_top, label: Zone réservée en haut (mm), fieldtype: Int, default: 0, description: "La hauteur que le fond occupe en haut de chaque page : le contenu commence en dessous" }
   - { fieldname: print_offset_bottom, label: Zone réservée en bas (mm), fieldtype: Int, default: 0, description: "La hauteur que le fond occupe en bas de chaque page : le contenu s'arrête au-dessus" }
-  - { fieldname: language, label: Langue, fieldtype: Select, options: [fr, en], default: fr, description: "La langue du Desk pour toute l'organisation (fr : français, en : anglais) ; chacun peut choisir la sienne dans « Mon profil »" }
+  - { fieldname: language, label: Langue, fieldtype: Select, options: [fr, en], description: "La langue du Desk et des impressions pour toute l'organisation ; vide : celle de l'installation. Chacun peut choisir la sienne dans « Mon profil »" }
 layout:
   - section: Organisation
     columns: [[organization_name, brand_color], [logo]]

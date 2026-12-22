@@ -14,6 +14,8 @@ export interface DeskConfig {
   realtime?: boolean
   /** xflow est chargé (`config.json` `automations`) : Paramètres › Automatisations existe. */
   automations?: boolean
+  /** La langue de l'installation (`doctype.language`) : celle de l'écran de connexion pour un navigateur qui n'a rien choisi. */
+  language?: string
 }
 
 declare global {
@@ -70,16 +72,20 @@ interface ConfigBody {
   developer?: unknown
   realtime?: unknown
   automations?: unknown
+  language?: unknown
   /** Un Desk MONTÉ hors du plugin (`mount_desk`) : le `config.json` du plugin, seul à savoir ses extensions et si xpulse est là. */
   extensions_from?: unknown
 }
+
+/** La langue annoncée ; absente (un serveur plus ancien) : la clé manque, le navigateur décide comme avant. */
+const languageOf = (body: ConfigBody): { language?: string } => (typeof body.language === 'string' ? { language: body.language } : {})
 
 /**
  * Un Desk monté ailleurs que dans le plugin (à la racine, sous `/erp`…) n'a pas la liste des extensions : il la lit dans le
  * `config.json` du PLUGIN, avec l'annonce du temps réel. Seulement si cette adresse est sous l'API annoncée (on ne suit pas un renvoi
  * vers n'importe où) ; injoignable : aucune extension, comme avant, mais le Desk démarre.
  */
-async function fromPlugin(transport: Transport, raw: string, baseUrl: string, href: string): Promise<Pick<DeskConfig, 'extensions' | 'realtime' | 'automations'>> {
+async function fromPlugin(transport: Transport, raw: string, baseUrl: string, href: string): Promise<Pick<DeskConfig, 'extensions' | 'realtime' | 'automations' | 'language'>> {
   let url: URL
   try {
     url = new URL(raw, href)
@@ -92,7 +98,7 @@ async function fromPlugin(transport: Transport, raw: string, baseUrl: string, hr
     const res = await transport.request({ method: 'GET', url: url.toString(), headers: { Accept: 'application/json' } })
     const body = res.json as ConfigBody | null
     if (res.status !== 200 || !body) return {}
-    return { extensions: readExtensions(body.extensions, url.toString()), realtime: body.realtime === true, automations: body.automations === true }
+    return { extensions: readExtensions(body.extensions, url.toString()), realtime: body.realtime === true, automations: body.automations === true, ...languageOf(body) }
   } catch {
     return {}
   }
@@ -162,6 +168,7 @@ export async function readServedConfig(transport: Transport, href: string): Prom
     developer: body.developer === true,
     realtime: body.realtime === true,
     automations: body.automations === true,
+    ...languageOf(body),
   }
   if (typeof body.extensions_from === 'string') Object.assign(config, await fromPlugin(transport, body.extensions_from, config.baseUrl, href))
   return config

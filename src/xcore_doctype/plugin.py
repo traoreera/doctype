@@ -69,6 +69,7 @@ from xcore_doctype.features.automations import Automations
 from xcore_doctype.features.recurring_documents import RecurringDocuments, RULE_HOOK as RECURRENCE_RULE_HOOK, RUN_HOOK as RECURRENCE_RUN_HOOK, make_recurring_rule_hook, make_recurring_run_hook
 from xcore_doctype.features.email_reports import EmailReports, RULE_HOOK as EMAIL_REPORT_RULE_HOOK, TASK_NAME as EMAIL_REPORT_TASK, make_email_report_hook
 from xcore_doctype.features.preferences import Preferences
+from xcore_doctype.features.translations import default_language
 from xcore_doctype.document.hooks import ActionHooks, HookRegistry, HookSettings
 from xcore_doctype.core.registry import DocTypeChannel, DocTypeRegistry
 from xcore_doctype.security.sealing import Sealer
@@ -250,6 +251,8 @@ class Plugin(_MetaActions, _DocActions, _TagActions, _ShareActions, _ViewActions
         if not isinstance(translation_dirs, list) or not all(isinstance(d, str) for d in translation_dirs):
             raise ConfigurationError("doctype.translations_dirs doit être une liste de chemins")
 
+        language = default_language(block)
+
         tables = build_system_tables()
         await create_system_tables(db, tables)
         rls = block.get("rls", False)
@@ -268,6 +271,7 @@ class Plugin(_MetaActions, _DocActions, _TagActions, _ShareActions, _ViewActions
             hooks=hook_registry, actions=actions, events=self.ctx.events, hook_settings=hook_settings,
             timezone=_timezone(block.get("timezone", "UTC")), rls=rls, sources=sources, sealer=self._sealer(block.get("secret_key")),
         )
+        self.documents.default_language = language
         # Chaque porte publique rejoue sur le registre compilé pour l'organisation de l'appel (DocTypes d'organisation) ; les attributs
         # du service (`files`, `notifications`…) restent sur le service, le proxy les délègue.
         self.documents = TenantDocumentProxy(self.documents)

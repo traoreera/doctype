@@ -31,9 +31,11 @@ from typing import Any, Mapping
 
 import yaml
 
-from xcore_doctype.core.errors import InvalidDefinition
+from xcore_doctype.core.errors import ConfigurationError, InvalidDefinition
 
 LANGUAGE_RE = re.compile(r"^[a-z]{2}$")
+# Les langues que le Desk sait parler (ses dictionnaires, ui/src/i18n) ; la première est celle d'une installation qui n'en dit rien.
+DESK_LANGUAGES = ("fr", "en")
 MAX_TEXT = 2000
 CONTEXT_SEP = "|"
 
@@ -45,6 +47,14 @@ def parse_language(header: str | None) -> str | None:
     first = header.split(",", 1)[0].split(";", 1)[0].strip().lower()
     code = first.split("-", 1)[0]
     return code if LANGUAGE_RE.match(code) else None
+
+
+def default_language(block: Mapping[str, Any]) -> str:
+    """`doctype.language` du manifeste : la langue de qui n'a rien choisi — l'écran de connexion, une organisation sans réglage."""
+    lang = block.get("language", DESK_LANGUAGES[0])
+    if lang not in DESK_LANGUAGES:
+        raise ConfigurationError(f"doctype.language : {lang!r} inconnue (permises : {', '.join(DESK_LANGUAGES)})")
+    return lang
 
 
 def parse_catalog(raw: Any, *, source: str) -> tuple[dict[str, str], dict[str, str]]:

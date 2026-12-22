@@ -137,6 +137,24 @@ async def test_config_json_announces_real_time_only_when_xpulse_serves_it(tmp_pa
         assert r.status_code == 200 and r.json()["realtime"] is False, r.text
 
 
+async def test_the_installation_s_language_reaches_the_login_screen_and_the_licence_screens_are_translated(tmp_path, monkeypatch):
+    """`doctype.language` : le `config.json` PUBLIC la dit (l'écran de connexion la suit), et une organisation sans réglage la reçoit.
+    Et les écrans de xlicense, écrits en français avec des codes anglais, se lisent dans les deux langues."""
+    keys(tmp_path, monkeypatch)
+    plugins = {**PLATFORM, "system": platform_plugins_dir().parent / "system_plugin_dir"}
+    async with boot_host(tmp_path, operator_doctypes=False, doctype_config={"language": "en"}, link_plugins=plugins) as h:
+        assert (await h.client.get(f"{h.base}/desk/config.json")).json()["language"] == "en"
+        headers = h.headers(h.token(permissions=["xlicense:license:read"]), "acme")
+        assert (await h.client.get(f"{h.base}/preferences", headers=headers)).json()["language"] == "en"
+        seen = {}
+        for lang in ("en", "fr"):
+            r = await h.client.get(f"{h.base}/meta/License", headers={**headers, "Accept-Language": lang})
+            assert r.status_code == 200, r.text
+            state = next(f for f in r.json()["fields"] if f["fieldname"] == "state")
+            seen[lang] = (r.json()["label"], state["label"], state["option_labels"]["trial"])
+        assert seen == {"en": ("Licence", "Status", "Trial"), "fr": ("Licence", "État", "Essai")}
+
+
 async def _state(h, name: str) -> str | None:
     plugins = (await h.ipc("GET", "/status")).json()["plugins"]
     return next((p["state"] for p in plugins if p["name"] == name), None)

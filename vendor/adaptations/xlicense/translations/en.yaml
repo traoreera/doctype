@@ -1,0 +1,59 @@
+# Les écrans de xlicense sont écrits en français ; voici leurs libellés en anglais (clé = le texte source).
+messages:
+  # Identiques dans les deux langues.
+  Module: Module
+  Code: Code
+  Description: Description
+  EUR: EUR
+  USD: USD
+  XOF: XOF
+  Abonnement: Subscription
+  Actif: Active
+  Au catalogue: In the catalogue
+  "Au catalogue de l'instance": "In the instance's catalogue"
+  Catalogue: Catalogue
+  Depuis: Since
+  Dernière vérification: Last check
+  Devise: Currency
+  "Décoché : plus proposé à personne, sans rien retirer aux organisations qui l'ont déjà": "Unticked: no longer offered to anyone, without taking anything from the organisations that already have it"
+  Facturation: Billing
+  "Fin de l'essai, ou de la période réglée": "End of the trial, or of the paid period"
+  "Fin de la période réglée après une résiliation ; vide tant que l'abonnement court": "End of the paid period after a cancellation; empty while the subscription is running"
+  Formule: Plan
+  Gratuit: Free
+  "Gratuit, payé par abonnement, ou accordé par la plateforme": "Free, paid by subscription, or granted by the platform"
+  "Jusqu'au": Until
+  La référence chez le prestataire de paiement: The reference at the payment provider
+  "Le nom du plugin dans l'instance : la clé partagée avec le contrôle d'accès aux modules": "The name of the plugin in the instance: the key shared with module access control"
+  Les modules de votre organisation, votre licence et sa facturation.: Your organisation’s modules, its licence and its billing.
+  "Les modules installés dans cette instance. Un module gratuit s'active tout de suite ; un module payant passe par le paiement.": "The modules installed in this instance. A free module is enabled at once; a paid one goes through payment."
+  Licence: Licence
+  Ma licence: My licence
+  Mes modules: My modules
+  Modules et tarifs: Modules and prices
+  Mon abonnement: My subscription
+  Nom: Name
+  Origine: Origin
+  "Par période, forfaitaire (indépendant du nombre d'utilisateurs)": "Per period, flat rate (whatever the number of users)"
+  Prix: Price
+  Périodicité: Billing period
+  "Sans lui, le module serait proposé à l'achat puis impossible à encaisser": "Without it, the module would be offered for sale but could not be charged"
+  Tarif: Pricing
+  Tarif chez le prestataire: Price at the provider
+  "Un module gratuit s'active sans paiement": A free module is enabled without payment
+  Une échéance passée ne compte plus: A past due date no longer counts
+  Échéance: Expires on
+  Émise le: Issued on
+  État: Status
+context:
+  "License|trial": Trial
+  "License|active": Active
+  "License|suspended": Suspended
+  "License|expired": Expired
+  "License|revoked": Revoked
+  "Module|month": Monthly
+  "Module|year": Yearly
+  "Module|once": One-off
+  "Tenant Module|free": Free
+  "Tenant Module|paid": Paid
+  "Tenant Module|granted": Granted

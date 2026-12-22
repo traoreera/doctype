@@ -28,6 +28,8 @@ from typing import Literal, Sequence
 import yaml
 
 from . import PLATFORM_PLUGINS, __version__, platform_plugins_dir, plugin_dir, system_plugin_dir
+from xcore_doctype.features import i18n_check
+from xcore_doctype.features.translations import LANGUAGE_RE
 from xcore_doctype.features.desk_extensions import DeskExtensions
 from xcore_doctype.core.errors import InvalidDefinition
 from xcore_doctype.core.registry import DocTypeRegistry
@@ -455,6 +457,27 @@ def new_desk_extension(plugin_home: Path, name: str | None = None, *, label: str
 # ── Ligne de commande ─────────────────────────────────────────────────────────────────────────────
 
 
+def _i18n(homes: Sequence[Path], lang: str, catalogs: Sequence[Path], *, as_stub: bool) -> int:
+    absent = [str(d) for d in (*homes, *catalogs) if not d.is_dir()]
+    if absent or not LANGUAGE_RE.fullmatch(lang):
+        print(f"✖ dossier(s) introuvable(s) : {', '.join(absent)}" if absent else f"✖ langue illisible : {lang!r} (deux lettres : fr, en)", file=sys.stderr)
+        return 2
+    try:
+        found = i18n_check.missing(homes, lang, catalogs)
+    except InvalidDefinition as e:
+        print(f"✖ {e}", file=sys.stderr)
+        return 2
+    everything = list(dict.fromkeys(t for texts in found.values() for t in texts))
+    if as_stub:
+        print(i18n_check.stub(everything) if everything else "", end="")
+    else:
+        for home, texts in found.items():
+            print(f"{home} : {len(texts)} texte(s) sans traduction en « {lang} »" if texts else f"{home} : complet en « {lang} »")
+            for text in texts:
+                print(f"  {text}")
+    return 1 if everything else 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="xcore-doctype", description="Installer et vérifier xcore-doctype dans une instance xcore.")
     ap.add_argument("--version", action="version", version=f"xcore-doctype {__version__}")
@@ -482,6 +505,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     p.add_argument("--name", help="nom du plugin (défaut : le nom du dossier)")
     p.add_argument("--label", help="libellé de sa page et de son lien (défaut : déduit du nom)")
     p.add_argument("--force", action="store_true", help="remplacer un desk/index.js existant")
+
+    p = sub.add_parser("i18n", help="lister les textes d'un plugin sans traduction dans une langue (sort 1 s'il en manque : pour sa CI)")
+    p.add_argument("plugin_homes", type=Path, nargs="+", help="dossiers de plugins (celui de leur plugin.yaml) : leurs catalogues se réunissent, comme sur un hôte")
+    p.add_argument("--lang", required=True, help="la langue à vérifier (fr, en…)")
+    p.add_argument("--with", dest="catalogs", type=Path, action="append", default=[], metavar="DIR", help="dossier de catalogues en plus, répétable")
+    p.add_argument("--stub", action="store_true", help="écrire sur la sortie un catalogue YAML à compléter, au lieu de la liste")
 
     sub.add_parser("path", help="afficher le dossier du plugin dans le paquet installé")
 
@@ -511,6 +540,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             for f in findings:
                 print(f, file=sys.stderr if f.level == "error" else sys.stdout)
             return 1 if any(f.level == "error" for f in findings) else 0
+        if args.command == "i18n":
+            return _i18n(args.plugin_homes, args.lang, args.catalogs, as_stub=args.stub)
         if args.command == "check":
             summary, problems = check(args.directories, args.owner, args.needs)
             for line in summary:

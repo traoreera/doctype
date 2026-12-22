@@ -236,6 +236,14 @@ MODULES: tuple[Module, ...] = (
                     '                    "usable": bool(m.free) or everything or m.code in entitled,\n',
                 ),
             ),
+            # Ses écrans sont écrits en français, ses options en anglais : un catalogue par langue (overlay `translations/`).
+            "src/main.py": (
+                (
+                    '        registry.load_workspaces(me, BASE / "workspaces")\n',
+                    '        registry.load_workspaces(me, BASE / "workspaces")\n'
+                    '        registry.load_translations(me, BASE / "translations")\n',
+                ),
+            ),
             # Les shims racine de xcore_doctype ont été supprimés (refonte d'architecture) : les imports
             # de l'amont doivent viser les paquets canoniques, sinon `No module named 'xcore_doctype.context'`.
             "src/doctypes.py": (

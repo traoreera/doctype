@@ -4,6 +4,7 @@ import '@/theme/desk.css'
 import { loadConfig } from '@/lib/config'
 import { FetchTransport } from '@/lib/transport'
 import { createDesk } from '@/desk'
+import { startLanguage } from '@/i18n'
 
 /**
  * Le sw du Desk (`public/sw.js`) ne met en cache que les fichiers statiques du build. Il n'est enregistré que dans le DÉPLOIEMENT
@@ -22,6 +23,7 @@ async function start(): Promise<void> {
   registerOfflineShell()
   const transport = new FetchTransport()
   const config = await loadConfig(transport, { pathname: location.pathname, href: location.href }, { dev: import.meta.env.DEV })
+  if (startLanguage(config.language)) return // la page se recharge dans la langue de l'installation
   const desk = createDesk(transport, config)
   const { app, router } = desk
   await desk.loadExtensions()
