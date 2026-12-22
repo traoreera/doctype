@@ -19,7 +19,7 @@
  */
 import { t } from '@/i18n'
 import { FLOW_NAME, TRIGGER_KINDS, type TriggerKind } from './automations'
-import { actionOf, actionSpec } from './flowactions'
+import { actionOf, actionSpec, recipientsOf } from './flowactions'
 import { readValue } from './flowvalues'
 
 // ── Le vocabulaire d'xflow (`platform/xflow/src/schemas/workflow.py`) ────────────────────────────────────────────
@@ -200,6 +200,12 @@ function required(step: FlowStep): string[] {
       if (spec.asks.includes('assignee')) need(filled('assignee'), labels.assignee)
       if (spec.asks.includes('content')) need(filled('content'), labels.content)
       if (spec.asks.includes('transition')) need(filled('action'), labels.transition)
+      if (spec.asks.includes('recipients')) need(recipientsOf(payload).every((u) => !!String(u ?? '').trim()), labels.recipients)
+      if (spec.asks.includes('message')) need(filled('message'), labels.message)
+      if (spec.asks.includes('cite') && (payload.doctype !== undefined || payload.name !== undefined)) {
+        need(filled('doctype'), labels.doctype)
+        need(filled('name'), labels.target)
+      }
       break
     }
     case 'condition':

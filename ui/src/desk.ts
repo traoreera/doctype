@@ -20,6 +20,7 @@ import { useMeta } from '@/stores/meta'
 import { useSession } from '@/stores/session'
 import { useTheme } from '@/stores/theme'
 import { usePreferences } from '@/stores/preferences'
+import { useNotifications } from '@/stores/notifications'
 import { useTasks } from '@/stores/tasks'
 import { useUsers } from '@/stores/users'
 import { authBase, XauthClient } from '@/lib/xauth'
@@ -172,6 +173,7 @@ export function createDesk(transport: Transport, config: DeskConfig, host: DeskH
       useWorkspaces(pinia).reset()
       usePreferences(pinia).reset()
       useTasks(pinia).reset()
+      useNotifications(pinia).reset()
       useUsers(pinia).reset()
       const here = router.currentRoute.value
       if (!here.meta.public) void router.replace({ name: 'login', query: here.fullPath !== '/' ? { next: here.fullPath } : {} })

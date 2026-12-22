@@ -730,6 +730,10 @@ Par HTTP, qui administre une organisation (grants `xpulse:tenant:publish|broadca
 l'annuaire d'xauth : `xpulse` doit figurer dans les `allowed_callers` d'`auth`, sinon 503. Un xpulse déjà installé garde son `plugin.yaml` :
 ajoutez-y `default_roles: [tenant_admin]` sous ces deux grants pour que les propriétaires d'organisation les reçoivent.
 
+**Sans `event_type`, le Desk affiche le texte lui-même** : une alerte à l'écran (« Message pour vous », « Message à toute
+l'organisation »), sans extension à écrire. Elle n'est gardée nulle part : pour ce qui doit rester, faites sonner la cloche. Avec un
+`event_type`, rien ne s'affiche tout seul : c'est l'extension qui décide.
+
 L'extension écoute par `desk.realtime` :
 
 ```js

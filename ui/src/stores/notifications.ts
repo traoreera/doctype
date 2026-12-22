@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { computed, ref } from 'vue'
+import { computed, ref, shallowRef } from 'vue'
 import { useServices } from '@/lib/services'
 import type { AuthNotification } from '@/lib/xauth'
 
@@ -24,24 +24,62 @@ export function safeTarget(link: string | null): { kind: 'desk'; path: string } 
   }
 }
 
+/** Ce qu'une lecture rapporte : la cloche ne montre que les plus récentes. */
+const PAGE = 30
+
 export const useNotifications = defineStore('notifications', () => {
   const { auth } = useServices()
   const items = ref<AuthNotification[]>([])
   const failed = ref(false)
   const unread = computed(() => items.value.filter((n) => !n.is_read).length)
+  /** La liste de la cloche est sous les yeux : ce qui arrive s'y voit déjà, pas d'alerte par-dessus. */
+  const watching = ref(false)
+  /** Ce que la dernière lecture a rapporté de NOUVEAU et de non lu (`components/LiveAlerts.vue` l'affiche). Un tableau neuf à chaque arrivée. */
+  const arrived = shallowRef<AuthNotification[]>([])
   let loading: Promise<void> | null = null
+  let again = false
+  /** La session que sert ce magasin : une réponse d'avant `reset` ne vaut plus rien. */
+  let epoch = 0
+  /** Tout ce qu'on a déjà vu passer, ou `null` avant la première lecture : ce qui est là à l'ouverture n'« arrive » pas. */
+  let known: Set<string> | null = null
+  /** Date de la plus ancienne de la dernière page PLEINE : en supprimer une fait remonter une vieille notification, qui n'arrive pas non plus. */
+  let floor: number | null = null
+
+  function receive(list: AuthNotification[]): void {
+    const before = known
+    const limit = floor
+    const fresh = before === null ? [] : list.filter((n) => !n.is_read && !before.has(n.id) && (limit === null || Date.parse(n.created_at) > limit))
+    known = new Set([...(before ?? []), ...list.map((n) => n.id)])
+    floor = list.length >= PAGE ? Math.min(...list.map((n) => Date.parse(n.created_at))) : null
+    items.value = list
+    failed.value = false
+    if (fresh.length && !watching.value) arrived.value = fresh
+  }
+
+  async function read(mine: number): Promise<void> {
+    do {
+      again = false
+      try {
+        const list = await auth!.notifications({ limit: PAGE })
+        if (mine === epoch) receive(list)
+      } catch {
+        if (mine === epoch) failed.value = true
+      }
+    } while (again && mine === epoch)
+  }
 
   function refresh(): Promise<void> {
     if (!auth) return Promise.resolve()
-    loading ??= auth
-      .notifications({ limit: 30 })
-      .then((list) => {
-        items.value = list
-        failed.value = false
-      })
-      .catch(() => void (failed.value = true))
-      .finally(() => (loading = null))
-    return loading
+    if (loading) {
+      again = true // le signal parle peut-être d'une notification que la lecture en cours a manquée : on relit une fois après elle
+      return loading
+    }
+    const mine = epoch
+    const run: Promise<void> = read(mine).finally(() => {
+      if (loading === run) loading = null
+    })
+    loading = run
+    return run
   }
 
   async function markRead(id: string): Promise<void> {
@@ -77,11 +115,18 @@ export const useNotifications = defineStore('notifications', () => {
     }
   }
 
+  /** La session se ferme : les notifications du suivant ne sont pas des « nouvelles » de celui-ci. */
   function reset(): void {
+    epoch += 1
     items.value = []
+    arrived.value = []
     failed.value = false
+    watching.value = false
+    known = null
+    floor = null
     loading = null
+    again = false
   }
 
-  return { items, failed, unread, refresh, markRead, markAll, dismiss, reset }
+  return { items, failed, unread, watching, arrived, refresh, markRead, markAll, dismiss, reset }
 })

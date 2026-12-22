@@ -290,6 +290,19 @@ export class ApiClient extends AuthenticatedClient {
     return this.call('GET', `/mentionable/${this.doc(doctype, name)}`, { params: new URLSearchParams({ q }) })
   }
 
+  /** Ce que l'organisation peut utiliser pour prévenir (canaux, e-mail), et si l'appelant peut écrire à un membre sans citer de document. */
+  notificationChoices(): Promise<NotificationChoices> {
+    return this.call('GET', '/notification-choices')
+  }
+
+  /**
+   * Prévenir des membres (identifiants ou e-mails, 50 au plus) : leur cloche sonne. Avec `doctype` et `name`, il suffit de LIRE le document et le
+   * message y mène ; sans document, il faut le droit d'écrire une règle de notification. L'expéditeur est écrit par le serveur.
+   */
+  notify(body: { users: readonly string[]; message: string; title?: string; doctype?: string; name?: string }): Promise<{ sent: number }> {
+    return this.call('POST', '/notify', { body })
+  }
+
   /** De quoi afficher des identifiants (UUID) : `{ id: Person }`, les membres de l'organisation seulement. */
   async users(ids: readonly string[]): Promise<Record<string, Person>> {
     const params = new URLSearchParams()
@@ -588,11 +601,6 @@ export class ApiClient extends AuthenticatedClient {
   }
 
   // ── Règles de notification ──────────────────────────────────────
-  /** Ce qu'une règle peut employer sur cette installation : les canaux des plugins, l'état de l'e-mail. */
-  notificationChoices(): Promise<NotificationChoices> {
-    return this.call('GET', '/notification-choices')
-  }
-
   /** Essayer une règle, enregistrée ou non : qui serait prévenu, de quoi, ou pourquoi rien ne partirait. `send` n'écrit qu'à l'appelant. */
   tryNotificationRule(body: RuleTryInput): Promise<RuleTryResult> {
     return this.call('POST', '/notification-rules/try', { body })
