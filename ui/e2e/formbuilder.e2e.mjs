@@ -44,6 +44,27 @@ try {
     await r.shot(page, 'formbuilder-02-ajout')
   }, page)
 
+  await r.step('une section à quatre colonnes reste lisible, et la quatrième s’atteint à la souris', async () => {
+    await page.getByTestId('fb-section-title-0').click()
+    await page.getByTestId('fb-columns-4').click()
+    await r.shot(page, 'formbuilder-02b-quatre-colonnes')
+    const widths = await page.evaluate(() => [...document.querySelectorAll('[data-testid^="fb-column-0-"]')].map((el) => Math.round(el.getBoundingClientRect().width)))
+    assert(widths.length === 4 && widths.every((w) => w >= 180), `largeur des colonnes : ${widths}`)
+    const cut = await page.evaluate(() => [...document.querySelectorAll('.fb-field-label')].filter((el) => el.scrollWidth > el.clientWidth).map((el) => el.textContent))
+    assert(!cut.length, `libellés coupés : ${cut}`)
+    const page_ = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth])
+    assert(page_[0] <= page_[1], `la page entière déborde : ${page_}`)
+    await page.getByTestId('fb-field-custom_segment').dragTo(page.getByTestId('fb-column-0-3'))
+    await page.getByTestId('fb-column-0-3').getByTestId('fb-field-custom_segment').waitFor()
+    await page.setViewportSize({ width: 1920, height: 900 })
+    const tops = await page.evaluate(() => new Set([...document.querySelectorAll('[data-testid^="fb-column-0-"]')].map((el) => Math.round(el.getBoundingClientRect().top))).size)
+    assert(tops === 1, `sur un grand écran, les quatre colonnes sont de front (${tops} rangées)`)
+    await r.shot(page, 'formbuilder-02c-grand-ecran')
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await page.getByTestId('fb-section-title-0').click()
+    await page.getByTestId('fb-columns-1').click()
+  }, page)
+
   await r.step('enregistrer : le serveur garde la disposition et le champ', async () => {
     await page.getByTestId('fb-save').click()
     await page.getByText('Habillage enregistré.').waitFor()
@@ -60,6 +81,26 @@ try {
     const [since, name] = await order(['since', 'customer_name'])
     assert(since >= 0 && since < name, `ordre sur la fiche : since=${since}, customer_name=${name}`)
     await r.shot(page, 'formbuilder-03-fiche')
+  }, page)
+
+  await r.step('une fiche à quatre colonnes garde des champs où l’on peut écrire', async () => {
+    const stored = (await api(cfg, 'GET', '/override/form/Customer')).json.config
+    const [first, ...others] = stored.layout
+    const names = first.columns.flat()
+    const four = [names.slice(0, 1), names.slice(1, 2), names.slice(2, 3), names.slice(3)]
+    const put = await api(cfg, 'PUT', '/override/form/Customer', { config: { ...stored, layout: [{ ...first, columns: four }, ...others] } })
+    assert(put.status === 200, `habillage refusé : ${JSON.stringify(put.json)}`)
+    const cells = () => page.evaluate(() => [...document.querySelector('.form-columns').children].map((el) => el.getBoundingClientRect()).map((b) => [Math.round(b.width), Math.round(b.top)]))
+    for (const width of [1280, 1920]) {
+      await page.setViewportSize({ width, height: 900 })
+      await page.reload()
+      await page.locator('[data-field="custom_segment"]').waitFor()
+      const got = await cells()
+      assert(got.length === 4 && got.every(([w]) => w >= 180), `à ${width} px, colonnes : ${JSON.stringify(got)}`)
+      if (width === 1920) assert(new Set(got.map(([, top]) => top)).size === 1, `à ${width} px, les quatre colonnes sont de front : ${JSON.stringify(got)}`)
+      await r.shot(page, `formbuilder-03b-fiche-quatre-colonnes-${width}`)
+    }
+    await page.setViewportSize({ width: 1280, height: 800 })
   }, page)
 
   await r.step('téléphone : tout s’empile, rien ne déborde', async () => {

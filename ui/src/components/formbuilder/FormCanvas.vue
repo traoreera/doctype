@@ -153,7 +153,7 @@ function newSection(): void {
           <span class="desk-muted fb-section-meta">· {{ t.formBuilder.columnsCount(sec.columns.length) }}<template v-if="sec.collapsible"> · {{ t.formBuilder.collapsible }}</template></span>
         </button>
       </div>
-      <div class="fb-columns" :style="{ gridTemplateColumns: `repeat(${sec.columns.length}, minmax(0, 1fr))` }">
+      <div class="fb-columns">
         <div
           v-for="(col, ci) in sec.columns"
           :key="ci"
@@ -164,6 +164,7 @@ function newSection(): void {
           @dragleave="over = null"
           @drop="dropOnColumn($event, activeTab, si, ci)"
         >
+          <span v-if="sec.columns.length > 1" class="fb-column-title">{{ t.formBuilder.columnTitle(ci + 1) }}</span>
           <FieldCard v-for="name in col" :key="name" v-bind="display(name)" :name="name" :selected="chosenField() === name" :draggable="canEdit" @choose="chooseField" />
           <p v-if="!col.length" class="fb-empty">{{ t.formBuilder.dropHere }}</p>
         </div>

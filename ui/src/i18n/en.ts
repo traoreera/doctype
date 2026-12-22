@@ -200,6 +200,7 @@ export const en: Messages = {
     untitled: 'Untitled section',
     columns: 'Columns',
     columnsCount: (n: number) => `${n} column${n > 1 ? 's' : ''}`,
+    columnTitle: (n: number) => `Column ${n}`,
     collapsible: 'Collapsible',
     collapsed: 'Collapsed when opened',
     removeSection: 'Remove the section',
