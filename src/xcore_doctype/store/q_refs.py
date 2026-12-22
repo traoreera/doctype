@@ -12,6 +12,7 @@ from sqlalchemy.exc import IntegrityError
 from xcore_doctype.core.errors import AlreadyExists, DocumentLocked, NotFound
 from xcore_doctype.security.permissions import Scope
 
+from xcore_doctype.store.indexes import citing_type, literal_path
 from xcore_doctype.store.qbase import CANCELLED, DRAFT, STATUS_WORDS, StoredDoc
 from .qbase import _typed, _utc, UNION_CHUNK  # noqa: F401
 
@@ -34,7 +35,7 @@ class _Refs:
         for ref in referrers:
             doctype, fieldname, table, *rest = ref
             cond = self._points_to(fieldname, name, table, rest[0] if rest else None, target)
-            conds = [self._t.c.doctype == doctype, cond]
+            conds = [self._citing(doctype), cond]
             if doctype == target:
                 conds.append(self._t.c.name != name)  # un document qui se cite lui-même ne se bloque pas
             if docstatus is not None:
@@ -62,7 +63,7 @@ class _Refs:
         """
         stmt = (
             select(self._t.c.data[table].as_json())
-            .where(self._scope(self._t.c.doctype == doctype, self._points_to(field, name, table), self._t.c.docstatus != CANCELLED))
+            .where(self._scope(self._citing(doctype), self._points_to(field, name, table), self._t.c.docstatus != CANCELLED))
             .order_by(self._t.c.name)  # déterministe : le plafond doit couper toujours au même endroit
             .limit(limit + 1)
         )
@@ -81,7 +82,7 @@ class _Refs:
         await self._know_restrictions(*scopes.values())
         for ref in referrers:
             doctype, fieldname, table, *rest = ref
-            conds = [self._t.c.doctype == doctype, self._points_to(fieldname, name, table, rest[0] if rest else None, target)]
+            conds = [self._citing(doctype), self._points_to(fieldname, name, table, rest[0] if rest else None, target)]
             if doctype == target:
                 conds.append(self._t.c.name != name)
             stmt = select(func.count()).select_from(self._t).where(self._scope(*conds, scope=scopes[doctype]))
@@ -89,15 +90,20 @@ class _Refs:
                 found.append((doctype, fieldname, table, count))
         return found
 
+    def _citing(self, doctype: str) -> Any:
+        return citing_type(self._t, doctype, self._session.get_bind().dialect.name)
+
     def _points_to(self, fieldname: str, name: str, table: str | None, type_field: str | None = None, target: str | None = None) -> Any:
         """Le document (ou une ligne de sa table `table`) a `fieldname == name` ; pour un DynamicLink (`type_field`), son champ de type vaut aussi `target`. Opérateurs JSON propres à chaque base."""
-        if table is None:
-            cond = self._t.c.data[fieldname].as_string() == name
-            return cond if type_field is None else and_(cond, self._t.c.data[type_field].as_string() == target)
         if self._session.get_bind().dialect.name == "postgresql":
-            # Contenance JSONB : `data -> 'items' @> '[{"item": "X"}]'`. Les noms de champs viennent d'une définition validée.
-            wanted = {fieldname: name, **({type_field: target} if type_field else {})}
-            return cast(self._t.c.data[table].as_json(), JSONB).contains([wanted])
+            # Contenance JSONB du DOCUMENT : `data @> '{"items": [{"item": "X"}]}'`. Elle porte sur la colonne entière, et non sur
+            # `data -> 'items'`, pour se lire dans l'index des liens (indexes.py). Les noms de champs viennent d'une définition validée.
+            wanted: dict[str, Any] = {fieldname: name, **({type_field: target} if type_field else {})}
+            return cast(self._t.c.data, JSONB).contains(wanted if table is None else {table: [wanted]})
+        if table is None:
+            # Le champ en littéral : un index déclaré qui commence par ce lien sert la recherche (SQLite n'a pas d'index de contenance).
+            cond = self._t.c.data[literal_path(fieldname)].as_string() == name
+            return cond if type_field is None else and_(cond, self._t.c.data[literal_path(type_field)].as_string() == target)
         rows = func.json_each(self._t.c.data, f"$.{table}").table_valued("value", joins_implicitly=True)
         match = [func.json_extract(rows.c.value, f"$.{fieldname}") == name]
         if type_field:
@@ -150,7 +156,7 @@ class _Refs:
         """Les documents du tenant qui citent `target`/`name` par l'une des références `referrers` (même forme que `references_to`), SANS périmètre de permission."""
         found: dict[tuple[str, str], StoredDoc] = {}
         for doctype, fieldname, table, *rest in referrers:
-            conds = [self._t.c.doctype == doctype, self._points_to(fieldname, name, table, rest[0] if rest else None, target)]
+            conds = [self._citing(doctype), self._points_to(fieldname, name, table, rest[0] if rest else None, target)]
             if doctype == target:
                 conds.append(self._t.c.name != name)
             for row in (await self._session.execute(select(self._t).where(self._scope(*conds)))).mappings().all():

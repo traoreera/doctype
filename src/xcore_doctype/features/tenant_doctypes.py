@@ -67,6 +67,9 @@ class TenantDocTypeDefinitions:
             raise ValidationFailed("Le DocType doit avoir un nom", code="invalid_definition")
         if self._documents._registry.has(name):
             raise ValidationFailed(f"{name!r} appartient déjà à un plugin", code="doctype_exists")
+        if candidate.get("indexes"):
+            # Un index se pose sur la table que TOUTES les organisations partagent : ce n'est pas à l'une d'elles de le décider.
+            raise ValidationFailed("Une définition d'organisation ne déclare pas d'index", code="invalid_definition")
         if candidate.get("istable") is not True:
             if candidate.get("module") not in (None, "custom"):
                 raise ValidationFailed("Une définition d'organisation doit appartenir au module `custom`", code="invalid_definition")

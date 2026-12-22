@@ -48,6 +48,7 @@ from xcore_doctype.core.schema.fields import (
     TODAY,
     TRANSITION_HOOKS,
 )
+from xcore_doctype.core.schema.index_def import MAX_INDEXES, IndexFields, check_indexes
 from xcore_doctype.core.schema.permissions_def import GrantSpec, PermissionEntry, PermissionsDef, check_field_permissions, conventional_grant, slugify
 from xcore_doctype.core.schema.workflow_def import WorkflowDef, WorkflowTransition, check_workflow, check_workflow_conditions
 from .fields import _ACTIONS, _CONVENTION_LABEL, _DocTypeName, _FieldGrant, _Fieldname, _FIELDNAME_RE, _Grant, _Module, _PrincipalAttr  # noqa: F401
@@ -105,6 +106,9 @@ class DocTypeDef(BaseModel):
     # la source reste l'unique vérité (rien n'est copié). Voir `_source_rules` pour ce qu'il ne peut pas avoir.
     source: Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_.-]{0,62}$")] | None = None
     fields: list[FieldDef] = PydanticField(min_length=1)
+    # Les lectures fréquentes de ce type, une liste ordonnée de champs par index : `[[compte, date], [piece]]` (index_def.py). Le moteur les
+    # pose en base de lui-même ; ils changent le temps d'une réponse, jamais la réponse.
+    indexes: Annotated[list[IndexFields], PydanticField(max_length=MAX_INDEXES)] = PydanticField(default_factory=list)
     layout: list[LayoutSection] | None = None  # absent : un seul bloc, les champs dans l'ordre
     title_field: _Fieldname | None = None  # champ qui désigne un document (liste, lien) ; défaut : son nom
     # Le champ Image qui sert de photo au document (profil, article) : l'avatar de la liste, de la fiche et des cartes.
@@ -216,6 +220,7 @@ class DocTypeDef(BaseModel):
             raise ValueError("max_versions: exige `track_changes: true` (sans historique, rien à purger)")
         check_naming(self)
         check_rename(self)
+        check_indexes(self)
         return self
 
     @model_validator(mode="after")

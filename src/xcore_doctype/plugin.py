@@ -40,6 +40,7 @@ from xcore_doctype.security.context import (
     unregister_api_key_resolver,
 )
 from xcore_doctype.store.access import create_system_tables, ensure_async_database
+from xcore_doctype.store.indexes import IndexKeeper
 from xcore_doctype.store.rls import ensure_rls
 from xcore_doctype.store.tables import SystemTables, build_system_tables
 from .document import TenantDocumentProxy, TenantServiceProxy
@@ -115,6 +116,7 @@ class Plugin(_MetaActions, _DocActions, _TagActions, _ShareActions, _ViewActions
     file_library: FileLibrary | None = None
     printer: PrintService | None = None
     jobs: JobService | None = None
+    index_keeper: IndexKeeper | None = None
     backups: BackupService | None = None
     api_keys: ApiKeyService | None = None
     channels: ChannelRegistry | None = None
@@ -349,10 +351,13 @@ class Plugin(_MetaActions, _DocActions, _TagActions, _ShareActions, _ViewActions
         catalog = GrantCatalog(registry)
         self.grant_catalog = catalog
         self.ctx.services[GRANTS_SERVICE] = catalog
+        # Les index que les DocTypes déclarent (`indexes:`) : posés en tâche de fond après chaque chargement, jamais pendant (indexes.py).
+        self.index_keeper = IndexKeeper(db, dialect, lambda: [registry.get(n).definition for n in registry.names()], self.logger)
+        self.index_keeper.request()
         # ...et y apportent leurs propres DocTypes (module == leur nom, voir registry.DocTypeChannel).
         self.ctx.services[REGISTRY_SERVICE] = DocTypeChannel(
             registry, self.logger, unique_check=self.documents.ensure_unique_clean, desk=desk_extensions,
-            translations=self.documents.translations, flows=self.documents.flow_catalog,
+            translations=self.documents.translations, flows=self.documents.flow_catalog, on_types=self.index_keeper.request,
         )
         self.documents.translations.load_dir(self.ctx.name, Path(__file__).resolve().parent / "translations")  # les messages du moteur
         for i, d in enumerate(translation_dirs):
@@ -507,6 +512,9 @@ class Plugin(_MetaActions, _DocActions, _TagActions, _ShareActions, _ViewActions
         self._api_key_auth = None
         unregister_api_key_resolver()
         self.api_keys = None
+        if self.index_keeper is not None:
+            await self.index_keeper.close()
+            self.index_keeper = None
         if self.jobs is not None:
             await self.jobs.close()  # AVANT le reste : une tâche en cours est rendue tant que ses services existent encore
             self.ctx.services.pop(JOBS_SERVICE, None)

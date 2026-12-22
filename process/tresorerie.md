@@ -39,7 +39,8 @@ autre, médiane de trois lectures sur un poste de développement (8 cœurs, Post
 | les documents d'un mois | 82 ms | 122 ms |
 | une page de 50, triée par échéance | 37 ms | 80 ms |
 
-**Décision : pas d'index sur les champs JSON.** Chaque lecture parcourt les documents du type : le coût croît avec leur nombre. À
+**Décision : pas d'index sur les champs JSON** (rouverte et REMPLACÉE le 22 décembre 2026 : un DocType déclare ses index,
+`process/index-declares.md`). Chaque lecture parcourt les documents du type : le coût croît avec leur nombre. À
 100 000, il ne se voit pas. À rouvrir, avec ce script, quand un client approche le million, avec les tables dédiées (phase B).
 
 ## 4. Limites

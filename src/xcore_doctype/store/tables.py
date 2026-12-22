@@ -29,6 +29,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 JsonType = JSON().with_variant(JSONB, "postgresql")
 
 DOCUMENT_TABLE = "xdt_document"
+LIST_INDEX = "ix_xdt_document_recent"
 NAMING_TABLE = "xdt_naming_series"
 VERSION_TABLE = "xdt_version"
 SAVED_VIEW_TABLE = "xdt_saved_view"
@@ -93,8 +94,9 @@ def build_system_tables() -> SystemTables:
         Column("workflow_state", String(60), nullable=True),
         # D13 : unicité composite, un `name` identique chez deux tenants n'est pas un conflit.
         PrimaryKeyConstraint("tenant_id", "doctype", "name", name="pk_xdt_document"),
-        Index("ix_xdt_document_list", "tenant_id", "doctype", "modified"),
     )
+    # L'ordre EXACT de la liste du Desk (le plus récent d'abord, le nom départage) : la première page se lit sans rien trier.
+    Index(LIST_INDEX, documents.c.tenant_id, documents.c.doctype, documents.c.modified.desc(), documents.c.name)
     # D7, D13 : un compteur par (tenant, DocType, série résolue). Jamais partagé entre tenants (fuite d'information et bug).
     naming = Table(
         NAMING_TABLE,

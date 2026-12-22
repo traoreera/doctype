@@ -4,14 +4,19 @@ from __future__ import annotations
 
 from typing import Any, Collection, Mapping, Sequence
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import UnaryExpression, func, or_, select
+from sqlalchemy.sql import operators
 
 from xcore_doctype.features.aggregation import Group, Metric
 from xcore_doctype.security.permissions import Scope
 from xcore_doctype.core.schema import DocTypeDef
 
+from xcore_doctype.store.indexes import picks_by_index
 from xcore_doctype.store.qbase import StoredDoc
 from .qbase import _typed, _utc, UNION_CHUNK  # noqa: F401
+
+
+PAGE = 200  # la page la plus longue (document.common.MAX_PAGE) ; au-delà, on ne lit plus une page : on lit tout ce qui répond (`tx.find`, `DocumentService.find`)
 
 
 class _Reads:
@@ -72,13 +77,18 @@ class _Reads:
         """
         await self._know_restrictions(scope)
         conds = self._filter_conds(defn, filters)
-        sort = self._sort_expr(defn, order_by)
-        sort = sort.desc().nulls_last() if descending else sort.asc().nulls_last()
+        sort = self._sort_expr(defn, order_by, descending=descending)
+        by_name = self._t.c.name.asc()
+        if limit > PAGE and self._session.get_bind().dialect.name == "sqlite" and picks_by_index(defn, filters):
+            # Lire TOUT ce qui répond : SQLite compte sur la limite pour s'arrêter tôt et parcourt le type entier dans l'ordre demandé, au
+            # lieu de l'index déclaré. Le `+` garde l'ordre et lui retire cette idée ; une page, elle, peut vraiment s'arrêter tôt.
+            by_name = UnaryExpression(self._t.c.name, operator=operators.custom_op("+")).asc()
+            sort = by_name if order_by == "name" and not descending else sort
         stmt = (
             select(self._t)
             .where(self._scope(*conds, scope=scope))
             # `name` départage les ex æquo : sans lui la pagination peut dupliquer ou perdre des lignes.
-            .order_by(sort, self._t.c.name.asc())
+            .order_by(sort, by_name)
             .limit(limit)
         )
         if offset:

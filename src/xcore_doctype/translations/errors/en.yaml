@@ -566,6 +566,13 @@ la traduction cite le trou {{1}}, que la clé n'a pas: the translation cites hol
 label doit être un texte de 1 à 140 caractères: label must be text of 1 to 140 characters
 'langue inconnue : {1} (permises : {2})': 'unknown language: {1} (allowed: {2})'
 'layout.{1}.columns.{2}: une liste de champs non vide': 'layout.{1}.columns.{2}: a non-empty list of fields'
+'indexes: champ inconnu : {1}': 'indexes: unknown field {1}'
+'indexes: un champ est cité deux fois dans {1}': 'indexes: a field is listed twice in {1}'
+'indexes: un champ {1} ne s''indexe pas ({2})': 'indexes: a {1} field cannot be indexed ({2})'
+'indexes: réservé à un type dont le moteur garde une liste de documents (ni enfant, ni unique, ni virtuel)': 'indexes: only for a type whose documents the engine stores as a list (not a child, single or virtual type)'
+'indexes: {1} est déjà servi par {2}': 'indexes: {1} is already covered by {2}'
+'indexes: {1} est un texte libre, sans longueur maximale : une longue valeur ferait échouer l''enregistrement': 'indexes: {1} is free text with no maximum length: a long value would make saving fail'
+'indexes: {1} peut dépasser la taille d''une entrée d''index ({2} octets, au plus {3})': 'indexes: {1} may exceed the size of an index entry ({2} bytes, at most {3})'
 'layout.{1}: champ inconnu {2}': 'layout.{1}: unknown field {2}'
 'layout.{1}: champ placé deux fois {2}': 'layout.{1}: field placed twice {2}'
 'layout.{1}: entre 1 et 4 colonnes': 'layout.{1}: between 1 and 4 columns'
@@ -1256,4 +1263,5 @@ vue {1} introuvable: view {1} not found
 'état ajouté {1} : {2}': 'added state {1}: {2:t}'
 état de {1}: printable report of {1}
 'état {1} : un état soumis ou annulé demande un type soumettable': 'state {1}: a submitted or cancelled state needs a submittable type'
+'Une définition d''organisation ne déclare pas d''index': 'An organisation''s definition cannot declare indexes'
 états admis, séparés par des virgules: accepted states, separated by commas
