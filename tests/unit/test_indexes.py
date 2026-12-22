@@ -16,6 +16,7 @@ from tests.conftest import make_ctx
 from xcore_doctype.core.builder import CompiledDocType
 from xcore_doctype.core.errors import InvalidDefinition
 from xcore_doctype.core.schema import parse_definition
+from xcore_doctype.core.schema.index_def import _entry_bytes
 from xcore_doctype.security.permissions import Scope
 from xcore_doctype.store.indexes import LINKS_INDEX, IndexKeeper, document_indexes, owner_prefix
 from xcore_doctype.store.query import Query
@@ -84,6 +85,32 @@ def test_a_type_without_a_list_of_documents_has_no_index(change):
 
 def test_system_columns_and_bounded_texts_are_accepted():
     parse_definition(entry(indexes=[["status", "modified"], ["docstatus", "posting_date"], ["email"], ["owner"]]))
+
+
+def test_an_index_has_four_fields_at_most_and_a_type_six_indexes():
+    many = ["account", "posting_date", "party", "status", "email"]
+    parse_definition(entry(indexes=[many[1:]]))
+    with pytest.raises(InvalidDefinition):
+        parse_definition(entry(indexes=[many]))
+    six = [[f] for f in (*many, "voucher_no")]
+    parse_definition(entry(indexes=six))
+    with pytest.raises(InvalidDefinition):
+        parse_definition(entry(indexes=[*six, ["owner"]]))
+
+
+def test_the_place_of_each_field_is_counted_at_its_worst():
+    """Compter trop court laisserait PostgreSQL refuser un enregistrement : une lettre prend jusqu'à 4 octets, une organisation ajoute ses valeurs."""
+    long = "é" * 200
+    fields = [
+        {"fieldname": "lien", "fieldtype": "Link", "options": "Compte"}, {"fieldname": "jour", "fieldtype": "Date"},
+        {"fieldname": "heure", "fieldtype": "Time"}, {"fieldname": "teinte", "fieldtype": "Color"},
+        {"fieldname": "court", "fieldtype": "Select", "options": ["A"]}, {"fieldname": "large", "fieldtype": "Select", "options": [long]},
+        {"fieldname": "mail", "fieldtype": "Text", "format": "email"},
+    ]
+    defn = parse_definition({"schema_version": 1, "name": "T", "module": "sales", "fields": fields})
+    place = {f["fieldname"]: _entry_bytes(defn, f["fieldname"]) for f in fields} | {n: _entry_bytes(defn, n) for n in ("owner", "workflow_state")}
+    worst = {"lien": 4 * 140, "jour": 10, "heure": 8, "teinte": 7, "court": 4 * 80, "large": 400, "mail": 4 * 254, "owner": 4 * 255, "workflow_state": 4 * 60}
+    assert {n: size for n, size in place.items() if size < worst[n]} == {}
 
 
 # ── La base ───────────────────────────────────────────────────
@@ -233,6 +260,71 @@ async def test_a_new_request_does_not_wait_for_the_next_try_and_a_closed_keeper_
     await k.close()
     k.request()
     assert k._task.done()
+
+
+async def test_a_pass_that_fails_whole_is_logged_and_done_again(db, tables, monkeypatch):
+    log = Log()
+    k = IndexKeeper(db, db.engine.dialect.name, lambda: [compiled().definition], log, delay=0.01, retry=0.01)
+    existing, calls = k._existing, []
+
+    async def down():
+        calls.append(1)
+        if len(calls) == 1:
+            raise OSError("base injoignable")
+        return await existing()
+
+    monkeypatch.setattr(k, "_existing", down)
+    k.request()
+    await k.settled()
+    assert [m for m, _ in log.warnings] == ["document indexes not checked"] and len(mine(await names(db), compiled())) == 2
+
+
+async def test_closing_stops_the_pass_and_waits_for_its_end(db, tables, monkeypatch):
+    k = IndexKeeper(db, db.engine.dialect.name, lambda: [], delay=0)
+    started, ended = asyncio.Event(), []
+
+    async def apply():
+        started.set()
+        try:
+            await asyncio.sleep(60)
+        finally:
+            await asyncio.sleep(0.02)
+            ended.append(1)
+
+    monkeypatch.setattr(k, "apply", apply)
+    k.request()
+    await asyncio.wait_for(started.wait(), 5)
+    await k.close()
+    assert ended == [1]
+
+
+async def test_the_former_list_index_stays_until_the_new_one_is_there(db, tables, monkeypatch):
+    async with db.session() as session:
+        await session.execute(text(f"DROP INDEX {LIST_INDEX}"))
+        await session.execute(text(f"CREATE INDEX ix_xdt_document_list ON {DOCUMENT_TABLE} (tenant_id, doctype)"))
+    k = keeper(db)
+    execute = k._execute
+
+    async def refused(name, *ddl):
+        return await execute(name, *(["CREATE INDEX nulle part"] if name == LIST_INDEX else ddl))
+
+    monkeypatch.setattr(k, "_execute", refused)
+    await k.apply()
+    assert "ix_xdt_document_list" in await names(db)
+    await keeper(db).apply()
+    assert "ix_xdt_document_list" not in await names(db)
+
+
+async def test_sqlite_gets_fresh_statistics_at_every_pass(db, tables):
+    if db.engine.dialect.name == "postgresql":
+        pytest.skip("PostgreSQL refait ses statistiques de lui-même (autovacuum)")
+    t = compiled()
+    await keeper(db, t).apply()
+    await fill(db, tables, t, more=1500)
+    assert await keeper(db, t).apply() == ([], [])
+    async with db.session() as session:
+        rows = (await session.execute(text("SELECT stat FROM sqlite_stat1 WHERE idx LIKE 'xdx%'"))).scalars().all()
+    assert rows and all(int(r.split()[0]) > 1000 for r in rows)
 
 
 async def test_the_indexes_of_a_plugin_that_left_do_not_bind_an_organisation_s_type_of_the_same_name(db, tables):
