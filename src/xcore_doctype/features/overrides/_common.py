@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-from typing import Any
 
 from xcore_doctype.core.errors import ValidationFailed
 

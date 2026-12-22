@@ -19,7 +19,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path
 from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict
 
-from xcore_doctype.core.errors import DoctypeError, ValidationFailed
+from xcore_doctype.core.errors import DoctypeError
 from xcore_doctype.features.backups.service import BackupService
 from xcore_doctype.features.files.files import content_disposition
 from xcore_doctype.security.context import ContextSettings, RequestContext, http_context

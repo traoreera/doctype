@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 
-from tests.integration.conftest import CUSTOMER_MANAGER, DEFAULT_GRANTS, boot_host
+from tests.integration.conftest import boot_host
 from tests.support import FIXTURES
 from xcore_doctype.core.expr import evaluate
 

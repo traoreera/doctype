@@ -3,15 +3,10 @@
 
 from __future__ import annotations
 
-import math
-import re
-from dataclasses import dataclass
-from datetime import date, datetime
-from typing import Annotated, Any, Callable, Iterable, Literal
+from typing import Annotated, Any, Iterable, Literal
 
 from pydantic import (
     BaseModel,
-    BeforeValidator,
     ConfigDict,
     StrictBool,
     StringConstraints,
@@ -22,18 +17,41 @@ from pydantic import Field as PydanticField
 
 from xcore_doctype.features import aggregation
 from xcore_doctype.features.dashboards import VIEW_NAMES, ViewsDef, default_dashboard
-from xcore_doctype.core.decimals import MAX_DECIMALS, MAX_DIGITS, canonical
 from xcore_doctype.core.errors import InvalidDefinition, ValidationFailed
-from xcore_doctype.core import fieldtypes
 from xcore_doctype.core.expr import ExprError, compile_expr, referenced_fields
 from xcore_doctype.core.naming import SeriesPattern
 
-from .fields import *  # noqa: F401,F403
+from xcore_doctype.core.schema.blocks import (
+    CreatedFrom,
+    HooksDef,
+    LayoutSection,
+    NamingField,
+    NamingSeries,
+    NamingTemplate,
+    complete_layout,
+    layout_tab_problems,
+)
+from xcore_doctype.core.schema.fields import (
+    AFTER_TRANSITION_HOOKS,
+    AUTHENTICATED,
+    CONVENTION,
+    DECIMAL_TYPES,
+    DEFAULT_MAX_VERSIONS,
+    FILE_TYPES,
+    FieldDef,
+    LINK_FILTER_REF,
+    MATCHABLE_TYPES,
+    MAX_MAPPINGS,
+    NAMING_FIELD_TYPES,
+    PARENT_PREFIX,
+    RESERVED_GRANT_NAMESPACES,
+    SUBMIT_ACTIONS,
+    TODAY,
+    TRANSITION_HOOKS,
+)
+from xcore_doctype.core.schema.permissions_def import GrantSpec, PermissionEntry, PermissionsDef, conventional_grant, slugify
+from xcore_doctype.core.schema.workflow_def import WorkflowDef, WorkflowTransition
 from .fields import _ACTIONS, _CONVENTION_LABEL, _DocTypeName, _FieldGrant, _Fieldname, _FIELDNAME_RE, _Grant, _Module, _PrincipalAttr  # noqa: F401
-from .permissions_def import *  # noqa: F401,F403
-from .workflow_def import *  # noqa: F401,F403
-from .blocks import *  # noqa: F401,F403
-from .fields import _DocTypeName  # noqa: F401
 from .automations import AutomationSet, AutomationAssign, AutomationNotify, AutomationDef, _automation_template_fields, _automation_value_matches  # noqa: F401
 
 

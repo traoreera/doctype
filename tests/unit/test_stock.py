@@ -15,7 +15,6 @@ import sys
 import types
 from datetime import UTC, datetime
 from decimal import Decimal
-from pathlib import Path
 
 import pytest
 
@@ -397,7 +396,7 @@ class TestVerification:
         ecrou = await env.item("Écrou")
         await env.receive(vis, paris, "100")
         await env.receive(ecrou, lyon, "7.5")
-        t = await env.post(ledger.TRANSFER, [(vis, "40", paris, lyon), (ecrou, "2.5", lyon, paris)])
+        await env.post(ledger.TRANSFER, [(vis, "40", paris, lyon), (ecrou, "2.5", lyon, paris)])
         o = await env.issue(vis, lyon, "15")
         await env.svc.cancel(KEEPER, "Stock Entry", o["name"], o["version"])
         assert await env.audit() == []

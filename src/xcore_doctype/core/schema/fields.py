@@ -4,9 +4,8 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
 from datetime import date
-from typing import Annotated, Any, Callable, Iterable, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import (
     BaseModel,
@@ -14,18 +13,13 @@ from pydantic import (
     ConfigDict,
     StrictBool,
     StringConstraints,
-    ValidationError,
     model_validator,
 )
 from pydantic import Field as PydanticField
 
-from xcore_doctype.features.dashboards import VIEW_NAMES, ViewsDef, default_dashboard
 from xcore_doctype.core.decimals import MAX_DECIMALS, MAX_DIGITS, canonical
-from xcore_doctype.core.errors import InvalidDefinition
 from xcore_doctype.core import fieldtypes
-from xcore_doctype.core.expr import ExprError, compile_expr, referenced_fields
 
-from xcore_doctype.core.naming import SeriesPattern
 
 FieldType = Literal[
     "Text", "LongText", "Number", "Decimal", "Currency", "Rating", "Date", "Datetime", "Boolean", "Select", "Link", "Color", "Image", "Attach", "Table",

@@ -4,8 +4,7 @@ from __future__ import annotations
 import pytest
 from pydantic import ValidationError
 from xcore_doctype.platform.xflow.src.schemas.workflow import (
-    ActionStep, ConditionStep, ForeachStep, ParallelStep,
-    SwitchStep, TriggerConfig, TriggerType, WorkflowDefinition,
+    ActionStep, ConditionStep, TriggerType, WorkflowDefinition,
 )
 
 

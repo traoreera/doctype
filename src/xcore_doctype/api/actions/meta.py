@@ -12,7 +12,10 @@ class _MetaActions:
 
     @action("meta.list")
     async def meta_list(self, payload: dict) -> dict:
-        return await self._run("meta.list", lambda ctx: _done(items=self.documents.list_meta(ctx)))
+        async def op(ctx: RequestContext) -> dict:
+            return {"items": await self.documents.list_meta(ctx)}
+
+        return await self._run("meta.list", op)
 
 
     @action("meta.flow_catalog")

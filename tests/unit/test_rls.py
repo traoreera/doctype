@@ -14,7 +14,7 @@ from sqlalchemy.exc import DBAPIError
 from xcore.configurations.sections import DatabaseConfig
 from xcore.services.database.adapters.async_sql import AsyncSQLAdapter
 
-from tests.conftest import CUSTOMER_GRANTS, PG_URL, make_ctx
+from tests.conftest import PG_URL, make_ctx
 from tests.unit.test_query_leak import SCENARIOS, Env, check_isolation
 from xcore_doctype.store.access import create_system_tables
 from xcore_doctype.store.rls import POLICY, RLS_EXEMPT, bind_tenant, ensure_rls

@@ -1,8 +1,7 @@
 """Tests unitaires pour l'évaluateur de conditions et templates."""
 from __future__ import annotations
 
-import pytest
-from xcore_doctype.platform.xflow.src.runtime.condition import evaluate_condition, render_payload, render_value
+from xcore_doctype.platform.xflow.src.runtime.condition import evaluate_condition, render_value
 from xcore_doctype.platform.xflow.src.schemas.workflow import ConditionConfig, ConditionOperator
 
 

@@ -24,9 +24,6 @@ export function canonicalDecimal(raw: unknown, decimals: number): string | null 
   return negative && /[1-9]/.test(text) ? `-${text}` : text // « -0.000 » n'est pas une autre valeur que « 0.000 »
 }
 
-/** Message d'erreur de saisie, ou `null` si la valeur est acceptable. */
-export const isValidDecimal = (raw: unknown, decimals: number): boolean => canonicalDecimal(raw, decimals) !== null
-
 /** Affichage francophone (« 1 234,500 ») d'une valeur stockée. Au-delà de 15 chiffres un `number` ne serait plus exact : texte brut. */
 export function formatDecimal(stored: string, decimals: number): string {
   const canon = canonicalDecimal(stored, decimals)

@@ -10,7 +10,7 @@ from xcore_doctype.core.errors import ValidationFailed
 from xcore_doctype.core.expr import ExprError, compile_expr, referenced_fields
 from xcore_doctype.core.schema import DECIMAL_TYPES, FLOW_NAME
 
-from ._common import *
+from xcore_doctype.features.overrides._common import check_size
 
 
 

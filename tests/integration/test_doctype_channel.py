@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 
-import pytest
 import yaml
 
 from tests.integration.conftest import boot_host

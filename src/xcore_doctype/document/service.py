@@ -7,60 +7,36 @@ Ce fichier garde la façade `DocumentService` et les lectures directes.
 
 from __future__ import annotations
 
-from __future__ import annotations
 
-import asyncio
 from copy import copy
-import inspect
-import json
-import re
-import secrets
-from collections import Counter
-from contextlib import asynccontextmanager
-from decimal import Decimal, localcontext
-from dataclasses import dataclass, field, replace
-from datetime import UTC, date, datetime, tzinfo
-from functools import cached_property
-from types import MappingProxyType
-from typing import Any, AsyncIterator, Awaitable, Callable, Mapping, Protocol, Sequence, overload
+from decimal import Decimal
+from datetime import UTC, datetime, tzinfo
+from typing import Any, Callable, Mapping, Sequence, overload
 
-from xcore_doctype.core import compute, fieldtypes, integrity
+from xcore_doctype.core import fieldtypes
 
 from xcore_doctype.features import aggregation, memory
-from .proxies import TenantDocumentProxy, TenantServiceProxy
-from xcore_doctype.core.builder import NO_RULES, NO_WORKFLOW_RULES, CompiledDocType, FormRules, WorkflowRules, required_defaults, same_value
-from xcore_doctype.core.expr import evaluate
-from xcore_doctype.core.decimals import MAX_DIGITS, canonical
+from .proxies import TenantServiceProxy
+from xcore_doctype.core.builder import NO_RULES, CompiledDocType, FormRules
+from xcore_doctype.core.decimals import canonical
 from xcore_doctype.security.context import RequestContext
-from xcore_doctype.store.rls import bind_tenant
 from xcore_doctype.store.tables import SystemTables
 from xcore_doctype.core.errors import (
-    AlreadyExists,
     DoctypeError,
-    DocumentCited,
     FieldNotReadable,
-    FieldNotWritable,
-    DocumentInUse,
-    DocumentLocked,
-    DocumentValidationError,
     InvalidDefinition,
-    InvalidDocStatus,
     NotFound,
     PermissionDenied,
     ValidationFailed,
-    VersionConflict,
 )
-from xcore_doctype.document.hooks import ActionHooks, HookEvent, HookRegistry, HookSettings
-from xcore_doctype.features.notifications.notification_rules import DocEvent
-from xcore_doctype.features.files.files import ATTACHMENT_FIELD
-from xcore_doctype.security.permissions import ACTIONS, DISCOVERY_ACTIONS, EVERY_FIELD, Action, Facts, FieldAccess, Scope, field_access, require, scope_for, stored_kind, within_restrictions
+from xcore_doctype.document.hooks import ActionHooks, HookRegistry, HookSettings
+from xcore_doctype.security.permissions import DISCOVERY_ACTIONS, Action, Facts, Scope, require, scope_for, stored_kind
 from xcore_doctype.features.notifications.presence import Presence
-from xcore_doctype.store.query import CANCELLED, DRAFT, STATUS_WORDS, SUBMITTED, SYSTEM_SORTABLE, Query, StoredDoc, UniqueViolation
+from xcore_doctype.store.query import DRAFT, SYSTEM_SORTABLE, Query
 from xcore_doctype.core.registry import DocTypeRegistry
-from xcore_doctype.core.mapping import already_done, map_document, nothing_left
-from xcore_doctype.core.schema import DECIMAL_TYPES, FILE_TYPES, LINK_FILTER_REF, MAX_MAPPING_SOURCES, TODAY, DocTypeDef, FieldDef, NamingField, NamingTemplate, parse_definition
-from xcore_doctype.security.sealing import MASK, PREFIX as SEALED_PREFIX, Sealer
-from xcore_doctype.features.sources import DocumentSource, DocumentSources
+from xcore_doctype.core.schema import TODAY, DocTypeDef, parse_definition
+from xcore_doctype.security.sealing import Sealer
+from xcore_doctype.features.sources import DocumentSources
 from xcore_doctype.features.overrides import (
     KIND_DASHBOARD,
     KIND_DASHBOARD_USER,
@@ -70,44 +46,16 @@ from xcore_doctype.features.overrides import (
     KIND_WORKSPACE_USER,
     KIND_TENANT_DOCTYPE,
     KIND_TRANSLATION,
-    apply_dashboard_override,
-    apply_form_override,
-    apply_workflow_override,
     effective_workflow,
-    workflow_grant_choices,
-    changed_rules,
-    form_base,
     form_rules,
-    keep_hidden,
-    validate_dashboard_override,
-    validate_form_override,
     user_target,
-    validate_workflow_override,
-    validate_workspace_override,
-    workflow_rules,
-    workspace_from_override,
-)
-from xcore_doctype.features.workspaces import (
-    WorkspaceDef,
-    module_label,
-    parse_workspace,
-    with_contributions,
-    ChartBlock,
-    ExtensionBlock,
-    HeaderBlock,
-    LinksCardBlock,
-    NumberCardBlock,
-    ParagraphBlock,
-    QuickListBlock,
-    ShortcutBlock,
-    SpacerBlock,
 )
 from xcore_doctype.features.translations import Translations, parse_catalog
 from xcore_doctype.features.workflows.flows import NoFlows
 from xcore_doctype.features.notifications.realtime import NoRealtime
-from xcore_doctype.core.versions import diff, snapshot
+from xcore_doctype.core.versions import snapshot
 
-from .common import *  # noqa: F401,F403
+from xcore_doctype.document.common import DEFAULT_PAGE, MAX_HISTORY, MAX_PAGE, MAX_SCAN, MAX_SEARCH
 from .common import _view_name, _view_config, _tree, _search_states  # noqa: F401
 from .tx import _summable, _exact_sum, _exact_sums  # noqa: F401
 from .common import _FORBIDDEN_IN_NAME, _TRANSITIONS, _AMENDMENT, _Logger, Finalize, valid_name  # noqa: F401
@@ -378,50 +326,10 @@ class DocumentService(_Meta, _Virtual, _Crud, _Trash, _Lifecycle, _Values, _Link
                 f"plus de {limit} documents {compiled.definition.name} répondent : resserrez les filtres (une période plus courte)", code="too_many_documents",
             )
         return [self._present(d, ctx) for d in docs]
-    async def sum(self, ctx: RequestContext, doctype: str, field: str, filters: Mapping[str, Any] | None = None, *, by: str) -> dict[Any, Decimal]: ...
-    async def sum(
-        self, ctx: RequestContext, doctype: str, field: str, filters: Mapping[str, Any] | None = None, *, by: str | None = None,
-    ) -> Decimal | dict[Any, Decimal]:
-        """La somme EXACTE d'un champ Decimal ou Currency des documents que l'appelant LIT — une par valeur de `by` —, en une passe : celle
-        de `tx.sum`, pour une route de plugin, avec les droits de son utilisateur. En `Decimal` : le SUM du SQL passe par un double sous
-        SQLite. Un champ que l'appelant ne lit pas ne se somme, ne se regroupe ni ne se filtre (`field_not_readable`). Un type virtuel ne se
-        somme pas ici (`not_summable`) : ses documents ne sont pas dans la base."""
-        self._enter(ctx, "doc.sum", doctype)
-        compiled = self._doctype(doctype)
-        scope = self._scope(ctx, compiled, "read")
-        if self._source(compiled) is not None:
-            raise ValidationFailed(f"{compiled.definition.name} est un DocType virtuel : il ne se somme pas", code="not_summable")
-        target = _summable(compiled, field, by)
-        hidden = self._access(ctx, compiled).hidden
-        if cited := [x for x in (field, by) if x is not None and x in hidden]:
-            raise FieldNotReadable(cited, "Somme")
-        coerced = aggregation.validate_filters(compiled, filters, hidden=hidden)
-        async with self._query(ctx) as q:
-            if by is None:
-                return _exact_sum(await q.field_values(compiled.definition, field, filters=coerced, scope=scope), target)
-            return _exact_sums(await q.grouped_values(compiled.definition, field, by, filters=coerced, scope=scope), target)
-    async def sum(self, ctx: RequestContext, doctype: str, field: str, filters: Mapping[str, Any] | None = None, *, by: str) -> dict[Any, Decimal]: ...
-    async def sum(
-        self, ctx: RequestContext, doctype: str, field: str, filters: Mapping[str, Any] | None = None, *, by: str | None = None,
-    ) -> Decimal | dict[Any, Decimal]:
-        """La somme EXACTE d'un champ Decimal ou Currency des documents que l'appelant LIT — une par valeur de `by` —, en une passe : celle
-        de `tx.sum`, pour une route de plugin, avec les droits de son utilisateur. En `Decimal` : le SUM du SQL passe par un double sous
-        SQLite. Un champ que l'appelant ne lit pas ne se somme, ne se regroupe ni ne se filtre (`field_not_readable`). Un type virtuel ne se
-        somme pas ici (`not_summable`) : ses documents ne sont pas dans la base."""
-        self._enter(ctx, "doc.sum", doctype)
-        compiled = self._doctype(doctype)
-        scope = self._scope(ctx, compiled, "read")
-        if self._source(compiled) is not None:
-            raise ValidationFailed(f"{compiled.definition.name} est un DocType virtuel : il ne se somme pas", code="not_summable")
-        target = _summable(compiled, field, by)
-        hidden = self._access(ctx, compiled).hidden
-        if cited := [x for x in (field, by) if x is not None and x in hidden]:
-            raise FieldNotReadable(cited, "Somme")
-        coerced = aggregation.validate_filters(compiled, filters, hidden=hidden)
-        async with self._query(ctx) as q:
-            if by is None:
-                return _exact_sum(await q.field_values(compiled.definition, field, filters=coerced, scope=scope), target)
-            return _exact_sums(await q.grouped_values(compiled.definition, field, by, filters=coerced, scope=scope), target)
+
+    @overload
+    async def sum(self, ctx: RequestContext, doctype: str, field: str, filters: Mapping[str, Any] | None = None, *, by: None = None) -> Decimal: ...
+    @overload
     async def sum(self, ctx: RequestContext, doctype: str, field: str, filters: Mapping[str, Any] | None = None, *, by: str) -> dict[Any, Decimal]: ...
     async def sum(
         self, ctx: RequestContext, doctype: str, field: str, filters: Mapping[str, Any] | None = None, *, by: str | None = None,

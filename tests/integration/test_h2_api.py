@@ -75,7 +75,7 @@ async def test_renaming_follows_every_link_and_is_all_or_nothing(tmp_path):
         history = (await h.http("GET", "/history/Place/Paris 8e", token=ada)).json()["items"]
         assert history[0]["action"] == "rename" and history[0]["changes"] == {"name": {"old": place, "new": "Paris 8e"}}
         reader = h.token(sub="rita", permissions=READER)
-        assert (await h.http("POST", f"/doc/Place/Paris 8e/rename", token=reader, json={"new_name": "x"})).status_code == 403
+        assert (await h.http("POST", "/doc/Place/Paris 8e/rename", token=reader, json={"new_name": "x"})).status_code == 403
         via_action = await h.action("doc.rename", {"doctype": "Place", "name": "Paris 8e", "new_name": "Paris 9e"}, token=ada)
         assert via_action["doc"]["name"] == "Paris 9e"
         assert (await h.http("GET", f"/doc/Visit/{visit}", token=ada)).json()["data"]["place"] == "Paris 9e"

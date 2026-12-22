@@ -22,7 +22,6 @@ parce que son lecteur n'a aucun grant sur les réglages.
 
 from __future__ import annotations
 
-import asyncio
 import base64
 from typing import Any, Mapping, NamedTuple
 

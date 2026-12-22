@@ -2,100 +2,23 @@
 
 from __future__ import annotations
 
-from __future__ import annotations
 
-import asyncio
 import json
 import re
-import secrets
-from collections import Counter
-from contextlib import asynccontextmanager
-from decimal import Decimal, localcontext
-from dataclasses import dataclass, field, replace
-from datetime import UTC, date, datetime, tzinfo
-from functools import cached_property
-from types import MappingProxyType
-from typing import Any, AsyncIterator, Awaitable, Callable, Mapping, Protocol, Sequence, overload
+from typing import Any, Callable, Mapping, Protocol, Sequence
 
-from xcore_doctype.core import compute, fieldtypes, integrity
 
-from xcore_doctype.features import aggregation, memory
-from xcore_doctype.core.builder import NO_RULES, NO_WORKFLOW_RULES, CompiledDocType, FormRules, WorkflowRules, required_defaults, same_value
-from xcore_doctype.core.expr import evaluate
-from xcore_doctype.core.decimals import MAX_DIGITS, canonical
-from xcore_doctype.security.context import RequestContext
-from xcore_doctype.store.rls import bind_tenant
-from xcore_doctype.store.tables import SystemTables
+from xcore_doctype.features import aggregation
+from xcore_doctype.core.builder import CompiledDocType
+from xcore_doctype.core.decimals import canonical
 from xcore_doctype.core.errors import (
-    AlreadyExists,
-    DoctypeError,
-    DocumentCited,
     FieldNotReadable,
-    FieldNotWritable,
-    DocumentInUse,
-    DocumentLocked,
-    DocumentValidationError,
-    InvalidDefinition,
-    InvalidDocStatus,
-    NotFound,
-    PermissionDenied,
     ValidationFailed,
-    VersionConflict,
 )
-from xcore_doctype.document.hooks import ActionHooks, HookEvent, HookRegistry, HookSettings
-from xcore_doctype.features.notifications.notification_rules import DocEvent
-from xcore_doctype.features.files.files import ATTACHMENT_FIELD
-from xcore_doctype.security.permissions import ACTIONS, EVERY_FIELD, Action, Facts, FieldAccess, Scope, field_access, require, scope_for, stored_kind, within_restrictions
-from xcore_doctype.features.notifications.presence import Presence
-from xcore_doctype.store.query import CANCELLED, DRAFT, STATUS_WORDS, SUBMITTED, SYSTEM_SORTABLE, Query, StoredDoc, UniqueViolation
-from xcore_doctype.core.registry import DocTypeRegistry
-from xcore_doctype.core.mapping import already_done, map_document, nothing_left
-from xcore_doctype.core.schema import DECIMAL_TYPES, FILE_TYPES, LINK_FILTER_REF, MAX_MAPPING_SOURCES, TODAY, DocTypeDef, FieldDef, NamingField, NamingTemplate
-from xcore_doctype.security.sealing import MASK, PREFIX as SEALED_PREFIX, Sealer
-from xcore_doctype.features.sources import DocumentSource, DocumentSources
-from xcore_doctype.features.overrides import (
-    KIND_DASHBOARD,
-    KIND_DASHBOARD_USER,
-    KIND_FORM,
-    KIND_WORKFLOW,
-    KIND_WORKSPACE,
-    KIND_WORKSPACE_USER,
-    apply_dashboard_override,
-    apply_form_override,
-    apply_workflow_override,
-    effective_workflow,
-    workflow_grant_choices,
-    changed_rules,
-    form_base,
-    form_rules,
-    keep_hidden,
-    validate_dashboard_override,
-    validate_form_override,
-    user_target,
-    validate_workflow_override,
-    validate_workspace_override,
-    workflow_rules,
-    workspace_from_override,
-)
-from xcore_doctype.features.workspaces import (
-    WorkspaceDef,
-    module_label,
-    parse_workspace,
-    with_contributions,
-    ChartBlock,
-    ExtensionBlock,
-    HeaderBlock,
-    LinksCardBlock,
-    NumberCardBlock,
-    ParagraphBlock,
-    QuickListBlock,
-    ShortcutBlock,
-    SpacerBlock,
-)
-from xcore_doctype.features.translations import Translations
-from xcore_doctype.features.workflows.flows import NoFlows
-from xcore_doctype.features.notifications.realtime import NoRealtime
-from xcore_doctype.core.versions import diff, snapshot
+from xcore_doctype.security.permissions import FieldAccess
+from xcore_doctype.store.query import CANCELLED, DRAFT, SUBMITTED, SYSTEM_SORTABLE, StoredDoc
+from xcore_doctype.core.schema import DocTypeDef, FieldDef
+from xcore_doctype.security.sealing import PREFIX as SEALED_PREFIX
 
 MAX_PAGE = 200
 DEFAULT_PAGE = 20
@@ -300,7 +223,7 @@ def _relabel(compiled: CompiledDocType, referrers: Sequence[Any], data: Mapping[
     """Le contenu d'un document dont chaque Link (ou ligne de table) qui citait `target`/`old` cite désormais `new`. Ne modifie pas `data`."""
     out = dict(data)
     for ref in referrers:
-        def hit(holder: Mapping[str, Any]) -> bool:
+        def hit(holder: Mapping[str, Any], ref: Any = ref) -> bool:
             return holder.get(ref.fieldname) == old and (ref.type_field is None or holder.get(ref.type_field) == target)
 
         if ref.table is None:

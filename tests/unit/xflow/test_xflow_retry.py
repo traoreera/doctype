@@ -1,7 +1,6 @@
 """Tests unitaires pour la logique de retry."""
 from __future__ import annotations
 
-import asyncio
 import pytest
 from xcore_doctype.platform.xflow.src.runtime.retry import RetryExhausted, execute_with_retry
 from xcore_doctype.platform.xflow.src.schemas.workflow import RetryBackoff, RetryConfig

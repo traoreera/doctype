@@ -22,7 +22,7 @@ from xcore_doctype.document import DocumentService
 from xcore_doctype.core.errors import DoctypeError, InvalidDefinition, NotFound, PermissionDenied, ValidationFailed
 from xcore_doctype.features.files.file_service import FileService
 from xcore_doctype.features.printing.print_data import MAX_DATA_ROWS, compile_source, data_problems
-from xcore_doctype.features.printing.print_service import EXAMPLE_NAME, SOURCE_GENERATED, SOURCE_ORG, SOURCE_PLUGIN, DataPrinters, PrintService
+from xcore_doctype.features.printing.print_service import EXAMPLE_NAME, SOURCE_ORG, SOURCE_PLUGIN, DataPrinters, PrintService
 from xcore_doctype.core.registry import DocTypeChannel, DocTypeRegistry
 from xcore_doctype.core.schema import parse_definition
 from xcore_doctype.security.sealing import Sealer
