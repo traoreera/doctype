@@ -9,6 +9,7 @@ import { ApiError } from '@/lib/api'
 import { fixedDoctypeOf, humanError, readFlows, readRuns, statusTone, triggerKeysUsed } from '@/lib/automations'
 import { asUtc } from '@/lib/format'
 import { SERVICES } from '@/lib/services'
+import DelayField from '@/components/flow/DelayField.vue'
 import StepPanel from '@/components/flow/StepPanel.vue'
 import AutomationsView from '@/views/AutomationsView.vue'
 import FlowBuilderView from '@/views/FlowBuilderView.vue'
@@ -45,7 +46,7 @@ describe('les automatisations : ce que l’écran retient de ce que dit xflow', 
   it('résume une exécution sans garder le résultat de ses étapes, et relie celle d’une transition à son document', () => {
     const [one, two] = readRuns(RUNS)
     expect(one).toEqual({
-      id: 'r-1', flow: 'suivi', status: 'success', startedAt: '2026-11-05T10:57:21.937520Z', finishedAt: '2026-11-05T10:57:21.973308Z',
+      id: 'r-1', flow: 'suivi', status: 'success', startedAt: '2026-11-05T10:57:21.937520Z', finishedAt: '2026-11-05T10:57:21.973308Z', resumeAt: null,
       error: null, via: 'ipc', document: { doctype: 'Demande', name: 'D-1', action: 'Approuver' },
     })
     expect(JSON.stringify(one)).not.toContain('secret')
@@ -103,6 +104,21 @@ async function page(automations: unknown) {
 }
 
 describe('Automatisations : la liste', () => {
+  it('montre quand une attente reprend, et permet d’y renoncer', async () => {
+    const waiting = { status: 'ok', runs: [
+      { run_id: 'w-1', workflow_name: 'relance', status: 'waiting', started_at: '2026-12-23T08:00:00', resume_at: '2026-12-25T08:00:00', context: {} },
+      { run_id: 'w-2', workflow_name: 'suivi', status: 'success', started_at: '2026-12-23T08:00:00', resume_at: '2026-12-25T08:00:00', context: {} },
+    ] }
+    const client = { get: vi.fn(async (path: string) => (path.startsWith('/executions') ? waiting : FLOWS)), post: vi.fn(async () => ({ status: 'ok', success: true })) }
+    const w = await page(client)
+    expect(w.find('[data-testid="run-w-1"]').text()).toContain('En attente')
+    expect(w.find('[data-testid="run-resume-w-1"]').text()).toContain('/12/2026') // dans le fuseau du navigateur
+    expect(w.find('[data-testid="run-resume-w-2"]').exists()).toBe(false)
+    expect(w.find('[data-testid="run-stop-w-2"]').exists()).toBe(false) // finie : plus rien à arrêter
+    await w.find('[data-testid="run-stop-w-1"]').trigger('click')
+    expect(client.post).not.toHaveBeenCalled() // pas sans confirmation
+  })
+
   it('montre les flux et les exécutions, et lance un flux à la demande', async () => {
     const client = {
       get: vi.fn(async (path: string) => (path === '/flows' ? FLOWS : RUNS)),
@@ -536,3 +552,31 @@ describe('lancer à la main : le document, et une erreur qu’on peut lire', () 
   })
 })
 
+describe('Attendre : un délai comme on le dit', () => {
+  const open = (seconds: number | null) => mount(DelayField, { props: { seconds }, global: { plugins: [PrimeVue] } })
+  const field = (w: ReturnType<typeof open>) => (w.find('[data-testid="fl-delay"]').element as HTMLInputElement).value
+  const sent = (w: ReturnType<typeof open>) => (w.emitted('update') ?? []).map((e) => e[0])
+
+  it('relit la plus grande unité qui tombe juste', () => {
+    expect([[172_800, '2', 'jours'], [5400, '90', 'minutes'], [7200, '2', 'heures'], [90, '90', 'secondes'], [null, '', 'jours']].map(([s]) => {
+      const w = open(s as number | null)
+      return [s, field(w), w.find('[data-testid="fl-delay-unit"]').text()]
+    })).toEqual([[172_800, '2', 'jours'], [5400, '90', 'minutes'], [7200, '2', 'heures'], [90, '90', 'secondes'], [null, '', 'jours']])
+  })
+
+  it('écrit des secondes, et ne change pas d’unité sous les doigts', async () => {
+    const w = open(3600)
+    await w.find('[data-testid="fl-delay"]').setValue('24')
+    expect(sent(w)).toEqual([86_400])
+    await w.setProps({ seconds: 86_400 })
+    expect([field(w), w.find('[data-testid="fl-delay-unit"]').text()]).toEqual(['24', 'heures'])
+    await w.setProps({ seconds: 172_800 }) // autre chose que ce qu’on vient d’écrire : une annulation, une autre étape
+    expect([field(w), w.find('[data-testid="fl-delay-unit"]').text()]).toEqual(['2', 'jours'])
+  })
+
+  it('ne garde ni un texte, ni zéro, ni un nombre négatif ; la virgule passe', async () => {
+    const w = open(86_400)
+    for (const v of ['abc', '0', '-2', '', '1,5']) await w.find('[data-testid="fl-delay"]').setValue(v)
+    expect(sent(w)).toEqual([undefined, undefined, undefined, undefined, 129_600])
+  })
+})

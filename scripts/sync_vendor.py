@@ -109,25 +109,30 @@ MODULES: tuple[Module, ...] = (
             "src/runtime/Untitled-1.json",
         ),
         # `runtime/boundary.py` : ce qu'une étape n'a pas le droit d'appeler. Un flux s'écrit par organisation, xflow est de confiance chez
-        # auth et xpulse : sans cette garde, le propriétaire d'une organisation lisait et modifiait les membres des autres.
+        # auth et xpulse : sans cette garde, le propriétaire d'une organisation lisait et modifiait les membres des autres. `engine.py` l'appelle au
+        # seul point de passage des étapes, et `main.py` ne propose pas ces actions au catalogue.
         overlay="adaptations/xflow",
         rewrites={
             "plugin.yaml": (("requires: [auth]", "requires: [auth, xcore-doctype]"),),
-            # À l'exécution, au seul point de passage des étapes : des flux sont déjà déployés. `RetryExhausted` : un refus ne se réessaie pas.
-            "src/runtime/engine.py": (
+            # Les attentes durables (process/automatisations.md) : une colonne pour l'heure de reprise, un état pour qui attend. Le moteur, le travailleur
+            # et le dépôt sont des copies ADAPTÉES entières (`adaptations/xflow/src`) ; `test_xflow_waits.py` échoue si l'amont bouge dessous.
+            "src/repositories/models.py": (
                 (
-                    "from .retry import RetryExhausted, execute_with_retry\n",
-                    "from .boundary import refusal\n"
-                    "from .retry import RetryExhausted, execute_with_retry\n",
+                    "    finished_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))\n"
+                    "    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)\n"
+                    "\n"
+                    '    version: Mapped[Optional["FlowVersionRecord"]]',
+                    "    finished_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))\n"
+                    "    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)\n"
+                    "    resume_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True, index=True)\n"
+                    "    touched_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)\n"
+                    "\n"
+                    '    version: Mapped[Optional["FlowVersionRecord"]]',
                 ),
-                (
-                    '        caller = getattr(self.ctx, "caller", None)\n'
-                    "        if caller is None:  # plugin sandboxé",
-                    "        if why := refusal(plugin_name, payload, run.tenant_id):\n"
-                    "            raise RetryExhausted(why, 1)\n"
-                    '        caller = getattr(self.ctx, "caller", None)\n'
-                    "        if caller is None:  # plugin sandboxé",
-                ),
+            ),
+            "src/schemas/workflow.py": (
+                ('    PAUSED    = "paused"\n', '    PAUSED    = "paused"\n    WAITING   = "waiting"  # une étape « attendre » : repris à `resume_at`\n'),
+                ("    scheduled_job_id: Optional[str] = None\n", "    scheduled_job_id: Optional[str] = None\n    resume_at: Optional[datetime] = None\n"),
             ),
             # Au déploiement, pour que l'auteur du flux le sache tout de suite.
             "src/services/registry.py": (
@@ -141,14 +146,6 @@ MODULES: tuple[Module, ...] = (
                     "    async def register(self, tenant_id: str, definition: WorkflowDefinition) -> WorkflowDefinition:\n"
                     "        if refusals := definition_refusals(definition.steps, tenant_id):\n"
                     '            raise ValueError(" ".join(refusals))\n',
-                ),
-            ),
-            # Le catalogue des actions appelables ne propose pas ce qui serait refusé.
-            "src/main.py": (
-                ("from .runtime import WorkflowEngine\n", "from .runtime import WorkflowEngine\nfrom .runtime.boundary import INFRASTRUCTURE\n"),
-                (
-                    '    return sorted(out.values(), key=lambda a: a["qualified_name"])\n',
-                    '    return sorted((a for a in out.values() if a.get("plugin") not in INFRASTRUCTURE), key=lambda a: a["qualified_name"])\n',
                 ),
             ),
             "docs/security.md": (

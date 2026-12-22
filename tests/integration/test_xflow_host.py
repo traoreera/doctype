@@ -146,3 +146,25 @@ async def test_the_desk_s_editor_cycle_catalogue_deploy_edit_delete(tmp_path):
         deleted = await h.client.delete(f"{url}/flows/suivi", headers=h.headers(writer, "acme"))
         assert deleted.status_code == 200 and deleted.json()["status"] in ("ok", "success"), deleted.text
         assert (await h.client.get(f"{url}/flows", headers=h.headers(writer, "acme"))).json()["workflows"] == []
+
+
+async def test_a_waiting_run_is_seen_and_stopped_by_its_own_organisation_only(tmp_path):
+    """Une attente dure des jours : on la voit, avec son heure de reprise, et on y renonce. Pas depuis une autre organisation."""
+    slow = {**FLOW, "steps": [{"id": "attendre", "type": "wait", "delay_seconds": 172800, "on_success": "ouvrir"}, *FLOW["steps"]]}
+    async with await _host(tmp_path, {"alice": APPROVER}) as h:
+        rights = [*READ, "xflow:workflows:write", "xflow:runs:read", "xflow:runs:write"]
+        alice, eve = h.token(sub="alice", permissions=rights), h.token(sub="eve", tenant="globex", permissions=rights)
+        call = lambda method, path, token, tenant="acme", **kw: h.client.request(method, f"{h.prefix}/xflow{path}", headers=h.headers(token, tenant), **kw)  # noqa: E731
+        assert (await call("POST", "/flows", alice, json=slow)).status_code == 200
+        run = (await call("POST", "/run/suivi", alice, json={"name": "D-1", "to": "x"})).json()
+        run_id = run.get("run_id") or run["data"]["run_id"]
+        for _ in range(100):
+            [seen] = (await call("GET", "/executions", alice)).json()["runs"]
+            if seen["status"] == "waiting":
+                break
+            await asyncio.sleep(0.05)
+        assert seen["status"] == "waiting" and seen["resume_at"] and "_progress" not in seen["context"]
+        assert (await call("POST", f"/executions/{run_id}/cancel", eve, tenant="globex", json={})).json()["status"] == "error"
+        assert (await call("GET", f"/executions/{run_id}", alice)).json()["run"]["status"] == "waiting"
+        assert (await call("POST", f"/executions/{run_id}/cancel", alice, json={})).json()["success"] is True
+        assert (await call("GET", f"/executions/{run_id}", alice)).json()["run"]["status"] == "cancelled"

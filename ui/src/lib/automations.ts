@@ -18,7 +18,7 @@ export interface FlowSummary {
   tags?: string[]
 }
 
-export type RunStatus = 'pending' | 'running' | 'success' | 'failed' | 'cancelled' | 'paused' | 'timeout' | string
+export type RunStatus = 'pending' | 'waiting' | 'running' | 'success' | 'failed' | 'cancelled' | 'paused' | 'timeout' | string
 
 export interface RunSummary {
   id: string
@@ -26,6 +26,8 @@ export interface RunSummary {
   status: RunStatus
   startedAt: string | null
   finishedAt: string | null
+  /** Une étape « attendre » : quand elle reprendra. */
+  resumeAt: string | null
   error: string | null
   /** Ce qui l'a lancée : `manual`, `event`, `ipc` (une transition du moteur), `scheduler`, `webhook`. */
   via: string | null
@@ -66,6 +68,7 @@ export function readRuns(body: unknown): RunSummary[] {
         status: text(r.status) ?? 'pending',
         startedAt: asUtc(r.started_at),
         finishedAt: asUtc(r.finished_at),
+        resumeAt: r.status === 'waiting' ? asUtc(r.resume_at) : null,
         error: humanError(text(r.error)),
         via: text(context._triggered_by),
         document: doctype && name ? { doctype, name, action: text(trigger.action) } : null,
@@ -73,11 +76,14 @@ export function readRuns(body: unknown): RunSummary[] {
     })
 }
 
+/** Une exécution finie, qu'il n'y a plus à arrêter. */
+export const over = (status: RunStatus): boolean => !['pending', 'running', 'waiting'].includes(status)
+
 /** La classe de la pastille d'état (`.status-pill` de `theme/desk/form.css` : `cancelled` est la rouge). */
 export function statusTone(status: RunStatus): 'ok' | 'warn' | 'cancelled' | '' {
   if (status === 'success') return 'ok'
   if (status === 'failed' || status === 'timeout') return 'cancelled'
-  if (status === 'pending' || status === 'running') return 'warn'
+  if (!over(status)) return 'warn'
   return ''
 }
 

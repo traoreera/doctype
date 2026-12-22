@@ -297,7 +297,7 @@ describe('le graphe donné à Vue Flow', () => {
     expect(summaries[1]).toBe('lire › outstanding est plus grand que 0') // et non « {{ steps.lire.result.doc.data.outstanding }} > 0 »
     expect(summaries[2]).toBe('mail.send') // une action étrangère : on ne sait pas la nommer autrement
     const step = (raw: Record<string, unknown>) => readFlow({ steps: [{ id: 'x', ...raw }] }).steps[0]!
-    expect(stepSummary(step({ type: 'wait', delay_seconds: 90 }))).toBe('90 s')
+    expect(stepSummary(step({ type: 'wait', delay_seconds: 90 }))).toBe('1 min 30 s')
     expect(stepSummary(step({ type: 'parallel', branches: [[], []] }))).toBe('2 branches')
     expect(stepSummary(step({ type: 'condition', condition: { left: 'x', operator: 'is_null' } }))).toBe('x est vide')
     // Un geste sur le document déclencheur se lit sans qu'aucun jeton ne paraisse.
