@@ -86,11 +86,12 @@ class AutomationDef(BaseModel):
 _AUTOMATION_TEMPLATE = re.compile(r"\{\{\s*(name|doctype|owner|doc\.[a-z][a-z0-9_]*)\s*\}\}")
 
 
-def _automation_template_fields(value: str) -> set[str] | None:
+def _automation_template_fields(value: str) -> list[str] | None:
+    """Les champs cités, dans l'ordre du texte (un refus nomme ainsi toujours le même), ou `None` si un placeholder est invalide."""
     stripped = _AUTOMATION_TEMPLATE.sub("", value)
     if "{{" in stripped or "}}" in stripped:
         return None
-    return {match.group(1)[4:] for match in _AUTOMATION_TEMPLATE.finditer(value) if match.group(1).startswith("doc.")}
+    return [match.group(1)[4:] for match in _AUTOMATION_TEMPLATE.finditer(value) if match.group(1).startswith("doc.")]
 
 
 def _automation_value_matches(field: FieldDef, value: Any) -> bool:
@@ -150,8 +151,9 @@ def _check_when(automation: AutomationDef, by_name: Mapping[str, FieldDef]) -> N
         used = referenced_fields(compile_expr(automation.when, by_name))
     except ExprError as error:
         raise ValueError(f"automations.{automation.name}.when: {error}") from error
-    for fieldname in used:
-        field = by_name[fieldname]
+    for fieldname, field in by_name.items():  # l'ordre des champs du DocType, pas celui d'un ensemble : le refus nomme toujours le même
+        if fieldname not in used:
+            continue
         if field.fieldtype in (*_OPAQUE_TYPES, *DECIMAL_TYPES):
             raise ValueError(f"automations.{automation.name}.when: {fieldname!r} ({field.fieldtype}) n'est pas utilisable")
         if field.hidden or field.permissions is not None:
@@ -193,7 +195,7 @@ def _check_texts(automation: AutomationDef, action: AutomationAssign | Automatio
             continue
         template_fields = _automation_template_fields(text)
         if template_fields is None:
-            raise ValueError(f"automations.{automation.name}: placeholder invalide; utilisez {{name}}, {{doctype}}, {{owner}} ou {{{{ doc.champ }}}}")
+            raise ValueError(f"automations.{automation.name}: placeholder invalide; utilisez {{{{ name }}}}, {{{{ doctype }}}}, {{{{ owner }}}} ou {{{{ doc.champ }}}}")
         for fieldname in template_fields:
             field = by_name.get(fieldname)
             if field is None or field.hidden or field.permissions is not None or field.fieldtype in _OPAQUE_TYPES:

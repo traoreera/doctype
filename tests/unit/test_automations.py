@@ -118,3 +118,28 @@ async def test_assign_and_notify_resolve_only_members_and_render_closed_placehol
 def test_unsafe_or_incompatible_automations_are_refused_at_load(rule):
     with pytest.raises(InvalidDefinition):
         definition(rule)
+
+
+def test_the_refusal_of_a_placeholder_shows_what_to_write():
+    """Le modèle ne connaît que `{{ name }}` : le refus montrait `{name}`, qui s'imprimerait tel quel si on le recopiait."""
+    with pytest.raises(InvalidDefinition) as e:
+        definition([{"name": "hello", "on": ["create"], "do": [{"type": "notify", "recipient": "owner", "title": "Bonjour {{ nom }}"}]}])
+    for shown in ("{{ name }}", "{{ doctype }}", "{{ owner }}", "{{ doc.champ }}"):
+        assert shown in str(e.value)
+
+
+_FORBIDDEN = [f"champ_{letter}" for letter in "hgfedcba"]
+
+
+@pytest.mark.parametrize("rule", [
+    {"do": [{"type": "notify", "recipient": "owner", "title": " ".join(f"{{{{ doc.{name} }}}}" for name in _FORBIDDEN)}]},
+    {"when": " and ".join(f"{name} == 'x'" for name in _FORBIDDEN), "do": [{"type": "notify", "recipient": "owner", "title": "T"}]},
+], ids=["texte", "when"])
+def test_the_refused_field_is_always_the_first_written(rule):
+    """Parcourir un ensemble nommait un champ différent d'un démarrage à l'autre, pour la même définition."""
+    with pytest.raises(InvalidDefinition, match="'champ_h'"):
+        parse_definition({
+            "schema_version": 1, "name": "Ticket", "module": "helpdesk",
+            "fields": [{"fieldname": name, "fieldtype": "Text", "hidden": True} for name in _FORBIDDEN],
+            "automations": [{"name": "rule", "on": ["create"], **rule}],
+        })
