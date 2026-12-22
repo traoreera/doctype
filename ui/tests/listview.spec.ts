@@ -342,6 +342,99 @@ describe('la page d’un type : les vues sauvegardées', () => {
 })
 
 
+describe('la page d’un type : une ouverture dépassée ne touche plus la page', () => {
+  /** Une promesse résolue à la main : pour choisir l'ordre dans lequel les réponses du serveur arrivent. */
+  function deferred<T>() {
+    let resolve!: (v: T) => void
+    let reject!: (e: unknown) => void
+    const promise = new Promise<T>((res, rej) => ((resolve = res), (reject = rej)))
+    return { promise, resolve, reject }
+  }
+  // Démontées AVANT que la page soit vidée : une liste encore vivante corrigerait ensuite un DOM disparu.
+  const alive: { unmount: () => void }[] = []
+  afterEach(() => {
+    for (const w of alive.splice(0)) w.unmount()
+  })
+  const visit = async (...args: Parameters<typeof open>) => {
+    const ctx = await open(...args)
+    alive.push(ctx.w)
+    return ctx
+  }
+  const SLOW: DocTypeMeta = { ...TASK, name: 'Slow', label: 'Lent' }
+  /** Task répond tout de suite, Slow quand le test le décide. */
+  const heldMeta = () => {
+    const held = deferred<DocTypeMeta>()
+    return { held, meta: vi.fn((n: string) => (n === 'Slow' ? held.promise : Promise.resolve(TASK))) }
+  }
+
+  it('la définition du type quitté arrive en dernier : la page garde le titre et les documents du sien', async () => {
+    const { held, meta } = heldMeta()
+    const { w, router, list } = await visit('/app/Slow', {}, { meta })
+    await router.push('/app/Task')
+    await flushPromises()
+    expect(w.find('[data-testid="list-title"]').text()).toBe('Tâche')
+    list.mockClear()
+    held.resolve(SLOW)
+    await flushPromises()
+    expect(w.find('[data-testid="list-title"]').text()).toBe('Tâche')
+    expect(list).not.toHaveBeenCalled() // la page est déjà lue : l'ouverture dépassée n'a rien à relire
+  })
+
+  it('l’échec tardif du type quitté ne s’affiche pas sur la page ouverte depuis', async () => {
+    const { held, meta } = heldMeta()
+    const { w, router } = await visit('/app/Slow', {}, { meta })
+    await router.push('/app/Task')
+    await flushPromises()
+    held.reject(new Error('trop tard'))
+    await flushPromises()
+    expect(w.find('[data-testid="list-error"]').exists()).toBe(false)
+  })
+
+  it('un aller-retour n’efface pas la recherche que l’utilisateur vient de taper', async () => {
+    const { held, meta } = heldMeta()
+    const { w, router, list } = await visit('/app/Task', {}, { meta })
+    await router.push('/app/Slow')
+    await flushPromises()
+    await router.push('/app/Task')
+    await flushPromises()
+    await w.find('[data-testid="quick-search"]').setValue('dupont')
+    held.resolve(SLOW)
+    await flushPromises()
+    expect((w.find('[data-testid="quick-search"]').element as HTMLInputElement).value).toBe('dupont')
+    await new Promise((done) => setTimeout(done, 350)) // la fin de la frappe (300 ms) lance la lecture
+    await flushPromises()
+    expect(list).toHaveBeenLastCalledWith('Task', expect.objectContaining({ filters: { title: ['like', 'dupont'] } }))
+  })
+
+  it('les vues sauvegardées du type quitté, lues trop tard, ne s’appliquent ni ne s’offrent ici', async () => {
+    const views = deferred<SavedView[]>()
+    const listViews = vi.fn((d: string) => (d === 'Slow' ? views.promise : Promise.resolve([] as SavedView[])))
+    const { w, router, list } = await visit('/app/Slow', { Slow: SLOW, Task: TASK }, { listViews })
+    await router.push('/app/Task')
+    await flushPromises()
+    list.mockClear()
+    views.resolve([{ name: 'La lente', label: 'La lente', kind: 'list', config: { filters: { state: 'Fait' } }, is_default: true, owner: 'me', creation: '', modified: '' }])
+    await flushPromises()
+    expect(list).not.toHaveBeenCalled()
+    expect(w.find('[data-testid="views-menu"]').text()).not.toContain('La lente')
+    await w.find('[data-testid="views-menu"]').trigger('click')
+    await flushPromises()
+    expect(document.body.textContent).toContain('Enregistrer la vue actuelle') // le menu est bien ouvert
+    expect(document.body.textContent).not.toContain('La lente')
+  })
+
+  it('un réglage dont la définition arrive après qu’on a quitté la liste n’emmène pas aux Paramètres', async () => {
+    const { held, meta } = heldMeta()
+    const { router } = await visit('/app/Slow', {}, { meta })
+    router.addRoute({ path: '/settings/:doctype?', name: 'settings', component: { render: () => null } })
+    await router.push('/app/Task/t1') // une fiche : la liste est démontée
+    await flushPromises()
+    held.resolve({ ...SLOW, single: true })
+    await flushPromises()
+    expect(router.currentRoute.value.fullPath).toBe('/app/Task/t1')
+  })
+})
+
 describe('un DocType virtuel (source externe : xauth…)', () => {
   const VIRTUAL: DocTypeMeta = { ...PLAIN, name: 'Permission', title_field: 'customer_name', virtual: true, source: 'xauth', track_changes: false }
 

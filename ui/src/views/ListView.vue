@@ -3,7 +3,7 @@ import Button from 'primevue/button'
 import Message from 'primevue/message'
 import Paginator from 'primevue/paginator'
 import Skeleton from 'primevue/skeleton'
-import { computed, ref, shallowRef, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import BulkActions from '@/components/BulkActions.vue'
 import ImportDialog from '@/components/ImportDialog.vue'
@@ -114,32 +114,42 @@ async function afterBulk(): Promise<void> {
 }
 
 // ── Ouvrir un type ──────────────────────────────────────────
+// Ce composant sert TOUS les types (la route change, l'instance reste) : une ouverture dépassée par une autre, ou dont la page a été quittée,
+// n'écrit plus rien ici. Sans cela elle remettrait la définition du type d'avant, et effacerait la recherche tapée depuis.
+let opening = 0
+onBeforeUnmount(() => opening++)
+
 async function open(): Promise<void> {
+  const mine = ++opening
   meta.value = null
   page.restart()
   filters.reset()
   tags.used = false
   saved.reset()
   columns.picked = null
+  let m: DocTypeMeta
   try {
-    meta.value = await metaStore.get(props.doctype)
+    m = await metaStore.get(props.doctype)
   } catch (e) {
-    page.fail(e)
+    if (mine === opening) page.fail(e)
     return
   }
+  if (mine !== opening) return
+  meta.value = m
   page.resetSort()
-  if (meta.value.single) {
+  if (m.single) {
     // Un document unique n'a pas de liste : c'est un réglage, qui vit dans la page Paramètres.
     page.loading = false
-    void router.replace(meta.value.settings_group ? { name: 'settings' } : { name: 'settings', params: { doctype: props.doctype } })
+    void router.replace(m.settings_group ? { name: 'settings' } : { name: 'settings', params: { doctype: props.doctype } })
     return
   }
   // Les filtres de départ de l'adresse (une carte de chiffres) apparaissent dans la barre : on VOIT ce qui filtre, et on peut le retirer.
-  filters.startFrom(meta.value, parseFiltersParam(props.filters))
+  filters.startFrom(m, parseFiltersParam(props.filters))
   filters.apply()
-  void tags.look(meta.value) // en même temps que la première page, pas avant elle
+  void tags.look(m) // en même temps que la première page, pas avant elle
   // Une vue par défaut s'ouvre d'elle-même, SAUF si l'adresse impose déjà une vue ou des filtres (l'adresse est explicite).
   await saved.load()
+  if (mine !== opening) return
   const preferred = saved.all.find((v) => v.is_default)
   if (preferred && !props.view && !props.filters) saved.apply(preferred)
   else columns.recall() // pas de vue par défaut : les colonnes que CET appareil avait choisies pour ce type

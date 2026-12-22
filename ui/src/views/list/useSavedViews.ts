@@ -23,18 +23,23 @@ export function useSavedViews(doctype: () => string, meta: Readonly<Ref<DocTypeM
   const saveDefault = ref(false)
   const saveBusy = ref(false)
 
+  let ticket = 0 // une réponse tardive (le type quitté) ne doit pas remplacer les vues du type ouvert depuis
   function reset(): void {
+    ticket++
     all.value = []
     active.value = null
     showSave.value = false
   }
 
   async function load(): Promise<void> {
+    const mine = ++ticket
+    let found: SavedView[] = []
     try {
-      all.value = await api.listViews(doctype())
+      found = await api.listViews(doctype())
     } catch {
-      all.value = [] // un serveur plus ancien n'a pas la route : la liste reste utilisable
+      // un serveur plus ancien n'a pas la route : la liste reste utilisable
     }
+    if (mine === ticket) all.value = found
   }
 
   /** Rejoue une vue : ses filtres, son tri et ses colonnes remplacent l'état courant. */
