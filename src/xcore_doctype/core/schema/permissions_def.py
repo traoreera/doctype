@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import Annotated, Any
+from typing import TYPE_CHECKING, Annotated, Any, Iterable, Iterator
 
 from pydantic import (
     BaseModel,
@@ -17,9 +17,13 @@ from pydantic import (
 )
 from pydantic import Field as PydanticField
 
-
-from xcore_doctype.core.schema.fields import CONVENTION, MatchRule, TENANT_OWNER_ROLE
+from xcore_doctype.core.expr import compile_expr, referenced_fields
+from xcore_doctype.core.schema.fields import CONVENTION, FieldDef, LINK_FILTER_REF, MatchRule, TENANT_OWNER_ROLE
 from .fields import _ACTIONS, _CONVENTION_LABEL, _DocTypeName, _FieldGrant, _Fieldname, _FIELDNAME_RE, _Grant, _Module, _PrincipalAttr  # noqa: F401
+
+if TYPE_CHECKING:  # pragma: no cover - doctype_def importe ce module
+    from xcore_doctype.core.schema.doctype_def import DocTypeDef
+
 
 def slugify(name: str) -> str:
     return re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_")
@@ -141,3 +145,76 @@ class GrantSpec:
         return out
 
 
+def check_field_permissions(defn: "DocTypeDef") -> None:
+    """Droits par champ (traoreera/doctype#74) : ce que la définition ne doit pas pouvoir révéler par un détour, refusé au chargement.
+
+    Une règle : **rien de visible ne dérive d'un champ réservé en lecture**. Ce qui est montré à tout lecteur du document (son nom,
+    son titre, son image, les champs de ses vues, les actions de son workflow) ne peut pas le citer ; ce qui en dérive pour un champ
+    (un calcul, une condition, un `link_filters`, une copie) doit être AU MOINS aussi réservé que lui (`FieldDef.covers`). Les
+    contrôles qui regardent un AUTRE DocType (`fetch_from`, `link_filters` sur la cible, saut d'un `naming.template`) sont dans le registre.
+    """
+    if defn.istable:
+        if bad := sorted(f.fieldname for f in defn.fields if f.permissions is not None):
+            raise ValueError(
+                f"istable: {', '.join(bad)}: `permissions` n'est pas pris en charge sur un champ de ligne (une ligne n'a pas d'identité : "
+                "impossible de lui rendre une cellule que l'appelant n'a pas reçue). Réservez le champ Table du parent : ses lignes le suivent"
+            )
+        return
+    reserved = {f.fieldname for f in defn.fields if f.read_grants is not None}
+    if not reserved:
+        return
+    for where, names in _seen_by_every_reader(defn):
+        if cited := sorted(set(names) & reserved):
+            raise ValueError(
+                f"{where}: {', '.join(cited)} est réservé en lecture (`permissions.read`) : tout lecteur du document le verrait par là"
+            )
+    by_name = defn.field_map
+    for f in defn.fields:
+        for what, sources in _derived_from(f, by_name):
+            for name in sorted(set(sources)):
+                source = by_name.get(name)
+                if source is None or source is f or f.covers(source):
+                    continue
+                raise ValueError(
+                    f"{f.fieldname}.{what}: lit {name!r}, réservé en lecture ; {f.fieldname!r} doit l'être au moins autant "
+                    f"(`permissions.read` parmi : {', '.join(sorted(source.read_grants or []))}), sinon il le révèle"
+                )
+
+
+def _seen_by_every_reader(defn: "DocTypeDef") -> Iterator[tuple[str, Iterable[str]]]:
+    """Où un champ cité se voit sans autre droit que de lire le document : (l'endroit, les champs cités), dans l'ordre des refus."""
+    yield "title_field", [defn.title_field or ""]
+    yield "image_field", [defn.image_field or ""]
+    yield "naming", defn.naming_fields
+    v = defn.views
+    if v is not None:
+        if v.kanban is not None:
+            yield "views.kanban", [v.kanban.field, *(v.kanban.card_fields or [])]
+        if v.calendar is not None:
+            yield "views.calendar", [x for x in (v.calendar.start, v.calendar.end, v.calendar.title, v.calendar.color) if x]
+        if v.gantt is not None:
+            yield "views.gantt", [x for x in (v.gantt.start, v.gantt.end, v.gantt.title, v.gantt.color) if x]
+        if v.tree is not None:
+            yield "views.tree", [v.tree.parent]
+    names = [f.fieldname for f in defn.fields]
+    for t in defn.workflow.transitions if defn.workflow is not None else ():
+        if t.condition is not None:
+            yield f"workflow.transitions[{t.action}].condition", referenced_fields(compile_expr(t.condition, names))
+    for action in _ACTIONS:
+        yield f"permissions.{action}.match", [e.match.field for e in defn.permissions.for_action(action) or [] if e.match is not None]
+
+
+def _derived_from(f: FieldDef, names: Iterable[str]) -> Iterator[tuple[str, Iterable[str]]]:
+    """Ce dont la valeur ou l'affichage de `f` dépend : (la propriété, les champs qu'elle lit), dans l'ordre des refus."""
+    for kind in ("depends_on", "mandatory_depends_on", "read_only_depends_on"):
+        if (src := getattr(f, kind)) is not None:
+            yield kind, referenced_fields(compile_expr(src, names))
+    if f.compute is not None:
+        from xcore_doctype.core.compute import parse_compute  # import tardif : `compute` lit DECIMAL_TYPES de `schema`
+
+        yield "compute", parse_compute(f.compute).reads
+    if f.fetch_from is not None:
+        yield "fetch_from", [f.fetch_from.split(".")[0]]
+    for value in (f.link_filters or {}).values():
+        if isinstance(value, str) and value.startswith(LINK_FILTER_REF):
+            yield "link_filters", [value[len(LINK_FILTER_REF):]]

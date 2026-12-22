@@ -1,20 +1,27 @@
 """Les automatisations déclaratives d'un DocType (`automations:`), vocabulaire fermé (process/palier90.md).
 
-Un modèle Pydantic à part pour garder `doctype_def.py` sous le plafond de lignes de la refonte ; le DocType le VALIDE dans
-`_property_rules`, il ne l'exécute pas ici (features/automations.py s'en charge après le commit)."""
+Les modèles, et leur contrôle contre les champs du DocType (`check_automations`, appelé par `DocTypeDef._property_rules`). Rien ne
+s'exécute ici : features/automations.py s'en charge après le commit."""
 
 from __future__ import annotations
 
 import math
 import re
 from datetime import date, datetime
-from typing import Annotated, Any, Literal
+from typing import TYPE_CHECKING, Annotated, Any, Literal, Mapping
 
 from pydantic import BaseModel, ConfigDict, StrictBool, StringConstraints, model_validator
 from pydantic import Field as PydanticField
 
 from xcore_doctype.core.decimals import canonical
-from .fields import DECIMAL_TYPES, FieldDef, _Fieldname
+from xcore_doctype.core.expr import ExprError, compile_expr, referenced_fields
+from .fields import DECIMAL_TYPES, FILE_TYPES, FieldDef, _Fieldname
+
+if TYPE_CHECKING:  # pragma: no cover - doctype_def importe ce module
+    from xcore_doctype.core.schema.doctype_def import DocTypeDef
+
+# Ce qu'une automatisation ne sait ni écrire ni recopier dans un texte : une table, un secret, un contenu riche ou un fichier.
+_OPAQUE_TYPES = ("Table", "Password", "JSON", "TextEditor", *FILE_TYPES)
 
 
 class AutomationSet(BaseModel):
@@ -115,3 +122,79 @@ def _automation_value_matches(field: FieldDef, value: Any) -> bool:
         except (AttributeError, TypeError, ValueError):
             return False
     return False
+
+
+def check_automations(defn: "DocTypeDef") -> None:
+    """Chaque règle ne cite que des champs qui existent, du bon type, et que tout lecteur du document peut voir (jamais un champ réservé)."""
+    if not defn.automations:
+        return
+    if defn.istable or defn.source is not None:
+        raise ValueError("automations: un DocType enfant ou virtuel n'a pas d'événements documentaires du moteur")
+    names = [automation.name for automation in defn.automations]
+    if len(set(names)) != len(names):
+        raise ValueError("automations: les noms doivent être uniques dans le DocType")
+    by_name = defn.field_map
+    for automation in defn.automations:
+        if automation.when:
+            _check_when(automation, by_name)
+        for action in automation.do:
+            if isinstance(action, AutomationSet):
+                _check_set(automation, action, by_name)
+            else:
+                _check_recipient(automation, action, by_name)
+                _check_texts(automation, action, by_name)
+
+
+def _check_when(automation: AutomationDef, by_name: Mapping[str, FieldDef]) -> None:
+    try:
+        used = referenced_fields(compile_expr(automation.when, by_name))
+    except ExprError as error:
+        raise ValueError(f"automations.{automation.name}.when: {error}") from error
+    for fieldname in used:
+        field = by_name[fieldname]
+        if field.fieldtype in (*_OPAQUE_TYPES, *DECIMAL_TYPES):
+            raise ValueError(f"automations.{automation.name}.when: {fieldname!r} ({field.fieldtype}) n'est pas utilisable")
+        if field.hidden or field.permissions is not None:
+            raise ValueError(f"automations.{automation.name}.when: {fieldname!r} est réservé en lecture")
+
+
+def _check_set(automation: AutomationDef, action: AutomationSet, by_name: Mapping[str, FieldDef]) -> None:
+    for fieldname, value in action.values.items():
+        field = by_name.get(fieldname)
+        if field is None:
+            raise ValueError(f"automations.{automation.name}.set: champ inconnu {fieldname!r}")
+        if field.hidden or field.permissions is not None or field.fetch_from is not None or field.compute is not None:
+            raise ValueError(f"automations.{automation.name}.set: {fieldname!r} est réservé ou calculé")
+        if field.fieldtype in _OPAQUE_TYPES:
+            raise ValueError(f"automations.{automation.name}.set: type {field.fieldtype} refusé pour {fieldname!r}")
+        if "cancel" in automation.on or ("submit" in automation.on and not field.allow_on_submit):
+            raise ValueError(f"automations.{automation.name}.set: {fieldname!r} est figé pour l'un des événements")
+        if field.fieldtype == "Select" and value not in (field.options or []):
+            raise ValueError(f"automations.{automation.name}.set: valeur {value!r} absente des options de {fieldname!r}")
+        if not _automation_value_matches(field, value):
+            raise ValueError(f"automations.{automation.name}.set: valeur de type invalide pour {fieldname!r} ({field.fieldtype})")
+
+
+def _check_recipient(automation: AutomationDef, action: AutomationAssign | AutomationNotify, by_name: Mapping[str, FieldDef]) -> None:
+    fieldname = action.assignee_field if isinstance(action, AutomationAssign) else action.recipient_field
+    if fieldname is None:
+        return
+    field = by_name.get(fieldname)
+    if field is None or field.fieldtype not in ("Text", "Link", "Select"):
+        raise ValueError(f"automations.{automation.name}: {fieldname!r} doit être un champ Texte ou Lien")
+    if field.hidden or field.permissions is not None:
+        raise ValueError(f"automations.{automation.name}: {fieldname!r} est réservé en lecture")
+
+
+def _check_texts(automation: AutomationDef, action: AutomationAssign | AutomationNotify, by_name: Mapping[str, FieldDef]) -> None:
+    texts = (action.description,) if isinstance(action, AutomationAssign) else (action.title, action.message)
+    for text in texts:
+        if text is None:
+            continue
+        template_fields = _automation_template_fields(text)
+        if template_fields is None:
+            raise ValueError(f"automations.{automation.name}: placeholder invalide; utilisez {{name}}, {{doctype}}, {{owner}} ou {{{{ doc.champ }}}}")
+        for fieldname in template_fields:
+            field = by_name.get(fieldname)
+            if field is None or field.hidden or field.permissions is not None or field.fieldtype in _OPAQUE_TYPES:
+                raise ValueError(f"automations.{automation.name}: champ de modèle interdit {fieldname!r}")

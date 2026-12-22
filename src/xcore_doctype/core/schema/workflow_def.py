@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from typing import Annotated, Literal
+from typing import TYPE_CHECKING, Annotated, Literal
 
 from pydantic import (
     BaseModel,
@@ -14,9 +14,13 @@ from pydantic import (
 )
 from pydantic import Field as PydanticField
 
-
-from xcore_doctype.core.schema.fields import MAX_WORKFLOW_STATES, MAX_WORKFLOW_TRANSITIONS
+from xcore_doctype.core.expr import ExprError, compile_expr, referenced_fields
+from xcore_doctype.core.schema.fields import AUTHENTICATED, DECIMAL_TYPES, MAX_WORKFLOW_STATES, MAX_WORKFLOW_TRANSITIONS
 from .fields import _ACTIONS, _CONVENTION_LABEL, _DocTypeName, _FieldGrant, _Fieldname, _FIELDNAME_RE, _Grant, _Module, _PrincipalAttr  # noqa: F401
+
+if TYPE_CHECKING:  # pragma: no cover - doctype_def importe ce module
+    from xcore_doctype.core.schema.doctype_def import DocTypeDef
+
 
 class WorkflowState(BaseModel):
     """Un état du workflow, et l'état de document (`docstatus`) qu'il porte.
@@ -106,3 +110,43 @@ class WorkflowDef(BaseModel):
         return next((t for t in self.transitions if t.action == action), None)
 
 
+def check_workflow(defn: "DocTypeDef") -> None:
+    """Ce qu'un workflow exige du DocType qui le porte (l'automate lui-même est jugé par `WorkflowDef._check`)."""
+    wf = defn.workflow
+    if wf is None:
+        return
+    if defn.istable or defn.single or defn.source is not None:
+        raise ValueError("workflow: pas de sens pour un DocType enfant, unique ou virtuel")
+    if not defn.track_changes:
+        raise ValueError("workflow: exige `track_changes` (qui a fait passer le document d'un état à l'autre est le sujet même)")
+    if any(st.docstatus != "draft" for st in wf.states) and not defn.submittable:
+        raise ValueError("workflow: un état `submitted` ou `cancelled` exige `submittable: true` (c'est le workflow qui soumet)")
+    for t in wf.transitions:
+        if t.grant is None:
+            continue
+        if t.grant == AUTHENTICATED:
+            raise ValueError(f"workflow.transitions[{t.action}].grant: `@authenticated` n'ouvre pas une transition (il faut un grant)")
+        # Même règle que partout ailleurs (`PermissionEntry._not_a_role`) : un nom de rôle est du texte libre, propre à
+        # chaque organisation chez auth. Une transition s'ouvre par un grant, qu'auth compose depuis les rôles.
+        if t.grant.split(":", 1)[0] == "role":
+            raise ValueError(f"workflow.transitions[{t.action}].grant: les rôles ne sont pas pris en charge, citez un grant")
+
+
+def check_workflow_conditions(defn: "DocTypeDef") -> None:
+    """La `condition` d'une transition : les mêmes refus que celle d'un champ (`field_rules.check_field_conditions`)."""
+    if defn.workflow is None:
+        return
+    names = [f.fieldname for f in defn.fields]
+    incomparable = {f.fieldname for f in defn.fields if f.fieldtype in ("Table", "Password", "JSON", *DECIMAL_TYPES)}
+    for t in defn.workflow.transitions:
+        if t.condition is None:
+            continue
+        try:
+            used = referenced_fields(compile_expr(t.condition, names))
+        except ExprError as e:
+            raise ValueError(f"workflow.transitions[{t.action}].condition: {e}") from None
+        if bad := used & incomparable:
+            raise ValueError(
+                f"workflow.transitions[{t.action}].condition: {', '.join(sorted(bad))} n'a pas de valeur comparable "
+                "(table, secret, JSON ou décimal)"
+            )

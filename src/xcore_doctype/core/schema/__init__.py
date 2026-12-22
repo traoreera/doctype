@@ -8,7 +8,7 @@ numérotation par série depuis la phase 3.
 Permissions : par défaut AUCUN bloc. Les grants se déduisent de `module` et du nom du DocType (voir `conventional_grant`),
 et xauth, qui résout déjà rôles et grants à chaque requête, reste la seule source de l'autorisation.
 
-Découpé en fields / permissions_def / workflow_def / blocks / doctype_def (process/architecture.md) ; tout est
+Découpé en fields / field_rules / permissions_def / workflow_def / blocks / automations / doctype_def (process/architecture.md) ; tout est
 ré-exporté ici pour que `xcore_doctype.core.schema` reste l'unique point d'entrée.
 """
 

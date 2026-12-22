@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 import re
-from typing import Annotated, Any, Callable, Literal
+from typing import TYPE_CHECKING, Annotated, Any, Callable, Literal
 
 from pydantic import (
     BaseModel,
@@ -17,8 +17,12 @@ from pydantic import Field as PydanticField
 
 from xcore_doctype.core.naming import SeriesPattern
 
-from xcore_doctype.core.schema.fields import ACTION_HOOK_EVENTS, ACTION_HOOK_RE, HOOK_EVENTS, MAX_TABS, TRUSTED_HOOK_RE
+from xcore_doctype.core.schema.fields import ACTION_HOOK_EVENTS, ACTION_HOOK_RE, HOOK_EVENTS, MAX_TABS, NAMING_FIELD_TYPES, TRUSTED_HOOK_RE
 from .fields import _ACTIONS, _CONVENTION_LABEL, _DocTypeName, _FieldGrant, _Fieldname, _FIELDNAME_RE, _Grant, _Module, _PrincipalAttr  # noqa: F401
+
+if TYPE_CHECKING:  # pragma: no cover - doctype_def importe ce module
+    from xcore_doctype.core.schema.doctype_def import DocTypeDef
+
 
 class LayoutSection(BaseModel):
     """Une section du formulaire : des colonnes de champs (process/doctype.md §12), rangée dans un onglet quand la fiche en a (`tab`, voir
@@ -78,6 +82,25 @@ def complete_layout(sections: list[dict[str, Any]], visible: list[str]) -> list[
         at = next((i for i, sec in enumerate(out) if sec.get("tab") != first), len(out))  # après la dernière section du premier onglet
         out.insert(at, {**({"tab": first} if first is not None else {}), "section": None, "collapsible": False, "collapsed": False, "columns": [rest]})
     return out
+
+
+def check_layout(defn: "DocTypeDef") -> None:
+    """La disposition du YAML : des onglets cohérents, et chaque champ visible placé au plus une fois."""
+    names = {f.fieldname for f in defn.fields}
+    hidden = {f.fieldname for f in defn.fields if f.hidden}
+    for problem in layout_tab_problems([s.tab for s in defn.layout or []]):
+        raise ValueError(f"layout: {problem}")
+    placed: set[str] = set()
+    for section in defn.layout or []:
+        for column in section.columns:
+            for name in column:
+                if name not in names:
+                    raise ValueError(f"layout: champ inconnu {name!r}")
+                if name in hidden:
+                    raise ValueError(f"layout: le champ caché {name!r} ne peut pas être placé")
+                if name in placed:
+                    raise ValueError(f"layout: champ placé deux fois {name!r}")
+                placed.add(name)
 
 
 class HooksDef(BaseModel):
@@ -189,6 +212,40 @@ class NamingSeries(BaseModel):
         except ValueError as e:
             raise ValueError(f"naming.series: {e}") from None
         return self
+
+
+def check_naming(defn: "DocTypeDef") -> None:
+    """Les champs dont le NOM est tiré : ils existent, et leur valeur est là avant l'écriture."""
+    naming, by_name = defn.naming, defn.field_map
+    if isinstance(naming, NamingField):
+        target = by_name.get(naming.field)
+        if target is None:
+            raise ValueError(f"naming.field: champ inconnu {naming.field!r}")
+        if target.fieldtype not in NAMING_FIELD_TYPES or not target.required or target.depends_on is not None:
+            raise ValueError(f"naming.field: {naming.field!r} doit être `required: true`, sans `depends_on`, de type {', '.join(NAMING_FIELD_TYPES)}")
+        if target.fetch_from is not None:
+            raise ValueError(f"naming.field: {naming.field!r} ne peut pas être rempli par `fetch_from` (le nom doit exister avant l'écriture)")
+    if isinstance(naming, NamingTemplate):
+        for first, rest in naming.tokens:
+            target = by_name.get(first)
+            if target is None:
+                raise ValueError(f"naming.template: champ inconnu {first!r}")
+            if rest is not None and target.fieldtype != "Link":
+                raise ValueError(f"naming.template: {{{first}.{rest}}} exige que {first!r} soit un Link (c'est un {target.fieldtype})")
+            if rest is None and target.fieldtype not in NAMING_FIELD_TYPES:
+                raise ValueError(f"naming.template: {first!r} doit être de type {', '.join(NAMING_FIELD_TYPES)} (c'est un {target.fieldtype})")
+
+
+def check_rename(defn: "DocTypeDef") -> None:
+    """`allow_rename` : seulement quand le nom est libre, ni imposé par le moteur ni tiré du contenu."""
+    if not defn.allow_rename:
+        return
+    naming = defn.naming
+    bad = [k for k, v in {"istable": defn.istable, "single": defn.single, "source": defn.source is not None,
+                          "naming owner": naming == "owner", "naming series": isinstance(naming, NamingSeries), "naming field": isinstance(naming, NamingField),
+                          "naming template": isinstance(naming, NamingTemplate)}.items() if v]
+    if bad:
+        raise ValueError(f"allow_rename: n'a pas de sens avec {', '.join(bad)} (le nom n'est pas libre)")
 
 
 class MappingQuantity(BaseModel):
