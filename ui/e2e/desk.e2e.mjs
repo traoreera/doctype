@@ -182,21 +182,33 @@ try {
     const name = field('customer_name').locator('input')
     const answer = (label) => page.locator('.p-confirmdialog').getByRole('button', { name: label, exact: true }).click()
     const shows = (value) => page.waitForFunction((v) => document.querySelector('[data-field="customer_name"] input')?.value === v, value)
+    const stays = async (what) => {
+      await page.waitForFunction((h) => location.href === h, at(docName)).catch(async () => { throw new Error(`${what} : l’adresse est ${page.url()}, attendue ${at(docName)}`) })
+      assert((await name.inputValue()) === 'Saisie en cours', `${what} : la saisie reste`)
+    }
+    // Par la barre de commande, comme un utilisateur : une adresse tapée à la main n'a pas de rang dans l'historique, « Précédent » s'y perdrait.
+    const openByPalette = async (title) => {
+      await page.keyboard.press('Control+g')
+      await page.getByTestId('palette-input').waitFor()
+      await page.keyboard.type(title)
+      await page.locator('[data-testid^="cmd-recent:Customer/"]').filter({ hasText: title }).first().click()
+    }
+    await page.goto(at(docName))
+    await page.waitForFunction(() => document.querySelector('[data-field="customer_name"] input')?.value)
+    const title = await name.inputValue()
     await page.goto(at(other.name))
     await shows('Dupont')
-    await page.goto(at(docName))
-    await page.waitForFunction(() => !['', 'Dupont'].includes(document.querySelector('[data-field="customer_name"] input')?.value ?? ''))
+    await openByPalette(title)
+    await shows(title)
     await name.fill('Saisie en cours')
 
-    await page.goto(at(other.name)) // une autre fiche du MÊME type : la page reste montée
+    await openByPalette('Dupont') // une autre fiche du MÊME type : la page reste montée
     await answer('Rester')
-    await page.waitForURL((u) => u.href === at(docName))
-    assert((await name.inputValue()) === 'Saisie en cours', 'rester garde la saisie')
+    await stays('rester')
 
-    await page.goBack()
+    await page.evaluate(() => history.back())
     await answer('Rester')
-    await page.waitForURL((u) => u.href === at(docName))
-    assert((await name.inputValue()) === 'Saisie en cours', '« Précédent » puis rester garde la saisie')
+    await stays('« Précédent » puis rester')
 
     let warned = false
     page.once('dialog', (d) => { warned = d.type() === 'beforeunload'; void d.dismiss() })
