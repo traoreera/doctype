@@ -241,7 +241,7 @@ Tenu par `ui/tests/desktop-isolation.spec.ts` : en ajouter un ailleurs fait éch
 | `location.reload` | `AppShell`, `OrganisationSettings`, `ModulesView` | laissé : la page rechargée est celle de l'application, la session est dans le coffre |
 | `window.print` | `PrintDialog` (iframe d'aperçu) | laissé à la WebView (limite, § 6) |
 | `navigator.clipboard` | `ApiSettings`, `ApiDocsView` | laissé à la WebView |
-| `localStorage` (thème, langue, récents, navigation, vue, colonnes, positions d'un graphe) | `lib/theme`, `i18n`, `lib/recents`, `lib/navstate`, `lib/viewprefs`, `ListView`, `WorkflowBuilderView` | laissé : commodités de l'appareil, rien de secret |
+| `localStorage` (thème, langue, récents, navigation, vue, colonnes, positions d'un graphe) | `lib/theme`, `i18n`, `lib/recents`, `lib/navstate`, `lib/viewprefs`, `WorkflowBuilderView` | laissé : commodités de l'appareil, rien de secret |
 
 `loadConfig()` (`window.__DESK_CONFIG__`) propageait déjà `realtime`, `extensions`, `automations` et `developer` depuis le
 23 novembre (commit `660e974`, tests dans `ui/tests/config.spec.ts`) ; l'application de bureau ne s'en sert pas — elle passe sa
