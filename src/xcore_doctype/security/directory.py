@@ -45,6 +45,14 @@ class Person:
         return not p or p in self.id.lower() or p in (self.email or "").lower()
 
 
+def member_id(members: list[Person], who: str) -> str | None:
+    """L'identifiant du membre que `who` désigne (son identifiant, ou son e-mail sans égard à la casse) ; `None` : personne, ou plusieurs."""
+    if any(p.id == who for p in members):
+        return who
+    by_mail = [p.id for p in members if p.email and p.email.lower() == who.lower()]
+    return by_mail[0] if len(by_mail) == 1 else None
+
+
 class Directory(Protocol):
     async def members(self, tenant_id: str) -> list[Person] | None:
         """Les membres de l'organisation, ou `None` si aucun annuaire ne répond (on retombe sur les identités observées)."""

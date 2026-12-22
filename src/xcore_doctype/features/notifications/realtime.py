@@ -60,9 +60,10 @@ class RealtimeNotifier:
     def __init__(self, inner: Any, realtime: Any) -> None:
         self._inner, self._realtime = inner, realtime
 
-    async def notify(self, tenant_id: str, user_ids: Sequence[str], **kw: Any) -> None:
-        await self._inner.notify(tenant_id, user_ids, **kw)
+    async def notify(self, tenant_id: str, user_ids: Sequence[str], **kw: Any) -> int:
+        reached = await self._inner.notify(tenant_id, user_ids, **kw)
         await self._realtime.bell(tenant_id, user_ids)
+        return reached
 
     def __getattr__(self, name: str) -> Any:  # le reste du notificateur (fermeture, état) passe tel quel
         return getattr(self._inner, name)

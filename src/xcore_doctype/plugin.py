@@ -58,6 +58,7 @@ from xcore_doctype.features.notifications.channels import ChannelNotifier, Chann
 from xcore_doctype.features.workflows.flows import FlowLauncher, NoFlows
 from xcore_doctype.features.notifications.realtime import NoRealtime, Realtime, RealtimeNotifier
 from xcore_doctype.features.notifications.notifier import DEFAULT_ACTION as NOTIFY_ACTION, DEFAULT_PLUGIN as NOTIFY_PLUGIN, NoNotifier, Notifier, XauthNotifier
+from xcore_doctype.features.notifications.plugin_notifier import PluginNotifier
 from xcore_doctype.security.user_permissions import make_user_permission_hooks
 from xcore_doctype.features.notifications.notification_rules import RULE_HOOK, ExtensionMailer, Mailer, NoMailer, NotificationRules, make_rule_hook
 from xcore_doctype.features.auto_assignments import AutoAssignments, RULE_HOOK as ASSIGNMENT_RULE_HOOK, make_assignment_rule_hook
@@ -89,6 +90,7 @@ from xcore_doctype.api.actions._base import (
     GRANTS_SERVICE,
     HOOKS_SERVICE,
     JOBS_SERVICE,
+    NOTIFIER_SERVICE,
     PRINT_SERVICE,
     REGISTRY_SERVICE,
     SCOPES_SERVICE,
@@ -285,6 +287,7 @@ class Plugin(_MetaActions, _DocActions, _TagActions, _ShareActions, _ViewActions
         notifier = ChannelNotifier(bell, self.channels, directory)  # assignations, mentions, partages : la cloche, puis les canaux qui écoutent tout
         collab = CollaborationService(self.documents, file_service, directory, notifier)
         self.request_collaboration = TenantServiceProxy(collab, self.documents)
+        self.ctx.services[NOTIFIER_SERVICE] = PluginNotifier(notifier, directory, self.logger)  # un plugin prévient quelqu'un
         # Les règles de notification de l'organisation (DocType `Notification Rule` du plugin `system`) : cloche et e-mail, après le commit.
         rules = NotificationRules(self.documents, directory=directory, notifier=bell, channels=self.channels, logger=self.logger,
                                   **self._rule_delivery(block.get("notifications")))
@@ -503,6 +506,7 @@ class Plugin(_MetaActions, _DocActions, _TagActions, _ShareActions, _ViewActions
         if self.channels is not None:
             await self.channels.close()
             self.ctx.services.pop(CHANNELS_SERVICE, None)
+            self.ctx.services.pop(NOTIFIER_SERVICE, None)
         if self.registry is not None:
             self.registry.clear()
         if self.hook_registry is not None:

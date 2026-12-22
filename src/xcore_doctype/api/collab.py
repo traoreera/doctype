@@ -45,6 +45,15 @@ class ShareBody(BaseModel):
     write: bool = False
 
 
+class NotifyBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    users: list[str]
+    message: str
+    title: str | None = None
+    doctype: str | None = None
+    name: str | None = None
+
+
 class TagBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     add: list[Any] | None = None
@@ -147,6 +156,11 @@ def build_collab_router(collab: CollaborationService, settings: ContextSettings)
     @router.get("/shared-with-me")
     async def shared_with_me(limit: int = Query(100), ctx: RequestContext = Depends(ctx_dep)):
         return await _guard(collab.shared_with_me(ctx, limit=limit))
+
+    @router.post("/notify")
+    async def notify(body: NotifyBody, ctx: RequestContext = Depends(ctx_dep)):
+        """`{users, message, title?, doctype?, name?}` : écrire à des membres (leur cloche), à propos d'un document qu'on lit ou, pour qui gère les règles de notification, sans document."""
+        return await _guard(collab.notify(ctx, **body.model_dump()))
 
     @router.get("/tags/{doctype}/{name}")
     async def tags(doctype: str, name: str, ctx: RequestContext = Depends(ctx_dep)):
