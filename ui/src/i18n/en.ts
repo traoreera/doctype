@@ -1916,6 +1916,18 @@ export const en: Messages = {
     attempts: (n: number, max: number) => `attempt ${n}/${max}`,
   },
   backups: {
+    instance: {
+      title: 'Server backup',
+      off: 'The nightly backup is off: neither accounts nor settings are backed up. Run “xcore-doctype upgrade” to turn it on.',
+      none: 'None yet.',
+      last: (date: string, size: string) => `Last: ${date} (${size}).`,
+      next: (date: string, keep: number) => `Next: ${date}. The last ${keep} nights are kept.`,
+      failed: (date: string, why: string) => `The backup of ${date} failed: ${why}`,
+      copied: (to: string) => `Copied to ${to}.`,
+      copyFailed: (why: string) => `Copying to the other disk failed: ${why}`,
+      sameDisk: 'It sits on the same disk as the server: if that disk fails, everything is lost. Set “copy_to” to another disk.',
+      folder: (path: string) => `Every organisation, the accounts, the files and the settings. On the server: ${path}`,
+    },
     title: 'Backups',
     keywords: 'backup archive restore encrypt policy download',
     intro: 'The backup points of this organisation. Each archive is encrypted with a passphrase: without it, nobody can read it.',

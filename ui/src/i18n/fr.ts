@@ -1921,6 +1921,18 @@ export const fr = {
     attempts: (n: number, max: number) => `essai ${n}/${max}`,
   },
   backups: {
+    instance: {
+      title: 'Sauvegarde du serveur',
+      off: 'La sauvegarde de nuit est éteinte : ni les comptes ni les réglages ne sont sauvegardés. Lancez « xcore-doctype upgrade » pour l’activer.',
+      none: 'Aucune pour le moment.',
+      last: (date: string, size: string) => `Dernière : ${date} (${size}).`,
+      next: (date: string, keep: number) => `Prochaine : ${date}. Les ${keep} dernières nuits sont gardées.`,
+      failed: (date: string, why: string) => `La sauvegarde du ${date} a échoué : ${why}`,
+      copied: (to: string) => `Recopiée dans ${to}.`,
+      copyFailed: (why: string) => `La recopie sur l’autre disque a échoué : ${why}`,
+      sameDisk: 'Elle est sur le même disque que le serveur : s’il tombe en panne, tout est perdu. Réglez « copy_to » vers un autre disque.',
+      folder: (path: string) => `Toutes les organisations, les comptes, les fichiers et les réglages. Sur le serveur : ${path}`,
+    },
     title: 'Sauvegardes',
     keywords: 'sauvegarde backup archive restaurer chiffrer politique telecharger',
     intro: 'Les points de sauvegarde de cette organisation. Chaque archive est chiffrée par une phrase secrète : sans elle, personne ne peut la lire.',

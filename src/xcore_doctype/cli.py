@@ -293,7 +293,7 @@ def _lay(plugins_dir: Path, *, config: Path | None = None, force: bool = False, 
     manifest = dest / "plugin.yaml"
     wanted = _with_binding(_packaged_manifest(), bind)
     if not manifest.exists() or force:
-        manifest.write_text(wanted, encoding="utf-8")
+        manifest.write_text(manifests.with_offers(wanted), encoding="utf-8")
         out.append(Finding("ok", f"{manifest} {'réécrit' if force else 'créé'} : c'est ICI que se règle le bloc `doctype:` (DocTypes, fuseau, Desk…)"))
     elif not following:
         installed_version = (load_yaml(manifest).get("version") if manifest.is_file() else None)

@@ -14,16 +14,18 @@ from __future__ import annotations
 
 import base64
 import binascii
+from typing import Any, Callable
 
 from fastapi import APIRouter, Depends, HTTPException, Path
 from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict
 
-from xcore_doctype.core.errors import DoctypeError
+from xcore_doctype.core.errors import DoctypeError, PermissionDenied
 from xcore_doctype.features.backups.service import BackupService
 from xcore_doctype.features.files.files import content_disposition
 from xcore_doctype.security.context import ContextSettings, RequestContext, http_context
 
+PLATFORM_ADMIN = "admin:*"  # le grant qu'xauth donne à l'administrateur de la plateforme
 MAX_ARCHIVE_BYTES = 512 * 1024 * 1024  # au-delà, on refuse AVANT de décoder : une organisation de cette taille se sauvegarde malgré tout
 
 
@@ -48,7 +50,7 @@ class RestoreBody(BaseModel):
     allow_foreign: bool = False
 
 
-def build_backups_router(backups: BackupService, settings: ContextSettings) -> APIRouter:
+def build_backups_router(backups: BackupService, settings: ContextSettings, *, instance: Callable[[], dict[str, Any] | None] = lambda: None) -> APIRouter:
     ctx_dep = http_context(settings)
     router = APIRouter(dependencies=[Depends(ctx_dep)])
 
@@ -81,6 +83,14 @@ def build_backups_router(backups: BackupService, settings: ContextSettings) -> A
             return await backups.restore(ctx, content=content, passphrase=body.passphrase, allow_foreign=body.allow_foreign)
         except DoctypeError as e:
             _raise(e)
+
+    @router.get("/instance/backup")
+    async def instance_backup(ctx: RequestContext = Depends(ctx_dep)):
+        """L'état de la sauvegarde de nuit de l'INSTANCE : la dernière, la prochaine, et la raison d'un échec. Elle contient toutes les organisations
+        et des chemins du serveur : réservé à l'administrateur de la plateforme."""
+        if not ctx.permissions & {PLATFORM_ADMIN, settings.cross_tenant_grant}:
+            _raise(PermissionDenied())
+        return {"nightly": instance()}
 
     @router.delete("/backups/{name}")
     async def purge_backup(name: str, ctx: RequestContext = Depends(ctx_dep)):
