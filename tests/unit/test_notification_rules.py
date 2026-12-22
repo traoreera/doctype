@@ -7,6 +7,7 @@ ce qui PART. Les règles sont des documents `Notification Rule` du plugin `syste
 from __future__ import annotations
 
 import asyncio
+from dataclasses import replace
 
 import pytest
 
@@ -18,7 +19,8 @@ from xcore_doctype.document import DocumentService
 from xcore_doctype.core.errors import DocumentValidationError, ValidationFailed
 from xcore_doctype.document.hooks import HookRegistry
 from xcore_doctype.features.notifications.notification_rules import (
-    RULE_DOCTYPE, RULE_HOOK, DocEvent, ExtensionMailer, NotificationRules, make_rule_hook, render, rule_problems, template_problems,
+    RULE_DOCTYPE, RULE_HOOK, RULE_NAME_HOOK, DocEvent, ExtensionMailer, NotificationRules, make_rule_hook, make_rule_name_hook, render, rule_problems,
+    template_problems,
 )
 from xcore_doctype.core.registry import DocTypeRegistry
 from xcore_doctype.core.schema import parse_definition
@@ -107,6 +109,7 @@ class Env:
         self.log, self.hooks = Log(), HookRegistry()
         self.svc = DocumentService(self.reg, db, tables, self.log, hooks=self.hooks, sealer=Sealer("clé-de-test-assez-longue"))
         self.hooks.register(RULE_HOOK, make_rule_hook(self.svc, channels), owner="xcore-doctype")
+        self.hooks.register(RULE_NAME_HOOK, make_rule_name_hook(self.svc), owner="xcore-doctype")
         self.bell, self.mail = bell or Bell(), Mail()
         self.rules = NotificationRules(self.svc, directory=People(members), notifier=self.bell, mailer=self.mail, desk_url=desk_url,
                                        channels=channels, logger=self.log)
@@ -164,7 +167,7 @@ async def test_an_email_rule_requires_the_email_grant_for_the_target_doctype(env
 
 async def test_both_channels_and_every_recipient_source_reach_members_only_never_the_author_of_the_change(env):
     e = env()
-    await e.rule(ctx=EMAIL_ADMIN, channel="Cloche et e-mail", notify_owner=True, recipient_field="approver",
+    await e.rule(ctx=EMAIL_ADMIN, channel="Cloche et e-mail", notify_owner=True, notify_actor=False, recipient_field="approver",
                  recipients=[{"email": "RITA@acme.test"}, {"email": "inconnu@ailleurs.test"}, {"email": "leo@acme.test"}])
     await e.ticket(approver="ada@acme.test")  # Léo crée : l'auteur du document ET du changement, jamais prévenu
     [one] = e.bell.sent
@@ -339,6 +342,102 @@ async def test_after_close_nothing_is_dispatched_and_pending_work_is_dropped(env
     assert e.bell.sent == [] and not e.rules._pending
 
 
+async def test_a_new_rule_also_rings_the_person_who_made_the_change_when_it_names_them(env):
+    """Seul dans son organisation, on essaie sa règle en créant un document soi-même : elle doit sonner."""
+    e = env()
+    await e.rule(notify_owner=True, recipients=[])
+    await e.ticket()
+    assert [s["users"] for s in e.bell.sent] == [[LEO]]
+
+
+async def test_the_person_who_made_the_change_is_never_added_only_no_longer_left_out(env):
+    e = env()
+    await e.rule()  # nomme Rita seulement
+    await e.ticket()
+    assert [s["users"] for s in e.bell.sent] == [[RITA]]
+
+
+@pytest.mark.parametrize("stored", [{}, {"notify_actor": False}, {"notify_actor": None}])
+async def test_a_rule_stored_before_the_option_keeps_leaving_the_actor_out(env, stored):
+    """Une règle enregistrée par une version précédente n'a pas la clé : on la pose en base telle quelle, sans passer par la validation."""
+    e = env()
+    data = {"rule_name": "Ancienne", "enabled": True, "document_type": "Ticket", "event": "Création", "channel": "Cloche", "notify_owner": True,
+            "recipients": [{"email": "rita@acme.test"}], "subject": "s", **stored}
+    async with e.svc._query(RequestContext.system("acme", "test")) as q:
+        await q.insert(RULE_DOCTYPE, "ancienne", data)
+    await e.ticket()  # Léo crée, et la règle le désigne (auteur du document)
+    assert [s["users"] for s in e.bell.sent] == [[RITA]]
+
+
+async def test_a_rule_without_subject_says_what_happened(env):
+    e = env()
+    made = await e.rule(subject="", message="")
+    assert not made["data"].get("subject")  # rien n'est écrit dans la règle
+    doc = await e.ticket()
+    assert [s["title"] for s in e.bell.sent] == [f"Ticket {doc['name']} créé par leo@acme.test"]
+
+
+async def test_a_rule_without_a_name_is_named_after_what_it_watches_and_follows_it(env):
+    e = env()
+    made = await e.rule(rule_name="")
+    assert made["data"]["rule_name"] == "Ticket — Création"
+    moved = await e.svc.update(ADMIN, RULE_DOCTYPE, made["name"], {**made["data"], "event": "Soumission"}, made["version"])
+    assert moved["data"]["rule_name"] == "Ticket — Soumission"  # personne ne l'a choisi : il suit
+    named = await e.svc.update(ADMIN, RULE_DOCTYPE, made["name"], {**moved["data"], "rule_name": "La mienne"}, moved["version"])
+    kept = await e.svc.update(ADMIN, RULE_DOCTYPE, made["name"], {**named["data"], "event": "Création"}, named["version"])
+    assert kept["data"]["rule_name"] == "La mienne"
+
+
+async def test_the_name_is_in_the_language_of_who_writes_the_rule_and_follows_whatever_the_language(env):
+    e = env()
+    e.svc.translations.load_dir("system", system_plugin_dir() / "translations")
+    english = replace(ADMIN, language="en")
+    made = await e.rule(ctx=english, rule_name=None)
+    assert made["data"]["rule_name"] == "Ticket — Creation"
+    moved = await e.svc.update(ADMIN, RULE_DOCTYPE, made["name"], {**made["data"], "event": "Annulation"}, made["version"])
+    assert moved["data"]["rule_name"] == "Ticket — Annulation"
+
+
+async def test_a_rule_judges_and_reads_the_fields_an_organisation_added(env):
+    """Le formulaire de la règle propose les champs de `/meta`, ceux de l'organisation compris : la règle doit les accepter ET les lire."""
+    e = env()
+    total = make_ctx("acme", ADA, permissions=TICKET + RULES)
+    await e.svc.save_form_override(total, "Ticket", {"added": [{"fieldname": "custom_floor", "fieldtype": "Text", "label": "Étage"}]})
+    await e.rule(condition="custom_floor == '3'", subject="Étage {{ doc.custom_floor }}")
+    await e.ticket(custom_floor="2")
+    await e.ticket(custom_floor="3")
+    assert [s["title"] for s in e.bell.sent] == ["Étage 3"]
+    with pytest.raises(ValidationFailed):  # et une autre organisation, qui n'a pas ce champ, ne peut pas le citer
+        await e.rule(ctx=make_ctx("globex", "u-gus", permissions=TICKET + RULES), condition="custom_floor == '3'")
+
+
+async def test_an_installed_system_plugin_from_before_keeps_working(db, tables):
+    """L'opérateur garde ses YAML tant qu'il ne relance pas `install` : ni `notify_actor`, ni le hook de nom, ni les pickers."""
+    from xcore_doctype.core.registry import DocTypeRegistry
+
+    reg = DocTypeRegistry()
+    reg.register(parse_definition({"schema_version": 1, "name": "Notification Rule Recipient", "istable": True,
+                                   "fields": [{"fieldname": "email", "fieldtype": "Text", "format": "email", "required": True}]}), owner="system")
+    text = lambda n, **k: {"fieldname": n, "fieldtype": "Text", **k}  # noqa: E731
+    reg.register(parse_definition({
+        "schema_version": 1, "name": RULE_DOCTYPE, "module": "system", "hooks": {"validate": [RULE_HOOK]},
+        "fields": [text("rule_name", required=True), {"fieldname": "enabled", "fieldtype": "Boolean", "default": True}, text("document_type", required=True),
+                   {"fieldname": "event", "fieldtype": "Select", "options": ["Création", "Modification"], "default": "Création"}, text("condition"),
+                   {"fieldname": "notify_owner", "fieldtype": "Boolean", "default": False},
+                   {"fieldname": "recipients", "fieldtype": "Table", "options": "Notification Rule Recipient"}, text("subject", required=True)],
+    }), owner="system")
+    reg.register(ticket_def(), owner="helpdesk")
+    hooks, bell = HookRegistry(), Bell()
+    svc = DocumentService(reg, db, tables, Log(), hooks=hooks, sealer=Sealer("clé-de-test-assez-longue"))
+    hooks.register(RULE_HOOK, make_rule_hook(svc), owner="xcore-doctype")
+    rules = NotificationRules(svc, directory=People(MEMBERS), notifier=bell)
+    svc.notifications = rules
+    await svc.create(ADMIN, RULE_DOCTYPE, {"rule_name": "r", "document_type": "Ticket", "subject": "{{ name }}", "notify_owner": True, "recipients": [{"email": "rita@acme.test"}]})
+    doc = await svc.create(AGENT, "Ticket", {"title": "x"})
+    await rules.settled()
+    assert [(s["users"], s["title"]) for s in bell.sent] == [([RITA], doc["name"])]
+
+
 async def test_without_the_rule_doctype_nothing_is_evaluated(db, tables):
     reg = DocTypeRegistry()
     reg.register(ticket_def(), owner="helpdesk")
@@ -509,6 +608,7 @@ async def test_a_rename_is_a_value_change_for_the_documents_that_cited_the_old_n
     hooks, bell = HookRegistry(), Bell()
     svc = DocumentService(reg, db, tables, Log(), hooks=hooks)
     hooks.register(RULE_HOOK, make_rule_hook(svc), owner="xcore-doctype")
+    hooks.register(RULE_NAME_HOOK, make_rule_name_hook(svc), owner="xcore-doctype")
     rules = NotificationRules(svc, directory=People(MEMBERS), notifier=bell)
     svc.notifications = rules
     grants = RULES + [f"helpdesk:{dt}:{a}" for dt in ("client", "log") for a in ("read", "write", "delete")]

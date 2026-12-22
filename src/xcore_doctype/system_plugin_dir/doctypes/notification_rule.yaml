@@ -9,28 +9,32 @@ module: system
 icon: bell
 title_field: rule_name
 fields:
-  - { fieldname: rule_name, label: Nom de la règle, fieldtype: Text, required: true, in_list_view: true }
+  - { fieldname: rule_name, label: Nom de la règle, fieldtype: Text, in_list_view: true, description: "Vide : la règle prend le nom de ce qu'elle surveille" }
   - { fieldname: enabled, label: Active, fieldtype: Boolean, default: true, in_list_view: true }
-  - { fieldname: document_type, label: Type de document, fieldtype: Text, required: true, in_list_view: true, description: "Le nom du DocType, tel que l'affiche l'adresse d'une liste (ex. : Sales Invoice)" }
+  - { fieldname: document_type, label: Type de document, fieldtype: Text, picker: doctype, required: true, in_list_view: true }
   - { fieldname: event, label: Événement, fieldtype: Select, options: [Création, Modification, Changement de valeur, Soumission, Annulation, Suppression], default: Création, in_list_view: true }
-  - { fieldname: value_field, label: Champ surveillé, fieldtype: Text, depends_on: "event == 'Changement de valeur'", mandatory_depends_on: "event == 'Changement de valeur'", description: La règle se déclenche quand ce champ change de valeur }
-  - { fieldname: condition, label: Condition, fieldtype: Text, description: "Facultative, dans la langue des conditions des formulaires (ex. : status == 'Ouvert' and priority == 'Haute')" }
-  - { fieldname: channel, label: Canal, fieldtype: Select, options: [Cloche, E-mail, Cloche et e-mail, Canal du plugin seul], default: Cloche }
-  - { fieldname: plugin_channel, label: Canal d'un plugin, fieldtype: Text, mandatory_depends_on: "channel == 'Canal du plugin seul'", description: "Facultatif : le nom d'un canal qu'un plugin fournit (ex. : whatsapp). La notification lui est envoyée en plus de la cloche ou de l'e-mail" }
+  - { fieldname: value_field, label: Champ surveillé, fieldtype: Text, picker: field, picker_from: document_type, depends_on: "event == 'Changement de valeur'", mandatory_depends_on: "event == 'Changement de valeur'", description: Prévenir quand ce champ change }
+  - { fieldname: condition, label: Seulement si, fieldtype: Text, picker: condition, picker_from: document_type, description: "Vide : à chaque fois" }
+  - { fieldname: channel, label: Par où, fieldtype: Select, options: [Cloche, E-mail, Cloche et e-mail, Canal du plugin seul], default: Cloche }
+  - { fieldname: plugin_channel, label: Autre canal, fieldtype: Text, picker: channel, mandatory_depends_on: "channel == 'Canal du plugin seul'", description: "Un canal qu'une application ajoute (WhatsApp, SMS…), en plus de la cloche ou de l'e-mail" }
   - { fieldname: notify_owner, label: Prévenir l'auteur du document, fieldtype: Boolean, default: false }
   - { fieldname: notify_assignees, label: Prévenir les personnes assignées, fieldtype: Boolean, default: false }
-  - { fieldname: recipient_field, label: Champ désignant un destinataire, fieldtype: Text, description: "Un champ du document qui contient l'e-mail ou l'identifiant d'un membre (ex. : approver)" }
+  # Le moteur lit son ABSENCE comme « non » : une règle enregistrée avant ce champ continue d'écarter la personne qui fait le changement.
+  - { fieldname: notify_actor, label: Prévenir aussi la personne qui fait le changement, fieldtype: Boolean, default: true, description: "Si la règle la désigne ; décoché, on n'est jamais prévenu de ce qu'on fait soi-même" }
+  - { fieldname: recipient_field, label: Membre nommé dans le document, fieldtype: Text, picker: field, picker_from: document_type, picker_types: [Text, Link, Select], description: "Le champ du document qui dit qui prévenir (ex. : l'approbateur)" }
   - { fieldname: recipients, label: Membres prévenus, fieldtype: Table, options: Notification Rule Recipient }
-  - { fieldname: subject, label: Objet, fieldtype: Text, required: true, description: "Ex. : {{ doctype }} {{ name }} soumis par {{ actor }} ; un champ du document s'écrit {{ doc.champ }}" }
-  - { fieldname: message, label: Message, fieldtype: LongText, description: "Texte brut. Variables : {{ doctype }}, {{ name }}, {{ event }}, {{ actor }}, {{ link }}, {{ doc.champ }}" }
+  - { fieldname: subject, label: Objet, fieldtype: Text, picker: template, picker_from: document_type, description: "Vide : il s'écrit tout seul (« Commande CMD-1 créé par… »)" }
+  - { fieldname: message, label: Message, fieldtype: LongText, picker: template, picker_from: document_type, description: Facultatif }
 hooks:
   validate: [doctype.notification_rule]
+  before_save: [doctype.notification_rule_name]
 layout:
-  - section: Déclencheur
-    columns: [[rule_name, document_type, event, value_field], [enabled, condition]]
-  - section: Destinataires
-    columns: [[channel, plugin_channel, notify_owner, notify_assignees], [recipient_field]]
-  - section: Membres prévenus
-    columns: [[recipients]]
+  - section: Quand
+    columns: [[document_type, event, value_field], [enabled, rule_name]]
+  - section: Qui prévenir
+    columns: [[recipients], [notify_owner, notify_assignees, notify_actor, channel]]
   - section: Message
     columns: [[subject, message]]
+  - section: Options
+    collapsible: true
+    columns: [[condition, recipient_field], [plugin_channel]]

@@ -193,7 +193,7 @@ class DocumentService(_Meta, _Virtual, _Crud, _Trash, _Lifecycle, _Values, _Link
         try:
             return parse_catalog(stored.get("config"), source=f"organisation:{ctx.tenant_id}/{ctx.language}")
         except InvalidDefinition:
-            self.logger.warning("invalid tenant translation catalog ignored", tenant=ctx.tenant_id, language=ctx.language)
+            self._log.warning("invalid tenant translation catalog ignored", tenant=ctx.tenant_id, language=ctx.language)
             return None
 
 

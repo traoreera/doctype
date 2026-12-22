@@ -9,7 +9,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Mapping
 
 from xcore_doctype.core.expr import ExprError, compile_expr, referenced_fields
-from xcore_doctype.core.schema.fields import DECIMAL_TYPES, FILE_TYPES, LINK_FILTER_REF, PARENT_PREFIX, FieldDef
+from xcore_doctype.core.schema.fields import DECIMAL_TYPES, FILE_TYPES, LINK_FILTER_REF, PARENT_PREFIX, ROW_PICKERS, FieldDef
 
 if TYPE_CHECKING:  # pragma: no cover - doctype_def importe ce module
     from xcore_doctype.core.schema.doctype_def import DocTypeDef
@@ -34,12 +34,16 @@ def check_field_properties(defn: "DocTypeDef") -> None:
             if holder is None or holder.fieldtype not in ("Text", "Select"):
                 raise ValueError(f"{f.fieldname}: DynamicLink `options` {f.options!r} doit nommer un champ Text ou Select de ce DocType (le nom du DocType visé)")
         _check_filter_sources(f, by_name)
+        if f.picker_from is not None:
+            _check_picker_source(f, by_name)
 
 
 def _check_row_field(f: FieldDef) -> None:
     for prop in ("unique", "set_only_once", "allow_on_submit", "no_copy"):
         if getattr(f, prop):
             raise ValueError(f"istable: {f.fieldname}.{prop} : pas pris en charge dans les lignes (une ligne n'a pas d'identité propre)")
+    if f.picker is not None and f.picker not in ROW_PICKERS:
+        raise ValueError(f"istable: {f.fieldname}: `picker: {f.picker}` n'est pas pris en charge dans les lignes (permis : {', '.join(ROW_PICKERS)})")
 
 
 def _check_virtual_field(f: FieldDef) -> None:
@@ -69,6 +73,14 @@ def _check_filter_sources(f: FieldDef, by_name: Mapping[str, FieldDef]) -> None:
             raise ValueError(f"{f.fieldname}: `link_filters.{key}` : {value!r} ne nomme aucun champ de ce DocType")
         if source.fieldtype in ("Table", "Password", *FILE_TYPES):
             raise ValueError(f"{f.fieldname}: `link_filters.{key}` : un champ {source.fieldtype} ne peut pas servir de valeur de filtre")
+
+
+def _check_picker_source(f: FieldDef, by_name: Mapping[str, FieldDef]) -> None:
+    source = by_name.get(str(f.picker_from))
+    if source is None:
+        raise ValueError(f"{f.fieldname}: `picker_from` {f.picker_from!r} ne nomme aucun champ de ce DocType")
+    if source.fieldtype != "Text" or source.picker != "doctype":
+        raise ValueError(f"{f.fieldname}: `picker_from` {f.picker_from!r} doit nommer un champ Text avec `picker: doctype` (celui où l'on choisit le type)")
 
 
 def check_field_conditions(defn: "DocTypeDef") -> None:

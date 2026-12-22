@@ -8,11 +8,11 @@ title_field: rule_name
 fields:
   - { fieldname: rule_name, label: Nom de la règle, fieldtype: Text, required: true, in_list_view: true }
   - { fieldname: enabled, label: Active, fieldtype: Boolean, default: true, in_list_view: true }
-  - { fieldname: document_type, label: Type de document, fieldtype: Text, required: true, in_list_view: true }
+  - { fieldname: document_type, label: Type de document, fieldtype: Text, picker: doctype, required: true, in_list_view: true }
   - { fieldname: event, label: Événement, fieldtype: Select, options: [Création, Modification, Soumission, Annulation], default: Création, in_list_view: true }
-  - { fieldname: condition, label: Condition, fieldtype: Text, description: "Facultative, par exemple : status == 'À traiter'" }
-  - { fieldname: assignee, label: Membre à assigner, fieldtype: Text, description: "Identifiant ou e-mail d'un membre de l'organisation" }
-  - { fieldname: assignee_field, label: Champ contenant le membre, fieldtype: Text, description: "Un champ Texte ou Lien qui contient l'identifiant ou l'e-mail du membre" }
+  - { fieldname: condition, label: Seulement si, fieldtype: Text, picker: condition, picker_from: document_type, description: "Vide : à chaque fois" }
+  - { fieldname: assignee, label: Membre à assigner, fieldtype: Text, picker: member }
+  - { fieldname: assignee_field, label: Champ contenant le membre, fieldtype: Text, picker: field, picker_from: document_type, picker_types: [Text, Link], description: "Le champ du document qui dit à qui assigner" }
   - { fieldname: description, label: Description de la tâche, fieldtype: Text }
   - { fieldname: notify, label: Prévenir le membre, fieldtype: Boolean, default: true }
 hooks:

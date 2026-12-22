@@ -138,11 +138,11 @@ class TenantDocTypeDefinitions:
     @staticmethod
     def _schema_signature(definition: DocTypeDef) -> str:
         value = definition.model_dump(mode="json", exclude_none=True)
-        # Ni l'affichage, ni les droits, ni les automatisations ne changent la lecture des documents déjà enregistrés.
+        # Ni l'affichage (l'aide à la saisie comprise), ni les droits, ni les automatisations ne changent la lecture des documents déjà enregistrés.
         for key in ("label", "icon", "title_field", "layout", "views", "permissions", "automations"):
             value.pop(key, None)
         for field in value["fields"]:
-            for key in ("label", "description", "in_list_view"):
+            for key in ("label", "description", "in_list_view", "picker", "picker_from", "picker_types"):
                 field.pop(key, None)
         return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
 

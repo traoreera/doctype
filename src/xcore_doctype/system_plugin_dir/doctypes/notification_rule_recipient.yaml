@@ -4,4 +4,4 @@ name: Notification Rule Recipient
 label: Destinataire
 istable: true
 fields:
-  - { fieldname: email, label: E-mail du membre, fieldtype: Text, format: email, required: true, in_list_view: true }
+  - { fieldname: email, label: Membre, fieldtype: Text, format: email, picker: member, required: true, in_list_view: true }

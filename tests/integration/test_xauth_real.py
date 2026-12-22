@@ -6,6 +6,7 @@ Aucun jeton fabriqué à la main : tout vient de `POST /app/auth/login`. C'est c
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import json
 
@@ -14,6 +15,7 @@ import yaml
 
 from tests.integration.conftest import XAUTH_ADMIN, boot_host
 from tests.support import XAUTH_DIR
+from xcore_doctype import system_plugin_dir
 
 pytestmark = pytest.mark.skipif(not XAUTH_DIR.is_dir(), reason="le vrai xauth (app/auth) est absent de ce poste")
 
@@ -212,6 +214,43 @@ async def test_the_directory_is_xauth_members_by_email_and_assignment_is_checked
         assert [(i["assignee"], i["assigned_by"]) for i in mine] == [(rita["user_id"], adm["user_id"])]
         names = (await h.http("GET", "/users", token=rita["access_token"], tenant=tenant, params=[("ids", adm["user_id"]), ("ids", "inconnu")])).json()
         assert names["items"] == {adm["user_id"]: {"id": adm["user_id"], "email": XAUTH_ADMIN[0], "name": XAUTH_ADMIN[0]}}
+
+
+def with_system() -> dict:
+    """Le plugin `system` tel qu'il est livré, manifeste compris."""
+    folder = system_plugin_dir()
+    files = {f"{d}/{p.name}": p.read_text(encoding="utf-8") for d in ("doctypes", "workspaces", "translations") for p in sorted((folder / d).glob("*.yaml"))}
+    files["plugin.yaml"] = (folder / "plugin.yaml").read_text(encoding="utf-8")
+    return {**PLUGINS, "system": ((folder / "src" / "main.py").read_text(encoding="utf-8"), files)}
+
+
+async def test_alone_in_ones_organisation_a_new_rule_rings_for_ones_own_creation(tmp_path):
+    """On pose sa première règle, on crée un document pour voir : la cloche doit sonner. Trois champs suffisent."""
+    async with boot_host(tmp_path, xauth=True, inline_plugins=with_system(), operator_doctypes=False) as h:
+        me = await admin(h)
+        tenant, token = me["tenant_id"], me["access_token"]
+
+        async def bell(count: int) -> list[dict]:
+            for _ in range(150):  # l'évaluation part après le commit, en tâche de fond
+                notes = (await h.client.get("/app/auth/notifications", headers={"Authorization": f"Bearer {token}"})).json()
+                if len(notes) >= count:
+                    break
+                await asyncio.sleep(0.02)
+            return notes
+
+        rule = {"document_type": "Order", "event": "Création", "recipients": [{"email": XAUTH_ADMIN[0]}]}
+        tried = await h.http("POST", "/notification-rules/try", token=token, tenant=tenant, json={"data": rule})
+        assert tried.status_code == 200 and "Aucun document" in tried.json()["reason"], tried.text
+        made = await h.http("POST", "/doc/Notification Rule", token=token, tenant=tenant, json={"data": rule})
+        assert made.status_code == 201, made.text
+        assert made.json()["data"]["rule_name"] == "Commande — Création"
+
+        order = (await h.http("POST", "/doc/Order", token=token, tenant=tenant, json={"data": {"title": "o"}})).json()["name"]
+        [note] = await bell(1)
+        assert note["title"] == f"Commande {order} créé par {XAUTH_ADMIN[0]}" and note["link"] == f"#/app/Order/{order}"
+
+        sent = (await h.http("POST", "/notification-rules/try", token=token, tenant=tenant, json={"data": rule, "send": True})).json()
+        assert sent["sent"] is True and [p["email"] for p in sent["recipients"]] == [XAUTH_ADMIN[0]] and len(await bell(2)) == 2
 
 
 async def test_an_assignment_and_a_mention_ring_the_bell_of_the_member_concerned(tmp_path):
