@@ -8,6 +8,8 @@ Sans cette variable, les cas PostgreSQL apparaissent comme SKIPPED : jamais abse
 from __future__ import annotations
 
 import os
+from collections import Counter
+from collections.abc import Mapping
 from pathlib import Path
 
 import pytest
@@ -23,6 +25,51 @@ from xcore_doctype.core.schema import parse_definition
 
 ROOT = Path(__file__).resolve().parent.parent
 PG_URL = os.environ.get("XCORE_DOCTYPE_TEST_PG_URL")
+
+
+# ── Une part de la suite (`--part 2/4`) ───────────────────────────────────────────────────────────
+# La CI lance la suite en plusieurs parts parallèles : d'affilée, elle a atteint 41 minutes pour une limite de 45 (23 déc. 2026).
+def pytest_addoption(parser: pytest.Parser) -> None:
+    parser.addoption("--part", default=None, metavar="I/N", help="ne lancer que la part I des fichiers de test répartis en N (ex. 2/4)")
+
+
+def part_spec(spec: str) -> tuple[int, int]:
+    """`2/4` → (2, 4). Tout le reste est une faute de frappe : mieux vaut le dire que lancer zéro test et afficher du vert."""
+    try:
+        index, total = (int(x) for x in spec.split("/"))
+    except ValueError:
+        raise pytest.UsageError(f"--part {spec!r} : attendu I/N, par exemple 2/4") from None
+    if not 1 <= index <= total:
+        raise pytest.UsageError(f"--part {spec!r} : la part va de 1 à {total}")
+    return index, total
+
+
+def split_files(tests: Mapping[Path, int], total: int) -> list[list[Path]]:
+    """Les fichiers de test (chacun avec son nombre de tests) en `total` parts, chaque fichier dans UNE part.
+
+    Dossier par dossier, le plus gros fichier d'abord, chacun va à la part qui a le moins de tests DE CE DOSSIER : un dossier lent (l'intégration
+    démarre un hôte par test) pèse ainsi autant dans chaque part, au lieu d'en faire une deux fois plus longue que les autres."""
+    parts: list[list[Path]] = [[] for _ in range(total)]
+    load = [0] * total
+    here: dict[Path, list[int]] = {}
+    for path in sorted(tests, key=lambda p: (p.parent.as_posix(), -tests[p], p.name)):
+        folder = here.setdefault(path.parent, [0] * total)
+        lightest = min(range(total), key=lambda i: (folder[i], load[i], i))
+        parts[lightest].append(path)
+        folder[lightest] += tests[path]
+        load[lightest] += tests[path]
+    return parts
+
+
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    spec = config.getoption("--part")
+    if not spec:
+        return
+    index, total = part_spec(spec)
+    mine = set(split_files(Counter(item.path for item in items), total)[index - 1])
+    kept = [item for item in items if item.path in mine]
+    config.hook.pytest_deselected(items=[item for item in items if item.path not in mine])
+    items[:] = kept
 
 BACKENDS = [
     pytest.param("sqlite", id="sqlite"),

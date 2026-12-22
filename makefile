@@ -119,15 +119,18 @@ release-check: build ## Construire puis vérifier le paquet comme la publication
 # ============================================================
 # 🧪 Tests
 # ============================================================
-test: vendor-sync ## Tous les tests Python (SQLite ; PostgreSQL ignoré sans PG_URL), navigateur et livraison compris
-	@poetry run pytest -q
+# PART=2/4 : seulement cette part des fichiers de test (`--part`, tests/conftest.py). La CI lance les quatre en parallèle.
+PYTEST_PART := $(if $(PART),--part $(PART),)
+
+test: vendor-sync ## Tous les tests Python (SQLite ; PostgreSQL ignoré sans PG_URL), navigateur et livraison compris ; PART=2/4 : une part
+	@poetry run pytest -q $(PYTEST_PART)
 
 test-unit: vendor-sync ## Tests unitaires Python seuls (rapide)
 	@poetry run pytest tests/unit -q
 
 test-pg: vendor-sync ## Tous les tests Python aussi sur PostgreSQL (PG_URL=postgresql+asyncpg://user@host:port/base)
 	@test -n "$(PG_URL)" || { echo "PG_URL manquant, ex. make test-pg PG_URL=postgresql+asyncpg://postgres@127.0.0.1:54329/xdt"; exit 1; }
-	@XCORE_DOCTYPE_TEST_PG_URL='$(PG_URL)' poetry run pytest -q
+	@XCORE_DOCTYPE_TEST_PG_URL='$(PG_URL)' poetry run pytest -q $(PYTEST_PART)
 
 test-ui: $(UI)/node_modules ## Tests du Desk (vitest)
 	@pnpm -C $(UI) test
