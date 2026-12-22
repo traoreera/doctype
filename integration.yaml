@@ -93,6 +93,7 @@ services:
       # `sqlite+aio` = adaptateur asynchrone (D11). `sqlite` seul est l'adaptateur synchrone.
       type: sqlite+aio
       url: sqlite+aiosqlite:///./xcore.db
+      connect_args: { timeout: 60 }  # attendre son tour pour écrire au lieu d'échouer après 5 s (« database is locked »)
       echo: false
 
   cache:

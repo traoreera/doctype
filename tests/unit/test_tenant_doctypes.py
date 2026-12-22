@@ -79,6 +79,20 @@ FAULTY_RULES = {
 }
 
 
+async def test_an_organisation_declares_no_index_and_a_new_type_asks_for_a_pass(documents):
+    """La table est commune à toutes les organisations ; et un plugin parti a pu laisser des index sous le nom du nouveau type."""
+    admin = make_ctx("acme", "admin", permissions=["system:system_settings:write"])
+    definitions, asked = TenantDocTypeDefinitions(documents), []
+    documents.on_types = lambda: asked.append(1)
+    note = {**NOTE, "fields": [*NOTE["fields"], {"fieldname": "day", "fieldtype": "Date"}]}
+    for door in (definitions.check, definitions.save):
+        with pytest.raises(ValidationFailed, match="ne déclare pas d'index"):
+            await door(admin, {**note, "indexes": [["day"]]})
+    assert not asked
+    await definitions.save(admin, note)
+    assert asked == [1]
+
+
 @pytest.mark.parametrize("values", FAULTY_RULES.values(), ids=FAULTY_RULES)
 async def test_a_rule_accepted_before_never_closes_the_organisations_documents(documents, values):
     """Une valeur de `set` que les versions d'avant acceptaient : la refuser à la RELECTURE rendait 503 tous les types de l'organisation,

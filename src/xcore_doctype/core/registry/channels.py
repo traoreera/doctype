@@ -35,7 +35,9 @@ class DocTypeChannel:
     def __init__(
         self, registry: DocTypeRegistry, logger: Any = None, *, unique_check: Callable[[CompiledDocType], Awaitable[None]] | None = None,
         desk: DeskExtensions | None = None, translations: Translations | None = None, flows: "FlowCatalog | None" = None,
+        on_types: Callable[[], None] | None = None,
     ) -> None:
+        self._on_types = on_types or (lambda: None)  # des DocTypes viennent d'arriver ou de changer : leurs index se mettent à jour en base
         self._registry, self._log, self._unique_check = registry, logger, unique_check
         from xcore_doctype.features.workflows.flownodes import FlowCatalog
 
@@ -78,6 +80,7 @@ class DocTypeChannel:
                 else:
                     self._checks.add(task)
                     task.add_done_callback(self._checks.discard)
+        self._on_types()
         if self._log is not None:
             self._log.info("doctypes registered by plugin", plugin=owner, doctypes=names)
         return names

@@ -7,6 +7,9 @@ leurs noms, grants déclarés, routes de transition, codes d'erreur vus d'un cli
 
 from __future__ import annotations
 
+import asyncio
+import sqlite3
+from contextlib import closing
 from datetime import UTC, datetime
 
 from tests.integration.conftest import boot_host, refusal_code
@@ -68,6 +71,20 @@ async def test_the_plugin_loads_with_its_doctypes_hooks_and_grants(tmp_path):
         declared = {g["name"] for g in event["grants"]}
         assert {"stock:stock_entry:submit", "stock:stock_entry:cancel", "stock:bin:read", "stock:stock_ledger_entry:read"} <= declared
         assert not any(g.endswith((":submit", ":cancel")) for g in declared if "item" in g or "bin" in g or "warehouse" in g)
+
+
+async def test_the_indexes_a_plugin_declares_reach_the_real_database(tmp_path):
+    """Le journal de stock déclare ses deux lectures : l'hôte les pose peu après le chargement, sans que le démarrage les attende."""
+    async with boot_host(tmp_path, operator_doctypes=False, link_plugins=PLUGINS) as h:
+        assert (await h.http("GET", "/list/Item", token=h.token(permissions=KEEPER))).status_code == 200
+        found: list[str] = []
+        for _ in range(100):
+            with closing(sqlite3.connect(tmp_path / "host" / "t.db")) as base:
+                found = [n for (n,) in base.execute("SELECT name FROM sqlite_master WHERE type = 'index' AND name LIKE 'xdx%'")]
+            if len(found) == 2:
+                break
+            await asyncio.sleep(0.1)
+        assert sorted(n.split("_", 3)[3] for n in found) == ["item_warehouse_posting_date", "voucher"]
 
 
 async def test_the_http_journey_receipt_issue_transfer_cancel(tmp_path):

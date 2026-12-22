@@ -71,6 +71,7 @@ services:
     default:
       type: sqlite+aio           # ou postgresql+aio ; « sqlite » seul est l'adaptateur SYNCHRONE : refusé
       url: sqlite+aiosqlite:///./xcore.db
+      connect_args: { timeout: 60 }   # SQLite seulement : attendre son tour 60 s pour écrire, au lieu d'échouer après 5
 ```
 
 Un déploiement PostgreSQL qui a déjà tourné avec `isolate_db: true` a ses tables `xdt_*` dans le schéma `default`, pas dans `public`.
@@ -228,6 +229,7 @@ Un montant est un `Decimal`/`Currency` (avec `decimals:`), jamais un `Number` : 
 | Droits autres que la convention | `permissions: { read: [...], write: [...], create: [...], delete: [...] }` |
 | Restaurer de la corbeille sans pouvoir créer | `permissions: { create: [], restore: ["mon_module:mon_type:restore"] }` (sans `restore`, ce sont les règles de `create`) |
 | Documents d'un périmètre (boîte, entrepôt, agence) | `match: { field: mailbox, provider: mail.mailboxes }` sur CHAQUE action à borner (`read`, `write`, `create`, `delete`…) ; le plugin fait `self.get_service("doctype_scopes").register(self.ctx.name, "mail.mailboxes", fonction)`, `async def fonction(ctx) -> list[str]`, et `unregister_owner` au déchargement. Liste vide ou fonction en échec : aucun accès |
+| Lectures fréquentes d'un type qui grossit (un journal) | `indexes: [[compte, date], [piece]]` : voir 2.9 |
 | Champ réservé à certains (un salaire, une marge) | `permissions: { read: [...], write: [...] }` sur le CHAMP : voir 2.8 |
 
 **Droits par convention** (sans bloc `permissions`) : `<module>:<doctype>:read`, `…:write` (créer et modifier), `…:delete`, et pour un
@@ -495,6 +497,28 @@ fields:
   par `doctype_writer.as_request(request)` pour que ces droits s'appliquent ; `writer.system` et `doctype_documents` voient tout.
 
 Le contrat complet, porte par porte, et ses limites : `process/champs-reserves.md`.
+
+### 2.9 Garder un gros type rapide (`indexes:`)
+
+Tous les documents vivent dans une table commune. Un type qui grossit sans fin (un journal, des écritures, des mouvements) déclare ce
+qu'on y cherche le plus ; le moteur pose les index en base, tout seul, peu après le chargement :
+
+```yaml
+name: Ecriture
+indexes:
+  - [compte, date]     # « ce compte », et « ce compte en mars » ; pas « mars » tout seul
+  - [piece]            # les écritures d'une pièce
+```
+
+- L'ORDRE compte : d'abord les champs qu'on fixe, puis celui qu'on borne. Au plus 6 index de 4 champs : chacun se paie à chaque écriture.
+- Champs admis : liens, `Select`, dates et heures, un `Text` avec `format` (sauf `url`), et `docstatus`, `workflow_state`, `creation`,
+  `modified`, `owner`. Un texte libre, un nombre ou un montant est refusé au chargement, avec la raison.
+- Un index ne change jamais une réponse. S'il manque ou que la base le refuse (`document index not updated` au journal), on lit lentement.
+- Pendant qu'un index se construit sur une grosse table, les enregistrements attendent (sous SQLite, 5 s au plus sans le
+  réglage `connect_args` de 1.3) : faites la première mise à jour hors des heures de saisie.
+- Mettez le moteur à jour AVANT le plugin : une version qui ne connaît pas `indexes:` refuse le YAML.
+
+La mesure, les pièges et les limites : `process/index-declares.md`.
 
 ---
 

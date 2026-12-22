@@ -165,11 +165,13 @@ def diagnose(config_path: Path, plugins_dir: Path | None = None) -> list[Finding
     out: list[Finding] = []
     here = config_path.parent
 
-    db = ((config.get("services") or {}).get("databases") or {}).get("default") or {}
-    db_type = str(db.get("type", ""))
-    if not db_type.endswith("+aio"):
+    # Le service `db` est la base nommée `db`, sinon la première déclarée (xcore, `services/database/manager.py`).
+    bases = (config.get("services") or {}).get("databases") or {}
+    key = next((k for k in ("db", *bases) if k in bases), "default")
+    db_type = str((bases.get(key) or {}).get("type", ""))
+    if not db_type.endswith("+aio") and db_type != "sqlasync":
         fixed = f"{db_type}+aio" if db_type else "sqlite+aio"
-        out.append(Finding("error", f"services.databases.default.type est « {db_type or 'absent'} » (adaptateur SYNCHRONE) : "
+        out.append(Finding("error", f"services.databases.{key}.type est « {db_type or 'absent'} » (adaptateur SYNCHRONE) : "
                                     f"xcore-doctype exige un adaptateur asynchrone, mettez « {fixed} »"))
     else:
         out.append(Finding("ok", f"base asynchrone ({db_type})"))

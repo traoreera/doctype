@@ -454,8 +454,11 @@ async def test_c7_repeated_reloads_do_not_accumulate_routes(host):
 
 async def test_c7_unload_removes_routes(host):
     assert host.plugin_routes() == EXPECTED_ROUTES
+    keeper = host.xcore.plugins._loader.get("xcore-doctype")._instance.index_keeper
     assert (await host.ipc("DELETE", "/xcore-doctype/unload")).status_code == 200
     assert host.plugin_routes() == []
+    assert keeper._closed  # sinon une passe se poursuivrait pour une instance partie
+    assert not host.xcore.events._handlers.get("xcore.plugins.booted")  # ni un abonné pour la retenir
     assert (await host.http("GET", "/meta", token=host.token())).status_code == 404
 
 

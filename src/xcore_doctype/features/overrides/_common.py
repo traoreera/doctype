@@ -6,6 +6,7 @@ import hashlib
 import json
 
 from xcore_doctype.core.errors import ValidationFailed
+from xcore_doctype.store.tables import TENANT_DOCTYPE
 
 KIND_WORKSPACE = "workspace"
 KIND_FORM = "form"
@@ -15,7 +16,7 @@ KIND_WORKFLOW = "workflow"
 # Une DÉFINITION de DocType propre à une organisation, et un catalogue de traduction propre à une organisation : comme les champs
 # ajoutés (§3.5), ils vivent en base par tenant et jamais dans un fichier — le registre est global au processus, un YAML déposé
 # par une organisation créerait le type pour toutes.
-KIND_TENANT_DOCTYPE = "doctype_definition"
+KIND_TENANT_DOCTYPE = TENANT_DOCTYPE
 KIND_TRANSLATION = "translation"
 # Gabarit d'impression de l'ORGANISATION (process/impression.md §2) : cible `<DocType>` ou `<DocType>:<nom>`.
 # Pas de couche PERSONNELLE : imprimer est institutionnel, pas personnel.

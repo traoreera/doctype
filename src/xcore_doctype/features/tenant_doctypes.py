@@ -56,6 +56,7 @@ class TenantDocTypeDefinitions:
         self._compile({**stored, name: candidate})
         async with self._documents._query(ctx) as q:
             await q.put_override(KIND_TENANT_DOCTYPE, name, owner="org", config={"definition": candidate})
+        self._documents.on_types()  # un plugin parti a pu laisser des index sous ce nom : ils ne sont pas faits pour ce type
         return {"name": name, "definition": candidate, "views": definition.available_views(), "grants": sorted(definition.grant_specs())}
 
     def _normalize(self, ctx: RequestContext, raw: Any) -> tuple[dict[str, Any], DocTypeDef]:
@@ -67,6 +68,9 @@ class TenantDocTypeDefinitions:
             raise ValidationFailed("Le DocType doit avoir un nom", code="invalid_definition")
         if self._documents._registry.has(name):
             raise ValidationFailed(f"{name!r} appartient déjà à un plugin", code="doctype_exists")
+        if candidate.get("indexes"):
+            # Un index se pose sur la table que TOUTES les organisations partagent : ce n'est pas à l'une d'elles de le décider.
+            raise ValidationFailed("Une définition d'organisation ne déclare pas d'index", code="invalid_definition")
         if candidate.get("istable") is not True:
             if candidate.get("module") not in (None, "custom"):
                 raise ValidationFailed("Une définition d'organisation doit appartenir au module `custom`", code="invalid_definition")
