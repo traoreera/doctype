@@ -4,8 +4,8 @@ import { describeError, useNotify } from '@/composables/useNotify'
 import { t } from '@/i18n'
 import { actionLabel, stateLabel } from '@/lib/format'
 import { useServices } from '@/lib/services'
-import type { AvailableTransition, AvailableTransitions } from '@/lib/types'
-import type { FormState } from './useFormState'
+import type { AvailableTransition, AvailableTransitions, DocRecord, DocTypeMeta } from '@/lib/types'
+import type { Anchor, FormState } from './useFormState'
 
 /**
  * Workflow : ce que CET utilisateur peut faire sur CE document, demandé au serveur.
@@ -42,26 +42,30 @@ export function useWorkflow(page: FormState) {
   // relecture des actions ouvertes n'arrive) ; l'état des transitions ne sert que de repli.
   const flowState = computed(() => record.value?.workflow_state ?? flow.value?.state ?? null)
 
+  /** La question porte sur CE document, dans la version qu'on a sous les yeux : on les retient en la posant, jamais au moment de la réponse. */
   function confirmFlow(action: AvailableTransition): void {
+    const m = meta.value
+    const rec = record.value
+    if (!m || !rec) return
+    const asked = anchor()
     confirm.require({
-      header: actionLabel(meta.value, action.action),
-      message: t.form.confirmTransition(actionLabel(meta.value, action.action), stateLabel(meta.value, action.to), action.docstatus !== 0),
+      header: actionLabel(m, action.action),
+      message: t.form.confirmTransition(actionLabel(m, action.action), stateLabel(m, action.to), action.docstatus !== 0),
       icon: 'pi pi-exclamation-triangle',
-      acceptLabel: actionLabel(meta.value, action.action),
+      acceptLabel: actionLabel(m, action.action),
       rejectLabel: t.cancel,
       acceptProps: { severity: action.docstatus === 2 ? 'danger' : 'primary' },
       rejectProps: { severity: 'secondary', text: true },
-      accept: () => void runFlow(action),
+      accept: () => void runFlow(action, m, rec, asked),
     })
   }
 
-  async function runFlow(action: AvailableTransition): Promise<void> {
-    const m = meta.value
-    const rec = record.value
-    if (!m || !rec || saving.value) return
-    banner.value = null
-    saving.value = true
-    const { target, here } = anchor()
+  async function runFlow(action: AvailableTransition, m: DocTypeMeta, rec: DocRecord, { target, here }: Anchor): Promise<void> {
+    if (here()) {
+      if (saving.value) return
+      banner.value = null
+      saving.value = true
+    }
     try {
       const moved = await api.transition(target.doctype, rec.name, action.action, rec.version)
       notify.success(actionLabel(m, action.action))

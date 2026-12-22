@@ -30,7 +30,12 @@ export function useMoreMenu(page: FormState, rights: FormRights, { extActions, r
     if (current) void router.push({ name: 'new', params: { doctype: props.doctype }, query: { copy: current.name } })
   }
 
+  /** Le document à supprimer se retient en posant la question, jamais au moment de la réponse. */
   function remove(): void {
+    const m = meta.value
+    const current = record.value
+    if (!m || !current) return
+    const { target, here } = anchor()
     confirm.require({
       header: t.delete,
       message: t.form.confirmDelete,
@@ -40,16 +45,15 @@ export function useMoreMenu(page: FormState, rights: FormRights, { extActions, r
       acceptProps: { severity: 'danger' },
       rejectProps: { severity: 'secondary', text: true },
       accept: async () => {
-        const { target, here } = anchor()
         try {
-          await api.remove(target.doctype, record.value!.name)
+          await api.remove(target.doctype, current.name)
         } catch (e) {
           notify.error(e)
           return
         }
         notify.success(t.form.deletedToast)
         if (!here()) return // déjà ailleurs
-        init(meta.value!, record.value, undefined, true) // plus rien à perdre : la garde de sortie ne doit pas se déclencher
+        init(m, current, undefined, true) // plus rien à perdre : la garde de sortie ne doit pas se déclencher
         saved.value = { ...values.value }
         await router.replace({ name: 'list', params: { doctype: target.doctype } })
       },

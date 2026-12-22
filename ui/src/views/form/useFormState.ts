@@ -122,3 +122,5 @@ export function useFormState(props: FormProps) {
 }
 
 export type FormState = ReturnType<typeof useFormState>
+/** D'où part un envoi (`anchor`). */
+export type Anchor = ReturnType<FormState['anchor']>

@@ -67,6 +67,25 @@ describe('la corbeille d’un type (TrashView)', () => {
     expect(w.find('[data-testid="trash-t1"]').exists()).toBe(true)
   })
 
+  it('supprimer définitivement vise la corbeille où on l’a demandé, et ne décompte rien dans celle ouverte depuis', async () => {
+    const questions: { accept?: () => void }[] = []
+    const on = (o: { accept?: () => void }) => questions.push(o)
+    ConfirmationEventBus.on('confirm', on as never)
+    const purgeTrashed = vi.fn(async () => undefined)
+    // Deux documents, un seul affiché : le compte de la page (« afficher plus ») se voit s'il bouge.
+    const { w } = mountWith(TrashView, { doctype: 'Task' }, { users, trash: vi.fn(async (d: string) => result([item(`${d}-1`)], 2)), purgeTrashed }, withTrash())
+    await flushPromises()
+    await click(w, 'trash-purge-Task-1')
+    await w.setProps({ doctype: 'Order' })
+    await flushPromises()
+    const before = w.html()
+    questions[0]!.accept!()
+    await flushPromises()
+    ConfirmationEventBus.off('confirm', on as never)
+    expect(purgeTrashed.mock.calls).toEqual([['Task', 'id-Task-1']])
+    expect(w.html()).toBe(before)
+  })
+
   it('supprimer définitivement demande confirmation', async () => {
     const purgeTrashed = vi.fn(async () => undefined)
     const { w } = mountWith(TrashView, { doctype: 'Task' }, { users, trash: vi.fn(async () => result([item('t1'), item('t2')])), purgeTrashed }, withTrash())

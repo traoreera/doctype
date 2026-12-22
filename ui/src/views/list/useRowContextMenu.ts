@@ -39,6 +39,7 @@ export function useRowContextMenu(doctype: () => string, meta: Readonly<Ref<DocT
   }
 
   function confirmStatus(kind: 'submit' | 'cancel', row: DocRecord): void {
+    const target = doctype() // retenu en posant la question : la liste a pu passer à un autre type quand la réponse arrive
     confirm.require({
       header: kind === 'submit' ? t.form.submit : t.form.cancelDocument,
       message: kind === 'submit' ? t.form.confirmSubmit : t.form.confirmCancel,
@@ -47,14 +48,14 @@ export function useRowContextMenu(doctype: () => string, meta: Readonly<Ref<DocT
       rejectLabel: t.cancel,
       acceptProps: { severity: kind === 'cancel' ? 'danger' : 'primary' },
       rejectProps: { severity: 'secondary', text: true },
-      accept: () => void changeStatus(kind, row),
+      accept: () => void changeStatus(kind, target, row),
     })
   }
 
-  async function changeStatus(kind: 'submit' | 'cancel', row: DocRecord): Promise<void> {
+  async function changeStatus(kind: 'submit' | 'cancel', target: string, row: DocRecord): Promise<void> {
     try {
-      if (kind === 'submit') await api.submit(doctype(), row.name, row.version)
-      else await api.cancel(doctype(), row.name, row.version)
+      if (kind === 'submit') await api.submit(target, row.name, row.version)
+      else await api.cancel(target, row.name, row.version)
       notify.success(kind === 'submit' ? t.form.submittedToast : t.form.cancelledToast)
       await gestures.changed()
     } catch (e) {

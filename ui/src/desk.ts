@@ -11,6 +11,7 @@ import { loadExtensions, transportProbe, type Importer } from '@/extensions/load
 import { ApiClient, ApiError, PluginClient, pluginBase } from '@/lib/api'
 import type { DeskConfig } from '@/lib/config'
 import { browserHost, HOST_CAPABILITIES, type DeskHost, type HostCapability } from '@/lib/host'
+import { closeQuestionOnNavigation } from '@/lib/questions'
 import { SERVICES, type Services } from '@/lib/services'
 import type { Transport } from '@/lib/transport'
 import { createDeskRouter } from '@/router'
@@ -145,6 +146,7 @@ export function createDesk(transport: Transport, config: DeskConfig, host: DeskH
   app.use(PrimeVue, { ...primeVueOptions, locale: frLocale })
   app.use(ToastService)
   app.use(ConfirmationService)
+  closeQuestionOnNavigation(app.config.globalProperties.$confirm, router)
 
   // Les extensions des plugins (D28) : leurs appels passent par la même session que le Desk, leurs notifications par la même file.
   const extensions = new ExtensionHost({

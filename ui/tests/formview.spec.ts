@@ -719,6 +719,60 @@ describe('FormView : une réponse ne vaut que pour la visite qui l’a demandée
   })
 })
 
+describe('FormView : une confirmation vise le document sur lequel elle a été demandée', () => {
+  beforeEach(() => { asked.length = 0 })
+
+  // Dans l'application, changer de page referme la question (`questions.spec.ts`) ; ici on répond quand même, trop tard : jamais sur l'autre document.
+  it.each([
+    ['supprimer', 'remove', 0, async (w: Ctx['w']) => { await openMore(w); menuItem('delete')!.click() }, ['Move', 'a']],
+    ['soumettre', 'submit', 0, (w: Ctx['w']) => w.find('[data-testid="submit"]').trigger('click'), ['Move', 'a', 1]],
+    ['annuler', 'cancel', 1, (w: Ctx['w']) => w.find('[data-testid="cancel-doc"]').trigger('click'), ['Move', 'a', 1]],
+    ['une transition', 'transition', 0, (w: Ctx['w']) => w.find('[data-testid="flow-Soumettre"]').trigger('click'), ['Leave Request', 'a', 'Soumettre', 1]],
+  ] as [string, string, number, (w: Ctx['w']) => Promise<void>, unknown[]][])('%s', async (_what, method, docstatus, ask, args) => {
+    const doctype = args[0] as string
+    const call = vi.fn(async () => ({ ...rec(doctype, 'a', { customer_name: 'Alpha' }, 2), workflow_state: 'À approuver' }))
+    const { w, router } = setup({
+      meta: vi.fn(async (d: string) => (d === 'Move' ? SUBMITTABLE : FLOW)),
+      get: vi.fn(async (_d: string, n: string) => ({ ...rec(doctype, n, { customer_name: n === 'a' ? 'Alpha' : 'Bravo' }, n === 'a' ? 1 : 7), docstatus, workflow_state: 'Brouillon' })),
+      transitions: vi.fn(async () => ({ state: 'Brouillon', docstatus: 0, version: 1, transitions: [{ action: 'Soumettre', to: 'À approuver', docstatus: 0 }] })),
+      [method]: call,
+    })
+    await router.push(`/app/${doctype}/a`)
+    await flushPromises()
+    await ask(w)
+    await flushPromises()
+    expect(asked).toHaveLength(1)
+    await router.push(`/app/${doctype}/b`)
+    await flushPromises()
+    await asked[0]!.accept!()
+    await flushPromises()
+    expect(call.mock.calls).toEqual([args])
+    expect(router.currentRoute.value.params.name).toBe('b')
+    expect(title(w)).toBe('Bravo')
+  })
+
+  it('recharger après un conflit ne recharge pas un autre document', async () => {
+    const { w, api, router } = setup({
+      get: vi.fn(async (_d: string, n: string) => rec('Customer', n, { customer_name: n })),
+      update: vi.fn(async () => { throw new ApiError(409, 'version_conflict', 'conflit') }),
+    })
+    await router.push('/app/Customer/a')
+    await flushPromises()
+    await nameInput(w).setValue('A2')
+    await w.find('[data-testid="save"]').trigger('click')
+    await flushPromises()
+    expect(asked).toHaveLength(1)
+    await router.push('/app/Customer/b')
+    await flushPromises()
+    await nameInput(w).setValue('en cours')
+    api.get.mockClear()
+    await asked[0]!.accept!()
+    await flushPromises()
+    expect(api.get).not.toHaveBeenCalled()
+    expect((nameInput(w).element as HTMLInputElement).value).toBe('en cours')
+  })
+})
+
 describe('FormView : « Créer depuis » (?from=)', () => {
   const draftFrom = () => vi.fn(async (_d: string, _source: string, name: string) => ({ doctype: 'Customer', values: { customer_name: `Tiré de ${name}` } }))
 

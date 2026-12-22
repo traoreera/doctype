@@ -586,6 +586,32 @@ describe('le menu contextuel du bureau', () => {
     expect(menuItem('row-context-cancel')).not.toBeNull()
   })
 
+  it('confirmer après avoir changé de type vise le document sur lequel on avait cliqué ; en lot aussi', async () => {
+    const { ConfirmationEventBus } = await import('primevue')
+    const questions: { accept?: () => void }[] = []
+    const on = (o: { accept?: () => void }) => questions.push(o)
+    ConfirmationEventBus.on('confirm', on as never)
+    const OTHER: DocTypeMeta = { ...SUBMITTABLE, name: 'Other' }
+    const submit = vi.fn(async () => doc('t1', {}, { docstatus: 1, version: 2 }))
+    const bulk = vi.fn(async () => ({ results: [{ name: 't1', ok: true }], done: 1, failed: 0 }))
+    const { w, router } = await open('/app/Order', { Order: SUBMITTABLE, Other: OTHER }, { submit, bulk }, { host: desktop() })
+    await rightClick(w)
+    menuItem('row-context-submit')!.click()
+    await w.find('tbody tr input[type="checkbox"]').setValue(true)
+    await flushPromises()
+    const actions = w.findComponent({ name: 'BulkActions' })
+    await actions.find('[data-testid="bulk-delete"]').trigger('click')
+    expect(questions).toHaveLength(2)
+    await router.push('/app/Other')
+    await flushPromises()
+    for (const q of questions) q.accept!()
+    await flushPromises()
+    ConfirmationEventBus.off('confirm', on as never)
+    expect(submit.mock.calls).toEqual([['Order', 't1', 1]])
+    expect(bulk.mock.calls).toEqual([['Order', 'delete', ['t1'], undefined]])
+    w.unmount()
+  })
+
   it('ajoute les actions d’extension après les actions du Desk', async () => {
     const notify = { success: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn(), fail: vi.fn() }
     const ext = new ExtensionHost({ api: {} as never, router: createRouter({ history: createMemoryHistory(), routes: [] }), notify, plugin: vi.fn() as never })

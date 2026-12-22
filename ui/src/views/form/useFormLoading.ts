@@ -11,7 +11,7 @@ import type { FormState } from './useFormState'
 
 /** Lire et relire le document de la page. */
 export function useFormLoading(page: FormState) {
-  const { props, meta, record, loading, loadError, copiedFrom, mappedFrom, init, arrive } = page
+  const { props, meta, record, loading, loadError, copiedFrom, mappedFrom, init, anchor, arrive } = page
   const { api } = useServices()
   const metaStore = useMeta()
   const route = useRoute()
@@ -79,6 +79,7 @@ export function useFormLoading(page: FormState) {
 
   /** Le serveur a refusé parce que le document a changé : on propose de le relire. */
   function askReload(stale = false): void {
+    const { here } = anchor()
     confirm.require({
       header: stale ? t.form.staleTitle : t.form.conflictTitle,
       message: stale ? t.form.stale : t.form.conflict,
@@ -86,7 +87,9 @@ export function useFormLoading(page: FormState) {
       acceptLabel: t.reload,
       rejectLabel: t.cancel,
       rejectProps: { severity: 'secondary', text: true },
-      accept: load,
+      accept: () => {
+        if (here()) return load()
+      },
     })
   }
 
