@@ -705,6 +705,10 @@ ils appartiennent au moteur). `data` : un objet JSON de 8 Ko au plus, sans les c
 `text`, `channel`). Le texte est échappé par xpulse ; `data` ne l'est pas : affichez-le comme du TEXTE (Vue le fait), jamais en HTML.
 Un message à l'organisation est vu par TOUS ses membres : n'y mettez rien qu'un membre sans droit ne doive voir.
 
+**Sans `event_type`, le Desk affiche le texte lui-même** : une alerte à l'écran (« Message pour vous », « Message à toute
+l'organisation »), sans extension à écrire. Elle n'est gardée nulle part : pour ce qui doit rester, faites sonner la cloche. Avec un
+`event_type`, rien ne s'affiche tout seul : c'est l'extension qui décide.
+
 L'extension écoute par `desk.realtime` :
 
 ```js

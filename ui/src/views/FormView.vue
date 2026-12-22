@@ -9,6 +9,7 @@ import FormTabs from '@/components/FormTabs.vue'
 import CollabPanel from '@/components/collab/CollabPanel.vue'
 import ConnectionsPanel from '@/components/ConnectionsPanel.vue'
 import HistoryPanel from '@/components/HistoryPanel.vue'
+import MessageDialog from '@/components/MessageDialog.vue'
 import PrintDialog from '@/components/PrintDialog.vue'
 import TableField from '@/components/TableField.vue'
 import TagBar from '@/components/tags/TagBar.vue'
@@ -75,7 +76,7 @@ const extensions = useFormExtensions(page, loader)
 const { extPrimary, extPanels, runExtension } = extensions
 const { reloadElsewhere } = useLiveRecord(page, loader)
 const renaming = useRename(page)
-const { moreItems, printing } = useMoreMenu(page, rights, extensions, renaming.open)
+const { moreItems, printing, canNotify, notifying } = useMoreMenu(page, rights, extensions, renaming.open)
 useUnsavedGuard(page, save)
 
 const label = computed(() => meta.value?.label ?? props.doctype)
@@ -254,6 +255,9 @@ const frozenNotice = computed(() => (frozen.value && submittable.value ? (editab
       <PrintDialog v-if="record && canPrint" v-model:visible="printing" :doctype="doctype" :name="record.name" :label="`${meta.label || doctype} ${record.name}`" />
 
       <RenameDialog :form-id="formId" :renaming="renaming" />
+
+      <!-- Prévenir quelqu'un de ce document : une fenêtre par document, une saisie ne passe pas d'une fiche à l'autre. -->
+      <MessageDialog v-if="record && canNotify" :key="`${doctype}/${record.name}`" v-model:visible="notifying" :doctype="doctype" :name="record.name" :about="`${label} ${record.name}`" />
 
       <p v-if="record" class="desk-muted" style="font-size: 0.8rem" data-testid="form-footer">
         <template v-if="record.amended_from">

@@ -87,3 +87,13 @@ export interface TagCount {
   tag: string
   count: number
 }
+
+/** Ce que l'organisation peut utiliser pour prévenir (`GET /notification-choices`). Rien de secret : une raison lisible quand l'e-mail ne part pas. */
+export interface NotificationChoices {
+  channels: { name: string; label: string }[]
+  email: { available: boolean; reason: string | null }
+  /** L'adresse publique du Desk est connue : un e-mail peut donner un lien. */
+  desk_url: boolean
+  /** L'appelant peut écrire à un membre SANS citer de document. */
+  can_message: boolean
+}

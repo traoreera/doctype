@@ -15,6 +15,7 @@ import type { Workspace } from '@/lib/types'
 import { useMeta } from '@/stores/meta'
 import { usePreferences } from '@/stores/preferences'
 import { useRecents } from '@/stores/recents'
+import LiveAlerts from '@/components/LiveAlerts.vue'
 import NotificationsMenu from '@/components/NotificationsMenu.vue'
 import FileThumb from '@/components/FileThumb.vue'
 import { useProfile } from '@/stores/profile'
@@ -435,5 +436,6 @@ const items = computed(() => [
 
     <main id="desk-main" ref="main" class="desk-main" tabindex="-1" :inert="drawerModal || undefined"><slot /></main>
     <CommandPalette v-model:open="paletteOpen" />
+    <LiveAlerts />
   </div>
 </template>

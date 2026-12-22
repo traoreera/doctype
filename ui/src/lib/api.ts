@@ -1,4 +1,4 @@
-import type { AggregateQuery, AggregateResult, AssignmentItem, AssignmentStatus, AttachmentItem, AvailableMappings, AvailableTransitions, BulkResult, Collab, CommentItem, Connection, DetachTarget, DocData, DocRecord, DocTypeMeta, DocTypeSummary, FieldBase, FileLibraryQuery, FileLibraryResult, FileLink, FileMeta, Filters, FormOverride, GlobalSearchItem, HistoryResult, ImportResult, Job, JobStatus, LayoutScope, ListQuery, ListResult, MappedDraft, OrgPreferences, Person, PluginReportResult, PrintedDocument, PrintOverride, PrintTemplates, SavedView, SavedViewInput, SearchItem, SharedDoc, SharesResult, TagCount, TenantTranslations, TranslationCatalog, TrashResult, TreeResult, WorkflowDef, WorkflowOverride, Workspace, WorkspaceOverride } from './types'
+import type { AggregateQuery, AggregateResult, AssignmentItem, AssignmentStatus, AttachmentItem, AvailableMappings, AvailableTransitions, BulkResult, Collab, CommentItem, Connection, DetachTarget, DocData, DocRecord, DocTypeMeta, DocTypeSummary, FieldBase, FileLibraryQuery, FileLibraryResult, FileLink, FileMeta, Filters, FormOverride, GlobalSearchItem, HistoryResult, ImportResult, Job, JobStatus, LayoutScope, ListQuery, ListResult, MappedDraft, NotificationChoices, OrgPreferences, Person, PluginReportResult, PrintedDocument, PrintOverride, PrintTemplates, SavedView, SavedViewInput, SearchItem, SharedDoc, SharesResult, TagCount, TenantTranslations, TranslationCatalog, TrashResult, TreeResult, WorkflowDef, WorkflowOverride, Workspace, WorkspaceOverride } from './types'
 import type { DevDefinition } from './doctypebuilder'
 import { AuthenticatedClient, filenameFromDisposition } from './api/client'
 
@@ -288,6 +288,19 @@ export class ApiClient extends AuthenticatedClient {
   /** Des membres à citer (`@adresse`) dans un commentaire de ce document : il suffit de pouvoir le lire. `directory: false` : pas d'annuaire, personne à proposer. */
   async mentionable(doctype: string, name: string, q = ''): Promise<{ items: Person[]; directory: boolean }> {
     return this.call('GET', `/mentionable/${this.doc(doctype, name)}`, { params: new URLSearchParams({ q }) })
+  }
+
+  /** Ce que l'organisation peut utiliser pour prévenir (canaux, e-mail), et si l'appelant peut écrire à un membre sans citer de document. */
+  notificationChoices(): Promise<NotificationChoices> {
+    return this.call('GET', '/notification-choices')
+  }
+
+  /**
+   * Prévenir des membres (identifiants ou e-mails, 50 au plus) : leur cloche sonne. Avec `doctype` et `name`, il suffit de LIRE le document et le
+   * message y mène ; sans document, il faut le droit d'écrire une règle de notification. L'expéditeur est écrit par le serveur.
+   */
+  notify(body: { users: readonly string[]; message: string; title?: string; doctype?: string; name?: string }): Promise<{ sent: number }> {
+    return this.call('POST', '/notify', { body })
   }
 
   /** De quoi afficher des identifiants (UUID) : `{ id: Person }`, les membres de l'organisation seulement. */
