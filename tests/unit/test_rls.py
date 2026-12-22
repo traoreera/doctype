@@ -292,6 +292,10 @@ class TestServiceUnderRls:
 async def test_an_api_key_still_opens_under_the_policy(app):
     """L'empreinte se cherche avant de savoir de quelle organisation est le jeton : sous une politique, aucune clé n'ouvrait rien."""
     db, tables = app
+    async with db.session() as session:  # une base isolée par une version passée
+        await session.execute(text("ALTER TABLE xdt_api_key ENABLE ROW LEVEL SECURITY"))
+        await session.execute(text("ALTER TABLE xdt_api_key FORCE ROW LEVEL SECURITY"))
+    await ensure_rls(db, tables, "postgresql")
 
     async def grants(tenant, owner):
         return ["sales:customer:read"]

@@ -6,6 +6,9 @@ de l'instance pour signaler ce qui empêcherait le plugin de répondre (adaptate
 tenancy désactivée). Voir process/phase4.md.
 
     xcore-doctype install ./app            # dépose ./app/xcore-doctype/ et vérifie ./integration.yaml
+    xcore-doctype upgrade ./app            # après `pip install -U` : sauvegarde l'instance, la met à jour, complète ses manifestes, vérifie
+    xcore-doctype backup ./app             # copie toute l'instance dans ./sauvegardes/<date>
+    xcore-doctype rollback <dossier> --yes # y revient (serveur arrêté)
     xcore-doctype doctor                   # revérifie une instance déjà installée
     xcore-doctype check tests/support/plugins/sales/doctypes --owner sales --with tests/support/plugins/stock/doctypes   # valide un dossier (CI d'un plugin métier),
                                                                                                                      # ses espaces, ses extensions (extends/) et son extension du Desk (desk/)
@@ -20,35 +23,25 @@ import json
 import re
 import shutil
 import sys
-from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Literal, Mapping, Sequence
+from typing import Any, Mapping, Sequence
 
 import yaml
 
 from . import PLATFORM_PLUGINS, __version__, platform_plugins_dir, plugin_dir, system_plugin_dir
 from xcore_doctype.features import i18n_check
+from xcore_doctype.features.instance import manifests, snapshot
+from xcore_doctype.features.instance.findings import Finding, InstanceError, load_yaml, main_database
 from xcore_doctype.features.translations import LANGUAGE_RE
 from xcore_doctype.features.desk_extensions import DeskExtensions
 from xcore_doctype.core.errors import InvalidDefinition
 from xcore_doctype.core.registry import DocTypeRegistry
 
-Level = Literal["ok", "warn", "error"]
 PLUGIN_NAME = "xcore-doctype"
 SYSTEM_PLUGIN_NAME = "system"
 SYSTEM_YAML_DIRS = ("doctypes", "workspaces", "translations")  # ce que le plugin `system` livre en YAML (réécrit à chaque install)
 SHIPPED_LIST = ".shipped"  # dans app/system : ce que la dernière install a posé (les seuls fichiers qu'une install suivante peut retirer)
-_MARK = {"ok": "✔", "warn": "⚠", "error": "✖"}
-
-
-@dataclass(frozen=True, slots=True)
-class Finding:
-    level: Level
-    message: str
-
-    def __str__(self) -> str:
-        return f"{_MARK[self.level]} {self.message}"
 
 
 # ── Lecture de la configuration de l'instance ─────────────────────────────────────────────────────
@@ -62,13 +55,6 @@ def find_config(plugins_dir: Path | None, explicit: Path | None) -> Path | None:
     if plugins_dir is not None:
         candidates.insert(0, plugins_dir.resolve().parent / "integration.yaml")
     return next((c for c in candidates if c.is_file()), None)
-
-
-def _load_yaml(path: Path) -> dict:
-    data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-    if not isinstance(data, dict):
-        raise ValueError("la racine doit être un objet")
-    return data
 
 
 def host_tenancy_enabled(config: dict) -> bool:
@@ -132,43 +118,41 @@ def _xpulse_findings(app_dir: Path) -> list[Finding]:
     if not pulse.is_file():
         return []
     try:
-        manifest = _load_yaml(pulse)
+        manifest = load_yaml(pulse)
     except (OSError, ValueError, yaml.YAMLError):
         manifest = {}
     out = []
     if not _allowed_callers(manifest):  # avant le 5 nov. ; xcore répond alors `ipc_denied` à tout module (docs/guide.md §3.7)
         out.append(Finding("warn", f"{pulse} n'a pas d'allowed_callers : xcore refusera (ipc_denied) les appels des modules à xpulse.publish "
-                                   "et xpulse.broadcast. Ajoutez allowed_callers: [\"*\"] (ou les noms des plugins permis)"))
+                                   "et xpulse.broadcast. `xcore-doctype upgrade` l'ajoute (allowed_callers: [\"*\"])"))
     rbac = manifest.get("rbac")
     grants = rbac.get("grants") if isinstance(rbac, dict) else None
     given = {g.get("name") for g in grants or [] if isinstance(g, dict) and g.get("default_roles")}
     if missing := [g for g in XPULSE_TENANT_GRANTS if g not in given]:  # avant le 22 déc. : aucun rôle ne portait ces droits
         out.append(Finding("warn", f"{pulse} ne donne {' ni '.join(missing)} à aucun rôle : le propriétaire d'une organisation ne peut pas y "
-                                   "envoyer de message en direct (403). Ajoutez default_roles: [tenant_admin] sous ces droits"))
+                                   "envoyer de message en direct (403). `xcore-doctype upgrade` l'ajoute (default_roles: [tenant_admin])"))
     if auth.is_file():
         try:
-            callers = _allowed_callers(_load_yaml(auth))
+            callers = _allowed_callers(load_yaml(auth))
         except (OSError, ValueError, yaml.YAMLError):
             return out  # illisible : xcore le dira lui-même au démarrage
         if "*" not in callers and "xpulse" not in callers:
             out.append(Finding("warn", f"{auth} ne nomme pas xpulse dans allowed_callers : un message en direct à un membre répondra 503, faute "
-                                       "de pouvoir vérifier qu'il est de l'organisation. Ajoutez xpulse à cette liste"))
+                                       "de pouvoir vérifier qu'il est de l'organisation. `xcore-doctype upgrade` l'ajoute"))
     return out
 
 
 def diagnose(config_path: Path, plugins_dir: Path | None = None) -> list[Finding]:
     """Ce qui, dans l'instance, empêcherait xcore-doctype de fonctionner (CLAUDE.md : « xcore integration facts »)."""
     try:
-        config = _load_yaml(config_path)
+        config = load_yaml(config_path)
     except (OSError, ValueError, yaml.YAMLError) as e:
         return [Finding("error", f"{config_path} illisible : {e}")]
     out: list[Finding] = []
     here = config_path.parent
 
-    # Le service `db` est la base nommée `db`, sinon la première déclarée (xcore, `services/database/manager.py`).
-    bases = (config.get("services") or {}).get("databases") or {}
-    key = next((k for k in ("db", *bases) if k in bases), "default")
-    db_type = str((bases.get(key) or {}).get("type", ""))
+    key, base = main_database(config)
+    db_type = str(base.get("type", ""))
     if not db_type.endswith("+aio") and db_type != "sqlasync":
         fixed = f"{db_type}+aio" if db_type else "sqlite+aio"
         out.append(Finding("error", f"services.databases.{key}.type est « {db_type or 'absent'} » (adaptateur SYNCHRONE) : "
@@ -207,7 +191,7 @@ def diagnose(config_path: Path, plugins_dir: Path | None = None) -> list[Finding
     desk_login: str | None = None
     if manifest.is_file():
         try:
-            manifest_data = _load_yaml(manifest)
+            manifest_data = load_yaml(manifest)
             binding = (manifest_data.get("doctype") or {}).get("enforce_tenant_binding", True)
             desk = (manifest_data.get("doctype") or {}).get("desk") or {}
             desk_login = desk.get("login_url") if isinstance(desk, dict) else None
@@ -260,6 +244,33 @@ def _with_binding(manifest: str, bind: bool) -> str:
 
 def install(plugins_dir: Path, *, config: Path | None = None, force: bool = False, tenancy: str = "auto") -> list[Finding]:
     """Dépose `<plugins_dir>/xcore-doctype/{plugin.yaml, src/main.py}` et vérifie l'instance. Retourne ce qu'il a fait et trouvé."""
+    return [*_lay(plugins_dir, config=config, force=force, tenancy=tenancy), *_verdict(plugins_dir, config)]
+
+
+def _verdict(plugins_dir: Path, config: Path | None) -> list[Finding]:
+    config_path = find_config(plugins_dir, config)
+    if config_path is None:
+        return [Finding("warn", "aucun integration.yaml trouvé (--config) : je n'ai pas pu vérifier l'instance")]
+    return diagnose(config_path, plugins_dir)
+
+
+def upgrade(plugins_dir: Path, *, config: Path | None = None, backup: bool = True, to: Path | None = None) -> tuple[Path | None, list[Finding]]:
+    """Met l'instance à la version du paquet : la sauvegarde, repose les plugins, complète les manifestes, vérifie (process/mise-a-jour.md).
+
+    Si la sauvegarde échoue, rien n'est changé (`InstanceError`). Rend le dossier de la sauvegarde et tout ce qui a été fait ou trouvé."""
+    config_path = find_config(plugins_dir, config)
+    if config_path is None:
+        raise InstanceError("integration.yaml introuvable (--config) : je ne sais pas quelle instance mettre à jour")
+    if not (plugins_dir / PLUGIN_NAME / "plugin.yaml").is_file():
+        raise InstanceError(f"xcore-doctype n'est pas installé dans {plugins_dir} : lancez d'abord `xcore-doctype install {plugins_dir}`")
+    saved, out = snapshot.take(plugins_dir, config_path, to) if backup else (None, [Finding("warn", "mise à jour SANS sauvegarde (--no-backup)")])
+    out += _lay(plugins_dir, config=config, following=True)
+    out += manifests.complete(plugins_dir, config_path)
+    return saved, [*out, *_verdict(plugins_dir, config)]
+
+
+def _lay(plugins_dir: Path, *, config: Path | None = None, force: bool = False, tenancy: str = "auto", following: bool = False) -> list[Finding]:
+    """Pose le moteur, `system` et les plugins de la plateforme. `following` : les manifestes gardés vont être complétés, ne pas en parler ici."""
     out: list[Finding] = []
     dest = plugins_dir / PLUGIN_NAME
     src = plugin_dir()
@@ -270,7 +281,7 @@ def install(plugins_dir: Path, *, config: Path | None = None, force: bool = Fals
         bind = False
     elif tenancy == "auto" and config_path is not None:
         try:
-            bind = host_tenancy_enabled(_load_yaml(config_path))
+            bind = host_tenancy_enabled(load_yaml(config_path))
         except (OSError, ValueError, yaml.YAMLError):
             bind = True  # configuration illisible : le défaut sûr, `diagnose` le dira
 
@@ -284,11 +295,11 @@ def install(plugins_dir: Path, *, config: Path | None = None, force: bool = Fals
     if not manifest.exists() or force:
         manifest.write_text(wanted, encoding="utf-8")
         out.append(Finding("ok", f"{manifest} {'réécrit' if force else 'créé'} : c'est ICI que se règle le bloc `doctype:` (DocTypes, fuseau, Desk…)"))
-    else:
-        installed_version = (_load_yaml(manifest).get("version") if manifest.is_file() else None)
+    elif not following:
+        installed_version = (load_yaml(manifest).get("version") if manifest.is_file() else None)
         if str(installed_version) != __version__:
-            out.append(Finding("warn", f"{manifest} est en version {installed_version}, le paquet est en {__version__} : comparez-les, "
-                                       "ou relancez avec --force (écrase vos réglages du bloc `doctype:`)"))
+            out.append(Finding("warn", f"{manifest} est en version {installed_version}, le paquet est en {__version__} : "
+                                       f"`xcore-doctype upgrade {plugins_dir}` le complète en gardant vos réglages"))
         else:
             out.append(Finding("ok", f"{manifest} existe déjà : vos réglages sont conservés (--force pour repartir du manifeste du paquet)"))
 
@@ -318,10 +329,7 @@ def install(plugins_dir: Path, *, config: Path | None = None, force: bool = Fals
     for name in PLATFORM_PLUGINS:
         out.extend(_lay_platform_plugin(platform_plugins_dir() / name, plugins_dir / name, force=force))
 
-    if config_path is not None:
-        out.extend(diagnose(config_path, plugins_dir))
-    else:
-        out.append(Finding("warn", "aucun integration.yaml trouvé (--config) : je n'ai pas pu vérifier l'instance"))
+    manifests.note(plugins_dir)
     return out
 
 
@@ -448,7 +456,7 @@ def _plugin_name(plugin_home: Path) -> str:
     manifest = plugin_home / "plugin.yaml"
     if manifest.is_file():
         try:
-            data = _load_yaml(manifest)
+            data = load_yaml(manifest)
         except (OSError, ValueError, yaml.YAMLError):
             data = {}
         if isinstance(data.get("name"), str):
@@ -512,6 +520,33 @@ def _i18n(homes: Sequence[Path], lang: str, catalogs: Sequence[Path], *, as_stub
     return 1 if everything else 0
 
 
+def _instance(args: argparse.Namespace) -> int:
+    """`backup`, `upgrade`, `rollback` : l'instance entière."""
+    if args.command == "rollback":
+        root = (find_config(None, args.config) or Path.cwd() / "integration.yaml").resolve().parent
+        if not args.yes:
+            raise InstanceError(f"ceci remplace la base, les réglages et les plugins de {root}. Arrêtez le serveur, puis relancez avec --yes")
+        findings = snapshot.bring_back(args.snapshot, root)
+        saved = None
+    elif args.command == "backup":
+        config = find_config(args.plugins_dir, args.config)
+        if config is None:
+            raise InstanceError("integration.yaml introuvable (--config)")
+        saved, findings = snapshot.take(args.plugins_dir, config, args.to)
+    else:
+        saved, findings = upgrade(args.plugins_dir, config=args.config, backup=not args.no_backup, to=args.to)
+    for f in findings:
+        print(f)
+    errors = [f for f in findings if f.level == "error"]
+    if errors:
+        print(f"\n{len(errors)} point(s) à corriger avant de relancer le serveur.")
+    elif args.command == "upgrade":
+        print(f"\nInstance à la version {__version__}. Relancez le serveur.")
+    if saved is not None:
+        print(f"Pour revenir en arrière, serveur arrêté : xcore-doctype rollback {saved} --yes")
+    return 1 if errors else 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="xcore-doctype", description="Installer et vérifier xcore-doctype dans une instance xcore.")
     ap.add_argument("--version", action="version", version=f"xcore-doctype {__version__}")
@@ -523,6 +558,22 @@ def main(argv: Sequence[str] | None = None) -> int:
     p.add_argument("--force", action="store_true", help="réécrire plugin.yaml (écrase les réglages du bloc `doctype:`)")
     p.add_argument("--tenancy", choices=("auto", "on", "off"), default="auto",
                    help="lier le tenant à l'identité : auto lit la tenancy d'xcore dans integration.yaml (défaut), off la désactive")
+
+    p = sub.add_parser("upgrade", help="après `pip install -U xcore-doctype` : sauvegarder l'instance, la mettre à jour, compléter ses manifestes, vérifier")
+    p.add_argument("plugins_dir", type=Path, nargs="?", default=Path("app"), help="plugins.directory de l'instance (défaut : ./app)")
+    p.add_argument("--config", type=Path, help="integration.yaml de l'instance (défaut : à côté du dossier des plugins)")
+    p.add_argument("--to", type=Path, help="où ranger la sauvegarde (défaut : ./sauvegardes à côté d'integration.yaml)")
+    p.add_argument("--no-backup", action="store_true", help="ne pas sauvegarder d'abord (une autre sauvegarde existe déjà)")
+
+    p = sub.add_parser("backup", help="copier toute l'instance : bases, comptes, fichiers, réglages et plugins")
+    p.add_argument("plugins_dir", type=Path, nargs="?", default=Path("app"), help="plugins.directory de l'instance (défaut : ./app)")
+    p.add_argument("--config", type=Path, help="integration.yaml de l'instance (défaut : à côté du dossier des plugins)")
+    p.add_argument("--to", type=Path, help="où la ranger (défaut : ./sauvegardes à côté d'integration.yaml)")
+
+    p = sub.add_parser("rollback", help="revenir à une sauvegarde d'instance (serveur ARRÊTÉ) ; l'état actuel est gardé d'abord")
+    p.add_argument("snapshot", type=Path, help="le dossier de la sauvegarde (sauvegardes/<date>)")
+    p.add_argument("--config", type=Path, help="integration.yaml de l'instance (défaut : ./integration.yaml)")
+    p.add_argument("--yes", action="store_true", help="le serveur est arrêté, remplacer l'état actuel")
 
     p = sub.add_parser("doctor", help="vérifier une instance où le plugin est déjà installé")
     p.add_argument("--config", type=Path, default=None, help="integration.yaml (défaut : ./integration.yaml)")
@@ -562,6 +613,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             errors = [f for f in findings if f.level == "error"]
             print(f"\n{PLUGIN_NAME} installé dans {args.plugins_dir / PLUGIN_NAME}." + (f" {len(errors)} point(s) à corriger avant de lancer l'instance." if errors else ""))
             return 0
+        if args.command in ("upgrade", "backup", "rollback"):
+            return _instance(args)
         if args.command == "doctor":
             config = find_config(args.plugins_dir, args.config)
             if config is None:
@@ -585,7 +638,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             for f in problems:
                 print(f, file=sys.stderr)
             return 1 if problems else 0
-    except OSError as e:
+    except (OSError, InstanceError) as e:
         print(f"✖ {e}", file=sys.stderr)
         return 2
     return 2  # pragma: no cover

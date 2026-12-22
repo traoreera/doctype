@@ -164,7 +164,7 @@ def test_the_command_lists_the_sentences_a_module_has_not_translated(tmp_path, c
 # ── Le catalogue du moteur ────────────────────────────────────────
 
 # L'opérateur au terminal ou un défaut de programmation : ces fichiers ne parlent à personne dans le Desk.
-OPERATOR = {"cli.py", "features/i18n_check.py"}
+OPERATOR = {"cli.py", "features/i18n_check.py", "features/instance/findings.py", "features/instance/manifests.py", "features/instance/snapshot.py", "features/instance/yamledit.py"}
 
 
 def test_every_sentence_of_the_engine_has_its_english():

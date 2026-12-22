@@ -63,6 +63,10 @@ async def ensure_rls(db: Any, tables: SystemTables, dialect: str) -> list[str]:
                     f"{'superutilisateur' if role.rolsuper else 'BYPASSRLS'} : PostgreSQL ne lui applique aucune politique, la RLS "
                     "ne protégerait rien. Connectez xcore avec un rôle ordinaire, propriétaire des tables xdt_*"
                 )
+            for name in sorted(RLS_EXEMPT):  # une table exemptée APRÈS coup garde sinon la politique d'une version passée
+                await session.execute(text(f"DROP POLICY IF EXISTS {POLICY} ON {name}"))
+                await session.execute(text(f"ALTER TABLE {name} NO FORCE ROW LEVEL SECURITY"))
+                await session.execute(text(f"ALTER TABLE {name} DISABLE ROW LEVEL SECURITY"))
             for name in names:  # noms issus de nos propres métadonnées, jamais d'une entrée
                 await session.execute(text(f"ALTER TABLE {name} ENABLE ROW LEVEL SECURITY"))
                 await session.execute(text(f"ALTER TABLE {name} FORCE ROW LEVEL SECURITY"))
