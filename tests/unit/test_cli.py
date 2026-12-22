@@ -541,3 +541,40 @@ def test_diagnose_warns_when_the_installed_xpulse_names_no_caller(tmp_path):
     assert not said('name: xpulse\nallowed_callers: ["*"]\n')
     shipped = (platform_plugins_dir() / "xpulse" / "plugin.yaml").read_text(encoding="utf-8")
     assert not said(shipped)  # ce que le paquet livre est bon
+
+
+def _host_with_xpulse(tmp_path, pulse: str, auth: str) -> list[str]:
+    """Les avertissements sur un hôte dont les manifestes de xpulse et d'`auth` ont été gardés ; aucun n'est réécrit."""
+    from xcore_doctype.cli import diagnose
+
+    (tmp_path / "integration.yaml").write_text("plugins:\n  directory: ./app\n", encoding="utf-8")
+    kept = {"xpulse": pulse, "auth": auth}
+    for name, text in kept.items():
+        (tmp_path / "app" / name).mkdir(parents=True, exist_ok=True)
+        (tmp_path / "app" / name / "plugin.yaml").write_text(text, encoding="utf-8")
+    found = [f.message for f in diagnose(tmp_path / "integration.yaml", tmp_path / "app") if f.level == "warn"]
+    assert all((tmp_path / "app" / name / "plugin.yaml").read_text(encoding="utf-8") == text for name, text in kept.items())
+    return found
+
+
+def test_diagnose_warns_when_the_installed_xpulse_gives_its_grants_to_no_role(tmp_path):
+    """Un manifeste gardé d'avant ne donne les droits d'organisation à personne : son propriétaire reçoit 403 sans explication."""
+    shipped = (platform_plugins_dir() / "xpulse" / "plugin.yaml").read_text(encoding="utf-8")
+    auth = 'allowed_callers: ["*"]\n'
+    assert not any("default_roles" in m for m in _host_with_xpulse(tmp_path, shipped, auth))
+    before = shipped.replace("      default_roles: [tenant_admin]\n", "")
+    [said] = [m for m in _host_with_xpulse(tmp_path, before, auth) if "default_roles: [tenant_admin]" in m]
+    assert "xpulse:tenant:publish ni xpulse:tenant:broadcast" in said
+    one = shipped.replace("      default_roles: [tenant_admin]\n", "", 1)
+    [said] = [m for m in _host_with_xpulse(tmp_path, one, auth) if "default_roles: [tenant_admin]" in m]
+    assert "tenant:publish" in said and "tenant:broadcast" not in said
+
+
+def test_diagnose_warns_when_auth_does_not_let_xpulse_read_the_directory(tmp_path):
+    shipped = (platform_plugins_dir() / "xpulse" / "plugin.yaml").read_text(encoding="utf-8")
+
+    def said(auth: str) -> bool:
+        return any("Ajoutez xpulse" in m and "503" in m for m in _host_with_xpulse(tmp_path, shipped, auth))
+
+    assert said("name: auth\n") and said('allowed_callers: ["xcore-doctype", "iam"]\n')
+    assert not said('allowed_callers: ["xcore-doctype", "xpulse"]\n') and not said('allowed_callers: ["*"]\n')

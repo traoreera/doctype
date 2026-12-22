@@ -23,7 +23,7 @@ import sys
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Literal, Sequence
+from typing import Any, Literal, Mapping, Sequence
 
 import yaml
 
@@ -116,6 +116,44 @@ def tenancy_findings(tenancy: dict, engine_claim: str) -> list[Finding]:
     return out
 
 
+XPULSE_TENANT_GRANTS = ("xpulse:tenant:publish", "xpulse:tenant:broadcast")
+
+
+def _allowed_callers(manifest: Mapping[str, Any]) -> list[str]:
+    callers = manifest.get("allowed_callers")
+    return [callers] if isinstance(callers, str) else [str(c) for c in callers or []]
+
+
+def _xpulse_findings(app_dir: Path) -> list[Finding]:
+    """Ce qu'un `plugin.yaml` gardé d'une version précédente ferme dans xpulse. On le dit, sans réécrire le fichier de l'opérateur."""
+    pulse, auth = app_dir / "xpulse" / "plugin.yaml", app_dir / "auth" / "plugin.yaml"
+    if not pulse.is_file():
+        return []
+    try:
+        manifest = _load_yaml(pulse)
+    except (OSError, ValueError, yaml.YAMLError):
+        manifest = {}
+    out = []
+    if not _allowed_callers(manifest):  # avant le 5 nov. ; xcore répond alors `ipc_denied` à tout module (docs/guide.md §3.7)
+        out.append(Finding("warn", f"{pulse} n'a pas d'allowed_callers : xcore refusera (ipc_denied) les appels des modules à xpulse.publish "
+                                   "et xpulse.broadcast. Ajoutez allowed_callers: [\"*\"] (ou les noms des plugins permis)"))
+    rbac = manifest.get("rbac")
+    grants = rbac.get("grants") if isinstance(rbac, dict) else None
+    given = {g.get("name") for g in grants or [] if isinstance(g, dict) and g.get("default_roles")}
+    if missing := [g for g in XPULSE_TENANT_GRANTS if g not in given]:  # avant le 22 déc. : aucun rôle ne portait ces droits
+        out.append(Finding("warn", f"{pulse} ne donne {' ni '.join(missing)} à aucun rôle : le propriétaire d'une organisation ne peut pas y "
+                                   "envoyer de message en direct (403). Ajoutez default_roles: [tenant_admin] sous ces droits"))
+    if auth.is_file():
+        try:
+            callers = _allowed_callers(_load_yaml(auth))
+        except (OSError, ValueError, yaml.YAMLError):
+            return out  # illisible : xcore le dira lui-même au démarrage
+        if "*" not in callers and "xpulse" not in callers:
+            out.append(Finding("warn", f"{auth} ne nomme pas xpulse dans allowed_callers : un message en direct à un membre répondra 503, faute "
+                                       "de pouvoir vérifier qu'il est de l'organisation. Ajoutez xpulse à cette liste"))
+    return out
+
+
 def diagnose(config_path: Path, plugins_dir: Path | None = None) -> list[Finding]:
     """Ce qui, dans l'instance, empêcherait xcore-doctype de fonctionner (CLAUDE.md : « xcore integration facts »)."""
     try:
@@ -190,17 +228,7 @@ def diagnose(config_path: Path, plugins_dir: Path | None = None) -> list[Finding
                 engine_claim = str((manifest_data.get("doctype") or {}).get("tenant_claim") or "tenant_id")
                 out.extend(tenancy_findings(tenancy, engine_claim))
 
-    # xpulse : un manifeste installé avant le 5 nov. n'a pas `allowed_callers` (gardé par `install`) ; xcore refuse alors `ipc_denied` à
-    # tout module qui publie un message temps réel (`xpulse.publish`, docs/guide.md §3.7). On le dit, sans réécrire le fichier.
-    pulse = app_dir / "xpulse" / "plugin.yaml"
-    if pulse.is_file():
-        try:
-            callers = _load_yaml(pulse).get("allowed_callers")
-        except (OSError, ValueError, yaml.YAMLError):
-            callers = None
-        if not callers:
-            out.append(Finding("warn", f"{pulse} n'a pas d'allowed_callers : xcore refusera (ipc_denied) les appels des modules à xpulse.publish "
-                                       "et xpulse.broadcast. Ajoutez allowed_callers: [\"*\"] (ou les noms des plugins permis)"))
+    out.extend(_xpulse_findings(app_dir))
 
     # Le Desk se connecte à un plugin d'authentification : sans lui, l'adresse de connexion répond 404. On ne peut pas deviner le rôle d'un
     # plugin arbitraire ; on signale l'absence du nom conventionnel `auth` (xauth, `app/auth`) quand le Desk attend une connexion.

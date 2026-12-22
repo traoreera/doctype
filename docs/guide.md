@@ -730,7 +730,8 @@ Un appel fait pour une organisation (depuis une requête, un hook, une tâche) n
 Par HTTP, qui administre une organisation (grants `xpulse:tenant:publish|broadcast`) écrit en direct à un de ses membres
 (`POST <prefix>/xpulse/tenant/publish` `{user_id, text}`, jamais sur un canal de diffusion) ou à tous (`/tenant/broadcast`). Le premier lit
 l'annuaire d'xauth : `xpulse` doit figurer dans les `allowed_callers` d'`auth`, sinon 503. Un xpulse déjà installé garde son `plugin.yaml` :
-ajoutez-y `default_roles: [tenant_admin]` sous ces deux grants pour que les propriétaires d'organisation les reçoivent.
+ajoutez-y `default_roles: [tenant_admin]` sous ces deux grants pour que les propriétaires d'organisation les reçoivent
+(`xcore-doctype install` et `doctor` signalent les deux oublis, sans toucher à vos fichiers).
 
 **Sans `event_type`, le Desk affiche le texte lui-même** : une alerte à l'écran (« Message pour vous », « Message à toute
 l'organisation »), sans extension à écrire. Elle n'est gardée nulle part : pour ce qui doit rester, faites sonner la cloche. Avec un
