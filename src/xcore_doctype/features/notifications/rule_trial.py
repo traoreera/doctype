@@ -13,20 +13,12 @@ from typing import TYPE_CHECKING, Any, Mapping
 
 from xcore_doctype.core.errors import NotFound, PermissionDenied, ValidationFailed
 from xcore_doctype.features.notifications.notification_rules import (
-    CHANNELS, EVENTS, RULE_DOCTYPE, DocEvent, NotificationRules, Recipients, _link, refusal, rule_faults,
+    CHANNELS, EVENTS, RULE_DOCTYPE, DocEvent, NotificationRules, Recipients, _link, may_write_rules, refusal, rule_faults,
 )
 from xcore_doctype.security.context import RequestContext
-from xcore_doctype.security.permissions import scope_for
 
 if TYPE_CHECKING:
     from xcore_doctype.document import DocumentService
-
-
-def _may_write_rules(documents: "DocumentService", ctx: RequestContext) -> bool:
-    if not documents._registry.has(RULE_DOCTYPE):
-        return False
-    definition = documents._registry.get(RULE_DOCTYPE).definition
-    return any(scope_for(definition, ctx, action).granted for action in ("create", "write"))
 
 
 async def choices(rules: NotificationRules, ctx: RequestContext) -> dict[str, Any]:
@@ -37,7 +29,7 @@ async def choices(rules: NotificationRules, ctx: RequestContext) -> dict[str, An
         "channels": [{"name": c["name"], "label": c["label"]} for c in (rules._channels.describe() if rules._channels is not None else [])],
         "email": {"available": reason is None, "reason": reason},
         "desk_url": rules._desk_url is not None,
-        "can_message": _may_write_rules(rules._docs, ctx),
+        "can_message": may_write_rules(rules._docs, ctx),
     }
 
 
@@ -48,7 +40,7 @@ async def try_rule(rules: NotificationRules, ctx: RequestContext, data: Any, *, 
     documents = rules._docs
     if not documents._registry.has(RULE_DOCTYPE):
         raise NotFound("doctype_not_found", f"{RULE_DOCTYPE} : DocType inconnu")
-    if not _may_write_rules(documents, ctx):
+    if not may_write_rules(documents, ctx):
         raise PermissionDenied()
     if name is not None and (not isinstance(name, str) or not name):
         raise ValidationFailed("`name` doit être le nom d'un document")

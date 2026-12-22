@@ -421,6 +421,14 @@ def make_rule_name_hook(documents: "DocumentService") -> Callable[["HookEvent"],
 # ── Évaluation ──────────────────────────────────────────────────────────────────────────────────
 
 
+def may_write_rules(documents: "DocumentService", ctx: RequestContext) -> bool:
+    """Peut-il écrire une règle ? C'est aussi le droit d'écrire à un membre sans citer de document : une règle fait déjà sonner n'importe qui."""
+    if not documents._registry.has(RULE_DOCTYPE):
+        return False  # le plugin `system` n'est pas chargé : personne ne tient ce droit
+    definition = documents._registry.get(RULE_DOCTYPE).definition
+    return any(scope_for(definition, ctx, action).granted for action in ("create", "write"))
+
+
 class NotificationRules:
     """L'évaluateur : posé sur `DocumentService.notifications` par le plugin. Sans le plugin `system` (pas de DocType de règle), il ne fait rien."""
 

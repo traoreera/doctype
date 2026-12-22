@@ -29,7 +29,7 @@ from xcore_doctype.document import DocumentService
 from xcore_doctype.core.errors import DoctypeError, NotFound, PermissionDenied, ValidationFailed
 from xcore_doctype.features.files.file_service import FileService
 from xcore_doctype.features.files.files import ATTACHMENT_FIELD
-from xcore_doctype.features.notifications.notification_rules import RULE_DOCTYPE
+from xcore_doctype.features.notifications.notification_rules import may_write_rules
 from xcore_doctype.features.notifications.notifier import MESSAGE, NoNotifier, Notifier
 from xcore_doctype.security.permissions import Scope, scope_for, stored_kind
 from xcore_doctype.store.query import StoredDoc
@@ -482,10 +482,8 @@ class CollaborationService:
             )
 
     def can_message(self, ctx: RequestContext) -> bool:
-        """Peut-il écrire à un membre SANS document ? Le droit d'écrire une règle de notification : il peut déjà faire sonner n'importe qui."""
-        if not self._docs._registry.has(RULE_DOCTYPE):
-            return False  # le plugin `system` n'est pas chargé : personne ne tient ce droit
-        return scope_for(self._docs._registry.get(RULE_DOCTYPE).definition, ctx, "write").granted
+        """Peut-il écrire à un membre SANS document ? (`/notification-choices` répond par la même règle.)"""
+        return may_write_rules(self._docs, ctx)
 
     async def notify(self, ctx: RequestContext, *, users: Any, message: Any, title: Any = None, doctype: Any = None, name: Any = None) -> dict[str, Any]:
         """Écrire à des membres (`users` : identifiants ou e-mails) : la cloche, le temps réel et les canaux qui écoutent tout, comme une mention.
