@@ -91,8 +91,11 @@ def _automation_template_fields(value: str) -> list[str] | None:
     return [match.group(1)[4:] for match in _AUTOMATION_TEMPLATE.finditer(value) if match.group(1).startswith("doc.")]
 
 
-def check_automations(defn: "DocTypeDef") -> None:
-    """Chaque règle ne cite que des champs qui existent, du bon type, et que tout lecteur du document peut voir (jamais un champ réservé)."""
+def check_automations(defn: "DocTypeDef", *, stored: bool = False) -> None:
+    """Chaque règle ne cite que des champs qui existent, du bon type, et que tout lecteur du document peut voir (jamais un champ réservé).
+
+    `stored` : la définition vient de la base d'une organisation. La VALEUR d'un `set` a été jugée à l'enregistrement et ne l'est plus à la
+    relecture : la refuser là fermerait tous les documents de l'organisation, pour une règle qui échoue seule, après le commit."""
     if not defn.automations:
         return
     if defn.istable or defn.source is not None:
@@ -106,7 +109,7 @@ def check_automations(defn: "DocTypeDef") -> None:
             _check_when(automation, by_name)
         for action in automation.do:
             if isinstance(action, AutomationSet):
-                _check_set(automation, action, by_name)
+                _check_set(automation, action, by_name, judge_values=not stored)
             else:
                 _check_recipient(automation, action, by_name)
                 _check_texts(automation, action, by_name)
@@ -126,7 +129,7 @@ def _check_when(automation: AutomationDef, by_name: Mapping[str, FieldDef]) -> N
             raise ValueError(f"automations.{automation.name}.when: {fieldname!r} est réservé en lecture")
 
 
-def _check_set(automation: AutomationDef, action: AutomationSet, by_name: Mapping[str, FieldDef]) -> None:
+def _check_set(automation: AutomationDef, action: AutomationSet, by_name: Mapping[str, FieldDef], *, judge_values: bool) -> None:
     """Une valeur que l'écriture refuserait ferait échouer l'action à CHAQUE document, avec le journal pour seule trace : c'est donc le
     contrôle même des écritures qui la juge ici, et sa raison qu'on rapporte."""
     from xcore_doctype.core.builder import checked_value, resting_value, same_value  # import tardif : `builder` lit ce paquet
@@ -141,6 +144,8 @@ def _check_set(automation: AutomationDef, action: AutomationSet, by_name: Mappin
             raise ValueError(f"automations.{automation.name}.set: type {field.fieldtype} refusé pour {fieldname!r}")
         if "cancel" in automation.on or ("submit" in automation.on and not field.allow_on_submit):
             raise ValueError(f"automations.{automation.name}.set: {fieldname!r} est figé pour l'un des événements")
+        if not judge_values:
+            continue
         if field.fieldtype == "Select" and value not in (field.options or []):
             raise ValueError(f"automations.{automation.name}.set: valeur {value!r} absente des options de {fieldname!r}")
         try:

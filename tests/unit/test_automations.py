@@ -212,14 +212,11 @@ def one_field(extra, value, *, kind="Text", others=None):
     }
 
 
-async def run_unchecked(documents, monkeypatch, raw, data=None):
+async def run_unchecked(documents, raw, data=None):
     """Ce que l'automatisation FAIT de cette valeur quand le chargement ne la juge pas : le document après elle, et ce qu'elle a journalisé."""
-    with monkeypatch.context() as m:
-        m.setattr("xcore_doctype.core.schema.automations._check_set", lambda *args: None)
-        defn = parse_definition(raw)
-        registry = documents._registry
-        registry.register(parse_definition({"schema_version": 1, "name": "Client", "module": "helpdesk", "naming": "prompt", "fields": [{"fieldname": "x", "fieldtype": "Text"}]}))
-        registry.register(defn)
+    registry = documents._registry
+    registry.register(parse_definition({"schema_version": 1, "name": "Client", "module": "helpdesk", "naming": "prompt", "fields": [{"fieldname": "x", "fieldtype": "Text"}]}))
+    registry.register(parse_definition(raw, stored=True))
     failures = []
 
     class Journal(Log):
@@ -248,11 +245,11 @@ def load_refusal(raw):
     pytest.param(kind, value, accepted, id=f"{kind}-{value!r:.24}")
     for kind, (_, good, bad) in VALUES.items() for values, accepted in ((good, True), (bad, False)) for value in values
 ])
-async def test_the_load_refuses_exactly_what_the_write_refuses(env, monkeypatch, kind, value, accepted):
+async def test_the_load_refuses_exactly_what_the_write_refuses(env, kind, value, accepted):
     """Le verdict du chargement contre l'automatisation VRAIMENT lancée : une valeur acceptée ici et refusée là échouait à chaque document
     (« 3600 » en texte sur une durée passait, 3600 non) ; l'inverse interdirait une règle qui marche."""
     raw = one_field(VALUES[kind][0], value, kind=kind.split()[0])
-    data, failures = await run_unchecked(env[0], monkeypatch, raw)
+    data, failures = await run_unchecked(env[0], raw)
     assert (not failures) == accepted, failures
     if accepted:
         assert "it" in data
@@ -274,10 +271,10 @@ def test_the_refusal_of_a_value_gives_the_reason_of_its_field(kind, value, reaso
     # Déjà là : rien ne change, l'écriture passe et pose les AUTRES valeurs de l'action. Refuser casserait une règle qui marche.
     ("Boolean", {}, False, True), ("Text", {"default": "x"}, "x", True), ("Decimal", {"decimals": 2, "default": "1"}, "1.0", True),
 ], ids=str)
-async def test_a_read_only_field_is_refused_when_the_rule_would_change_it(env, monkeypatch, kind, extra, value, works):
+async def test_a_read_only_field_is_refused_when_the_rule_would_change_it(env, kind, extra, value, works):
     """Une automatisation écrit par la porte des clients : elle ne CHANGE jamais un champ en lecture seule, et toute l'action échoue avec lui."""
     raw = one_field({"read_only": True, **extra}, value, kind=kind, others={"title": "posé"})
-    data, failures = await run_unchecked(env[0], monkeypatch, raw)
+    data, failures = await run_unchecked(env[0], raw)
     assert (not failures and data["title"] == "posé") == works
     refusal = load_refusal(raw)
     assert (refusal is None) == works

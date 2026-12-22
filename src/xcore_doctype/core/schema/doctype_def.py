@@ -11,6 +11,7 @@ from pydantic import (
     StrictBool,
     StringConstraints,
     ValidationError,
+    ValidationInfo,
     model_validator,
 )
 from pydantic import Field as PydanticField
@@ -204,13 +205,13 @@ class DocTypeDef(BaseModel):
         return self
 
     @model_validator(mode="after")
-    def _property_rules(self) -> "DocTypeDef":
+    def _property_rules(self, info: ValidationInfo) -> "DocTypeDef":
         """Les propriétés de champ et de DocType ajoutées au palier 70 % : ce qu'elles exigent de leur voisinage, vérifié au chargement (jamais découvert à la première saisie).
 
         Une famille de règles par module ; l'ORDRE des appels compte, la première règle violée est le message que lit l'auteur du YAML."""
         check_field_properties(self)
         check_workflow(self)
-        check_automations(self)
+        check_automations(self, stored=bool((info.context or {}).get("stored")))
         if "max_versions" in self.model_fields_set and not self.track_changes:
             raise ValueError("max_versions: exige `track_changes: true` (sans historique, rien à purger)")
         check_naming(self)
@@ -480,12 +481,14 @@ class DocTypeDef(BaseModel):
         return {f.fieldname: f for f in self.fields}
 
 
-def parse_definition(raw: Any, *, source: str = "<définition>") -> DocTypeDef:
-    """Valide une définition brute (dict issu de YAML/JSON) ou lève `InvalidDefinition`."""
+def parse_definition(raw: Any, *, source: str = "<définition>", stored: bool = False) -> DocTypeDef:
+    """Valide une définition brute (dict issu de YAML/JSON) ou lève `InvalidDefinition`.
+
+    `stored` : elle a déjà été acceptée et vit dans la base d'une organisation (voir `check_automations`)."""
     if not isinstance(raw, dict):
         raise InvalidDefinition(f"{source}: la définition doit être un objet")
     try:
-        return DocTypeDef.model_validate(raw)
+        return DocTypeDef.model_validate(raw, context={"stored": stored})
     except ValidationError as e:
         lines = []
         for err in e.errors(include_url=False, include_input=False):

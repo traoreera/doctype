@@ -132,7 +132,7 @@ class DocumentService(_Meta, _Virtual, _Crud, _Trash, _Lifecycle, _Values, _Link
                 config = item.get("config")
                 raw = config.get("definition") if isinstance(config, Mapping) else None
                 source = f"organisation {ctx.tenant_id}:{item['target']}"
-                definition = parse_definition(raw, source=source)
+                definition = parse_definition(raw, source=source, stored=True)
                 if definition.name != item["target"]:
                     raise InvalidDefinition(f"{source}: le nom du DocType ne correspond pas à sa clé")
                 if definition.source is not None or definition.hooks.all_refs():
