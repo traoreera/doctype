@@ -107,6 +107,9 @@ from xcore_doctype.api.actions._base import (
 )
 
 
+BOOTED = "xcore.plugins.booted"  # l'hôte a chargé tous ses plugins
+
+
 class Plugin(_MetaActions, _DocActions, _TagActions, _ShareActions, _ViewActions, _TrashActions, _PrintActions, _OverrideActions, _FlowNodeActions, _BackupActions, _NotificationRuleActions, _MiscActions, AutoDispatchMixin, TrustedBase):
     registry: DocTypeRegistry | None = None
     hook_registry: HookRegistry | None = None
@@ -117,6 +120,7 @@ class Plugin(_MetaActions, _DocActions, _TagActions, _ShareActions, _ViewActions
     printer: PrintService | None = None
     jobs: JobService | None = None
     index_keeper: IndexKeeper | None = None
+    _booted: Any = None
     backups: BackupService | None = None
     api_keys: ApiKeyService | None = None
     channels: ChannelRegistry | None = None
@@ -352,7 +356,9 @@ class Plugin(_MetaActions, _DocActions, _TagActions, _ShareActions, _ViewActions
         self.grant_catalog = catalog
         self.ctx.services[GRANTS_SERVICE] = catalog
         # Les index que les DocTypes déclarent (`indexes:`) : posés en tâche de fond après chaque chargement, jamais pendant (indexes.py).
-        self.index_keeper = IndexKeeper(db, dialect, lambda: [registry.get(n).definition for n in registry.names()], self.logger, rls=rls)
+        self.index_keeper = IndexKeeper(db, dialect, lambda: [registry.get(n).definition for n in registry.names()], self.logger, rls=rls, hold=30.0)
+        self._booted = self.index_keeper.booted  # une seule référence : `unsubscribe` compare par identité, et chaque accès à une méthode en crée une
+        self.ctx.events.subscribe(BOOTED, self._booted)
         self.documents.on_types = self.index_keeper.request
         self.index_keeper.request()
         # ...et y apportent leurs propres DocTypes (module == leur nom, voir registry.DocTypeChannel).
@@ -514,6 +520,8 @@ class Plugin(_MetaActions, _DocActions, _TagActions, _ShareActions, _ViewActions
         unregister_api_key_resolver()
         self.api_keys = None
         if self.index_keeper is not None:
+            self.ctx.events.unsubscribe(BOOTED, self._booted)
+            self._booted = None
             await self.index_keeper.close()
             self.index_keeper = None
         if self.jobs is not None:

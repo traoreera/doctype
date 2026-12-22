@@ -279,6 +279,23 @@ async def test_a_pass_that_fails_whole_is_logged_and_done_again(db, tables, monk
     assert [m for m, _ in log.warnings] == ["document indexes not checked"] and len(mine(await names(db), compiled())) == 2
 
 
+async def test_nothing_is_created_while_the_host_is_still_loading_its_plugins(db, tables):
+    """Vu sur une vraie base : la pose tenait SQLite pendant la migration d'un autre plugin, qui ne se chargeait pas."""
+    t = compiled()
+    k = IndexKeeper(db, db.engine.dialect.name, lambda: [t.definition], delay=0, hold=60)
+    for _ in range(3):  # trois plugins apportent leurs types
+        k.request()
+        await asyncio.sleep(0.05)
+    assert not mine(await names(db), t)
+    await k.booted()
+    await asyncio.wait_for(k.settled(), 10)
+    assert len(mine(await names(db), t)) == 2
+    k = IndexKeeper(db, db.engine.dialect.name, lambda: [compiled(indexes=[]).definition], delay=0, hold=0.1)
+    k.request()  # le moteur seul se recharge : rien n'annoncera la fin, le calme suffit
+    await asyncio.wait_for(k.settled(), 10)
+    assert not mine(await names(db), t)
+
+
 async def test_closing_stops_the_pass_and_waits_for_its_end(db, tables, monkeypatch):
     k = IndexKeeper(db, db.engine.dialect.name, lambda: [], delay=0)
     started, ended = asyncio.Event(), []

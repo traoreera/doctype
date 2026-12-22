@@ -116,12 +116,13 @@ class IndexKeeper:
 
     def __init__(
         self, db: Any, dialect: str, types: Callable[[], Iterable[DocTypeDef]], logger: Any = None, *,
-        rls: bool = False, delay: float = 1.0, retry: float = 30.0,
+        rls: bool = False, delay: float = 1.0, retry: float = 30.0, hold: float = 0.0,
     ) -> None:  # fmt: skip
         self._db, self._dialect, self._types, self._log, self._rls, self._delay, self._retry = db, dialect, types, logger, rls, delay, retry
         self._task: asyncio.Task[None] | None = None
         self._asked = asyncio.Event()
         self._closed = False
+        self._hold, self._booted = hold, not hold
         self._unfinished = False
 
     def request(self) -> None:
@@ -132,6 +133,11 @@ class IndexKeeper:
             self._task = asyncio.get_running_loop().create_task(self._run())
         except RuntimeError:
             return  # hors boucle (outil en ligne de commande, test synchrone) : pas de base à accorder
+
+    async def booted(self, _event: Any = None) -> None:
+        """L'hôte a fini de charger ses plugins (`xcore.plugins.booted`)."""
+        self._booted = True
+        self._asked.set()
 
     async def settled(self) -> None:
         while self._task is not None and not self._task.done():
@@ -144,6 +150,14 @@ class IndexKeeper:
             await asyncio.wait([self._task])
 
     async def _run(self) -> None:
+        # Pendant le démarrage, d'autres plugins migrent LEURS tables : un index en cours de pose tient la base (SQLite n'a qu'un écrivain), leur
+        # migration renonce et ils ne se chargent pas. On attend que l'hôte ait fini ; au rechargement de ce seul plugin, rien ne l'annonce : le calme.
+        while not self._booted:
+            self._asked.clear()
+            try:
+                await asyncio.wait_for(self._asked.wait(), self._hold)
+            except TimeoutError:
+                self._booted = True
         tries = 0
         while True:
             self._asked.clear()
