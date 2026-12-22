@@ -448,6 +448,7 @@ Le contrat complet, porte par porte, et ses limites : `process/champs-reserves.m
 | `doctype_jobs` | **tâches de fond avec reprise, et tâches récurrentes** (`daily_at=`, `every=`) : `register(plugin, tâche, coroutine)` puis `await jobs.enqueue(tenant, "<plugin>.<tâche>", payload, key=…)`, voir ci-dessous |
 | `doctype_documents` | **lire** en contexte système, nommé par sa raison : `system(tenant, raison).list(…) / .get(…) / .find(…) / .sum(…)` |
 | `doctype_sources` | brancher une source externe pour un DocType virtuel (`source: <nom>`) |
+| `doctype_notifier` | **prévenir quelqu'un** (sa cloche) : `await notifier.notify(tenant, [id ou e-mail], title=…, message=…, link=…)`, voir §3.6 |
 | `doctype_channels` | déclarer un **canal de notification** (WhatsApp, SMS…) : `register(plugin, nom, coroutine, listen_all=…)`, voir §3.6 |
 
 Méthodes du *writer* : `get`, `list`, `create`, `update`, `submit`, `cancel`, `amend`, `transition`, `delete`, et `ensure(doctype,
@@ -644,7 +645,25 @@ setup(desk) {
 sortir (`..`, `//`, une URL complète) est refusé avant tout envoi. Pour lire ou écrire des documents depuis l'extension, `api` (le
 client du moteur) suffit ; une route n'est utile que pour ce que l'API ne fait pas (un service externe, une action IPC, un calcul).
 
-### 3.6 Les canaux de notification : WhatsApp, SMS, Slack…
+### 3.6 Prévenir quelqu'un, et les canaux de notification (WhatsApp, SMS, Slack…)
+
+Deux façons de prévenir un membre depuis un plugin, selon ce qui doit rester :
+
+| | Ce que voit le destinataire | Quand |
+|---|---|---|
+| `doctype_notifier` | une notification **durable** : dans sa cloche jusqu'à ce qu'il la lise, même s'il était absent ; elle passe aussi aux canaux `listen_all` | « votre export est prêt », « la paie est à valider » |
+| `xpulse.publish` (§3.7) | un message **éphémère**, en direct dans un Desk ouvert ; rien dans la cloche | une progression, « Koné vous écrit », un signal à une extension |
+
+```python
+notifier = self.get_service("doctype_notifier")
+prevenus = await notifier.notify(tenant, ["rita@acme.test", user_id], title="Votre export est prêt", link="#/app/Export/EXP-1")
+```
+
+`tenant` vient du contexte (`docs.context.tenant_id`), jamais du corps d'une requête : seuls SES membres reçoivent, un inconnu est ignoré.
+Rien ne lève ; le nombre rendu dit combien de personnes ont été prévenues (0 : la cloche n'a pas sonné). Aucun droit n'est vérifié : c'est
+le code du plugin qui parle. Quand c'est un UTILISATEUR qui écrit, passez par `POST <prefix>/xcore-doctype/notify` (ou l'action
+`doc.notify`) : `{users, message, title?, doctype?, name?}`. Il faut lire le document cité (ou, sans document, pouvoir écrire une règle de
+notification), le serveur signe du nom de l'expéditeur, et une cloche qui n'a pas sonné répond 502 `notification_not_sent`.
 
 Le moteur prévient les gens par la cloche (xauth) et l'e-mail. Un plugin y ajoute **son** canal par le service `doctype_channels` :
 
@@ -666,13 +685,13 @@ class Plugin(AutoDispatchMixin, TrustedBase):
 ```
 
 Ce que reçoit `envoyer` (une `Notification`, gelée) : `tenant_id`, `user_ids`, `title`, `message`, `link` (`#/app/<type>/<nom>`),
-`kind` (`RULE`, `ASSIGNMENT`, `MENTION`, `SHARE`), `emails` (les adresses que l'annuaire connaît), `doctype` et `name` (le document
+`kind` (`RULE`, `ASSIGNMENT`, `MENTION`, `SHARE`, `MESSAGE`), `emails` (les adresses que l'annuaire connaît), `doctype` et `name` (le document
 concerné, s'il y en a un), `rule` (le nom de la règle). **Jamais le contenu du document** : s'il vous le faut, relisez-le par
 `doctype_documents.system(n.tenant_id, "whatsapp").get(n.doctype, n.name)`.
 
 Deux façons de recevoir :
 
-- **`listen_all=True`** : tout ce qui fait sonner la cloche (assignations, @mentions, partages, règles au canal « Cloche »), juste après elle ;
+- **`listen_all=True`** : tout ce qui fait sonner la cloche (assignations, @mentions, partages, messages, règles au canal « Cloche »), juste après elle ;
 - **une règle qui nomme le canal** : dans Paramètres › Général › Règles de notification, le champ « Canal d'un plugin » (`whatsapp`) ;
   le canal « Canal du plugin seul » n'envoie QUE là (ni cloche, ni e-mail). Un nom qu'aucun plugin chargé ne fournit est refusé à
   l'enregistrement de la règle, avec la liste de ceux qui existent ; un plugin déchargé depuis est journalisé, la cloche part quand même.
@@ -704,6 +723,11 @@ avant garde son manifeste et répond `ipc_denied` : `xcore-doctype install` le s
 ils appartiennent au moteur). `data` : un objet JSON de 8 Ko au plus, sans les clés d'enveloppe (`user_id`, `tenant_id`, `event_type`,
 `text`, `channel`). Le texte est échappé par xpulse ; `data` ne l'est pas : affichez-le comme du TEXTE (Vue le fait), jamais en HTML.
 Un message à l'organisation est vu par TOUS ses membres : n'y mettez rien qu'un membre sans droit ne doive voir.
+
+Par HTTP, qui administre une organisation (grants `xpulse:tenant:publish|broadcast`) écrit en direct à un de ses membres
+(`POST <prefix>/xpulse/tenant/publish` `{user_id, text}`, jamais sur un canal de diffusion) ou à tous (`/tenant/broadcast`). Le premier lit
+l'annuaire d'xauth : `xpulse` doit figurer dans les `allowed_callers` d'`auth`, sinon 503. Un xpulse déjà installé garde son `plugin.yaml` :
+ajoutez-y `default_roles: [tenant_admin]` sous ces deux grants pour que les propriétaires d'organisation les reçoivent.
 
 L'extension écoute par `desk.realtime` :
 
