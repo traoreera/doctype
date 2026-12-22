@@ -435,6 +435,33 @@ describe('la page d’un type : une ouverture dépassée ne touche plus la page'
   })
 })
 
+describe('la page d’un type : revenir au tableau de bord d’origine', () => {
+  it('efface l’habillage du type sur lequel la question a été posée, même si l’on a changé de type avant de confirmer', async () => {
+    const { ConfirmationEventBus } = await import('primevue')
+    const questions: { accept?: () => void }[] = []
+    const on = (o: { accept?: () => void }) => questions.push(o)
+    ConfirmationEventBus.on('confirm', on as never)
+    const removeDashboardOverride = vi.fn(async () => {})
+    const { w, router } = await open('/app/Order?view=dashboard', { Task: TASK, Order: ORDER }, { removeDashboardOverride, doctypes: async () => [] })
+    await router.push('/app/Task?view=dashboard') // les deux définitions sont maintenant en cache : le passage de l'une à l'autre est immédiat
+    await flushPromises()
+    await w.find('[data-testid="dashboard-edit"]').trigger('click')
+    await flushPromises()
+    await w.find('[data-testid="editor-reset"]').trigger('click')
+    await flushPromises()
+    expect(questions).toHaveLength(1)
+
+    await router.push('/app/Order?view=dashboard')
+    await flushPromises()
+    questions[0]!.accept!()
+    await flushPromises()
+    ConfirmationEventBus.off('confirm', on as never)
+    expect(removeDashboardOverride).toHaveBeenCalledTimes(1)
+    expect(removeDashboardOverride).toHaveBeenCalledWith('Task', 'user')
+    w.unmount()
+  })
+})
+
 describe('un DocType virtuel (source externe : xauth…)', () => {
   const VIRTUAL: DocTypeMeta = { ...PLAIN, name: 'Permission', title_field: 'customer_name', virtual: true, source: 'xauth', track_changes: false }
 
