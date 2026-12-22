@@ -62,3 +62,19 @@ def test_the_workflow_runs_every_part_it_announces():
     # Ce que les parts sautent a son propre job : sinon plus personne ne le lance.
     assert job["env"]["XCORE_DOCTYPE_SKIP_E2E"] == "1" and "tests/e2e" in str(ci["jobs"]["browser"]["steps"])
     assert job["env"]["XCORE_DOCTYPE_SKIP_DELIVERY"] == "1" and "tests/delivery" in str(ci["jobs"]["wheel"]["steps"])
+
+
+def test_the_real_auth_module_is_the_pinned_one_when_no_working_copy_exists():
+    """La CI n'a pas `app/auth` : elle doit démarrer le sous-module, sinon les tests du vrai xauth sautent tous et l'épingle n'est éprouvée par personne."""
+    from tests.support import XAUTH_DIR
+
+    work, pinned = ROOT / "app" / "auth", ROOT / "vendor" / "auth"
+    if (work / "plugin.yaml").is_file():
+        assert XAUTH_DIR == work  # le poste de développement : ce qu'on y fait tourner
+    elif (pinned / "plugin.yaml").is_file():
+        assert XAUTH_DIR == pinned
+    else:
+        pytest.skip("ni app/auth ni le sous-module vendor/auth")
+    steps = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))["jobs"]
+    for job in ("test", "browser"):  # le sous-module doit être récupéré là où ces tests tournent
+        assert any(step.get("with", {}).get("submodules") == "recursive" for step in steps[job]["steps"]), job

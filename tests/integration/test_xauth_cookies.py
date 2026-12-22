@@ -15,7 +15,7 @@ from tests.integration.conftest import XAUTH_ADMIN, boot_host
 from tests.integration.test_xauth_real import PLUGINS, RITA
 from tests.support import XAUTH_DIR
 
-pytestmark = pytest.mark.skipif(not XAUTH_DIR.is_dir(), reason="le vrai xauth (app/auth) est absent de ce poste")
+pytestmark = pytest.mark.skipif(not XAUTH_DIR.is_dir(), reason="le vrai xauth (app/auth, ou le sous-module vendor/auth) est absent de ce poste")
 
 
 def browser(h) -> httpx.AsyncClient:

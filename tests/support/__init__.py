@@ -16,8 +16,11 @@ DEV_AUTH_DIR = Path(__file__).resolve().parent / "dev-auth"
 # `app/` n'est plus du dépôt (gitignoré, hôte de développement local). Les tests ne dépendent que de ce dossier.
 FIXTURES = Path(__file__).resolve().parent / "plugins"
 
-# Le VRAI xauth : sur le poste de développement (`app/auth`), hors dépôt. Sans lui, les tests qui le démarrent sautent.
-XAUTH_DIR = Path(__file__).resolve().parents[2] / "app" / "auth"
+# Le VRAI xauth. Sur le poste de développement, la copie de travail `app/auth` (hors dépôt) ; sinon le sous-module `vendor/auth`, à la version
+# que le dépôt ÉPINGLE : c'est lui que la CI démarre. Avant le 23 déc. 2026 seul `app/auth` comptait, la CI sautait donc tous ces tests, et
+# l'épingle n'était éprouvée par personne. Sans l'un ni l'autre (sous-modules non récupérés), les tests qui le démarrent sautent.
+_ROOT = Path(__file__).resolve().parents[2]
+XAUTH_DIR = next((d for d in (_ROOT / "app" / "auth", _ROOT / "vendor" / "auth") if (d / "plugin.yaml").is_file()), _ROOT / "app" / "auth")
 
 _spec = importlib.util.spec_from_file_location("xdt_test_devauth", DEV_AUTH_DIR / "src" / "main.py")
 assert _spec is not None and _spec.loader is not None
