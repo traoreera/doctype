@@ -67,7 +67,8 @@ def build_lists_router(documents: DocumentService, settings: ContextSettings) ->
         filters: str | None = Query(None, description="filtres JSON appliqués à la recherche"),
         ctx: RequestContext = Depends(ctx_dep),
     ):
-        states = None if docstatus is None else [int(s) if s.strip().isdigit() else s for s in docstatus.split(",")]
+        # Tout ce qui n'est pas un état part tel quel : c'est le service qui le refuse (422). `isdigit()` laissait passer « ² » jusqu'à `int()`.
+        states = None if docstatus is None else [int(s) if s.strip() in ("0", "1", "2") else s for s in docstatus.split(",")]
         parsed = parse_filters(filters)
         return await guard(documents.search(ctx, doctype, q, limit=limit, docstatus=states, filters=parsed))
 

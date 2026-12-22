@@ -89,7 +89,8 @@ async def test_search_is_filtered_by_permissions_and_tenant(host):
 
 async def test_search_parameters_are_validated(host):
     t = host.token()
-    for params in ({"limit": 0}, {"limit": 51}, {"q": "x" * 101}, {"docstatus": "x"}, {"docstatus": "3"}, {"docstatus": ""}):
+    for params in ({"limit": 0}, {"limit": 51}, {"q": "x" * 101}, {"docstatus": "x"}, {"docstatus": "3"}, {"docstatus": ""},
+                   {"docstatus": "²"}, {"docstatus": "0,²"}, {"docstatus": "٠"}, {"docstatus": "9" * 5000}):  # « ² » : un chiffre pour `isdigit()`, pas pour `int()`
         assert (await host.http("GET", "/search/Customer", token=t, params=params)).status_code == 422, params
     assert (await host.http("GET", "/search/Nope", token=t)).status_code == 404
 
