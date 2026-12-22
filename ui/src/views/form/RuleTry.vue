@@ -14,7 +14,13 @@ import type { DocTypeMeta, RuleTryResult } from '@/lib/types'
  * Essayer une règle de notification avec ce qui est À L'ÉCRAN : qui serait prévenu, de quoi, et sinon pourquoi rien ne partirait. C'est le
  * serveur qui répond (la même évaluation que pour un vrai changement) ; le Desk ne devine rien. L'envoi d'essai ne va qu'à soi.
  */
-const props = defineProps<{ meta: DocTypeMeta; values: Values }>()
+const props = defineProps<{
+  meta: DocTypeMeta
+  values: Values
+  /** Par champ, ce qui n'est pas fini (une ligne de condition sans valeur) : `values` ne le dit pas, l'essai répondrait à côté. */
+  unfinished?: Record<string, string>
+}>()
+const emit = defineEmits<{ unfinished: [] }>()
 const { api } = useServices()
 
 const target = computed(() => (typeof props.values.document_type === 'string' ? props.values.document_type : ''))
@@ -40,13 +46,21 @@ watch([() => props.values, documentName], clear)
 /** Un refus en clair : chaque défaut sous le libellé du champ, comme sur la fiche. */
 function refusal(e: unknown): { title: string; lines: string[] } {
   if (!(e instanceof ApiError) || !e.details.length) return { title: describeError(e), lines: [] }
-  const label = (key?: string): string | undefined => props.meta.fields.find((f) => f.fieldname === key?.split('.')[0])?.label
-  return { title: t.ruleTry.refused, lines: e.details.filter((d) => d.msg).map((d) => (label(d.field) ? `${label(d.field)} : ${d.msg}` : d.msg!)) }
+  return { title: t.ruleTry.refused, lines: e.details.filter((d) => d.msg).map((d) => labelled(d.field, d.msg!)) }
+}
+function labelled(key: string | undefined, message: string): string {
+  const label = props.meta.fields.find((f) => f.fieldname === key?.split('.')[0])?.label
+  return label ? `${label} : ${message}` : message
 }
 
 async function ask(send: boolean): Promise<void> {
   if (busy.value || !target.value) return
   clear()
+  const started = Object.entries(props.unfinished ?? {})
+  if (started.length) {
+    problem.value = { title: t.ruleTry.refused, lines: started.map(([field, message]) => labelled(field, message)) }
+    return emit('unfinished')
+  }
   const mine = ticket
   busy.value = send ? 'send' : 'run'
   try {
@@ -61,6 +75,12 @@ async function ask(send: boolean): Promise<void> {
   }
 }
 
+/** L'e-mail ne partirait pas : dit une seule fois, la raison du serveur le contient quand la règle n'a que ce moyen. */
+const emailOff = computed(() => {
+  const r = result.value
+  if (!r?.email.asked || r.email.available || (r.email.reason && r.reason?.includes(r.email.reason))) return null
+  return r.email.reason ? t.ruleTry.emailOff(r.email.reason) : t.ruleTry.emailOffPlain
+})
 const ways = computed(() => {
   const r = result.value
   if (!r) return ''
@@ -91,7 +111,7 @@ const ways = computed(() => {
         <Message v-if="sent !== null" :severity="sent ? 'success' : 'warn'" :closable="false" data-testid="rule-try-sent">{{ sent ? t.ruleTry.sent : t.ruleTry.notSent }}</Message>
         <Message v-if="result.reason" severity="warn" :closable="false" data-testid="rule-try-reason">{{ result.reason }}</Message>
         <p v-else class="rule-try-verdict"><strong>{{ result.recipients.length ? t.ruleTry.would(result.recipients.length) : t.ruleTry.nobody }}</strong></p>
-        <Message v-if="result.email.asked && !result.email.available" severity="warn" :closable="false" data-testid="rule-try-email">{{ result.email.reason ? t.ruleTry.emailOff(result.email.reason) : t.ruleTry.emailOffPlain }}</Message>
+        <Message v-if="emailOff" severity="warn" :closable="false" data-testid="rule-try-email">{{ emailOff }}</Message>
         <dl class="rule-try-facts">
           <template v-if="result.document">
             <dt>{{ t.ruleTry.on }}</dt>

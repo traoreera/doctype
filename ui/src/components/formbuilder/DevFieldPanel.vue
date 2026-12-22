@@ -50,6 +50,10 @@ const str = (key: string): string => (typeof props.field[key] === 'string' ? (pr
 const bool = (key: string): boolean => props.field[key] === true
 /** Les aides à la saisie que le schéma admet pour ce champ, et si l'une d'elles a besoin du champ qui dit le type. */
 const pickers = computed(() => pickersFor(props.field.fieldtype, props.istable === true).map((value) => ({ value, label: t.devBuilder.pickers[value] })))
+/** Une autre aide repart de zéro ; revalider la même (la liste émet quand même) garde ses réglages. */
+function setPicker(kind: string | null): void {
+  if ((kind ?? '') !== str('picker')) emit('patch', { picker: kind ?? '', picker_from: '', picker_types: [] })
+}
 const pickerNeedsType = computed(() => (PICKERS_WITH_TYPE as readonly string[]).includes(str('picker')))
 
 // Le nom technique se tape librement et ne s'applique qu'à la validation (Entrée, sortie du champ) : chaque frappe renommerait partout.
@@ -201,7 +205,7 @@ const FLAGS: { key: string; label: () => string; childOk?: false }[] = [
     </label>
     <label v-if="pickers.length" class="wf-field" for="dev-picker">
       <span>{{ t.devBuilder.picker }}</span>
-      <Select label-id="dev-picker" :model-value="str('picker') || null" :options="pickers" option-label="label" option-value="value" show-clear size="small" :placeholder="t.devBuilder.pickerNone" data-testid="dev-picker" @update:model-value="emit('patch', { picker: $event ?? '', picker_from: '', picker_types: [] })" />
+      <Select label-id="dev-picker" :model-value="str('picker') || null" :options="pickers" option-label="label" option-value="value" show-clear size="small" :placeholder="t.devBuilder.pickerNone" data-testid="dev-picker" @update:model-value="setPicker" />
     </label>
     <label v-if="pickerNeedsType" class="wf-field" for="dev-picker-from">
       <span>{{ t.devBuilder.pickerFrom }}</span>

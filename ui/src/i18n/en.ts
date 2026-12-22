@@ -2059,6 +2059,8 @@ export const en: Messages = {
       value: 'Value',
       values: 'Choose values',
       incomplete: 'Give a value: this line does not count yet.',
+      unfinished: 'A line has no value: give one, or remove the line.',
+      amounts: 'Amounts cannot be used in a condition: they are not in the list.',
       byHand: 'Write it by hand',
       back: 'Back to choices',
       handHint: 'Example: status == \'Open\' and priority == \'High\'',

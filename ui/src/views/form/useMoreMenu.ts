@@ -27,7 +27,7 @@ export function useMoreMenu(page: FormState, rights: FormRights, { extActions, r
 
   /** Prévenir quelqu'un de CE document : la fenêtre est ouverte. Elle se referme quand la fiche en montre un autre. */
   const notifying = ref(false)
-  watch(() => [props.doctype, record.value?.name], () => (notifying.value = false))
+  watch([() => props.doctype, () => record.value?.name], () => (notifying.value = false)) // deux sources : un tableau rendu par UNE source serait neuf à chaque relecture
   /** Un document enregistré, qu'un membre peut ouvrir : ni un réglage (aucune fiche à citer), ni un document qui n'existe pas encore. */
   const canNotify = computed(() => !!record.value && record.value.version > 0 && !props.embedded && !!meta.value && !meta.value.single)
 

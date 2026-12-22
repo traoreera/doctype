@@ -84,6 +84,7 @@ const gestureOptions = ACTIONS.map((a) => ({ value: a.id, label: t.flowBuilder.g
 const gestureHint = computed(() => (gesture.value ? t.flowBuilder.gestures[gesture.value].hint : ''))
 
 function setGesture(id: ActionId): void {
+  if (id === gesture.value) return // la liste émet aussi quand on revalide le choix : rien n'a changé
   const next = withAction(raw.value, id)
   emit('patch', { plugin: next.plugin, action: next.action, payload: next.payload })
 }

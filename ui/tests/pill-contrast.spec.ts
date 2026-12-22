@@ -63,3 +63,30 @@ describe('contraste des pastilles (AA, 4,5:1)', () => {
     }
   }
 })
+
+describe.each(['message', 'toast'] as const)('contraste du texte sur le fond que PrimeVue lui donne : %s', (component) => {
+  type Scheme = Record<string, { background: string; color: string }>
+  const themes = (Aura as unknown as { components: Record<string, { colorScheme: { light: Scheme; dark: Scheme } }> }).components[component]!.colorScheme
+  /** La couleur que NOS feuilles donnent à cette gravité (`undefined` : celle de PrimeVue reste). */
+  const ours = (severity: string, prefix = '') => {
+    const base = component === 'toast' ? 'p-toast-message' : 'p-message'
+    const selector = `${prefix}.${base}.${base}-${severity}`
+    return [...css.matchAll(/([^{}]+)\{\s*color: ([^;]+);\s*\}/g)].find((m) => m[1]!.split(',').some((x) => x.trim() === selector))?.[2]
+  }
+  /** `{green.50}`, seul ou mêlé de transparent (« transparent 84% ») sur la page. */
+  function token(value: string, page: RGB): RGB {
+    const [, name, step, clear] = /\{([a-z]+)\.(\d+)\}(?:, transparent (\d+)%)?/.exec(value)!
+    const c = hex(name === 'surface' ? gray[Number(step) as keyof typeof gray] : primitive[name!]![step!]!)
+    const a = 1 - Number(clear ?? 0) / 100
+    return c.map((x, i) => x * a + page[i]! * (1 - a)) as RGB
+  }
+  for (const [scheme, vars, tokens, page] of [['clair', light, themes.light, hex(gray[0])], ['sombre', dark, themes.dark, hex(gray[900])]] as const) {
+    it.each(['info', 'success', 'warn', 'error', 'secondary'])(`${scheme} : %s`, (severity) => {
+      const bg = token(tokens[severity]!.background, page)
+      const own = (scheme === 'sombre' && ours(severity, '.app-dark ')) || ours(severity)
+      const pill = own && /var\(--(pill[a-z-]*)\)/.exec(own)?.[1]
+      const fg = own ? resolve(pill ? vars[pill]! : own, bg) : token(tokens[severity]!.color, page)
+      expect(ratio(fg, bg)).toBeGreaterThanOrEqual(4.5)
+    })
+  }
+})

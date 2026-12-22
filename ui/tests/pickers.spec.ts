@@ -29,6 +29,8 @@ const ORDER: DocTypeMeta = {
     f({ fieldname: 'salary', label: 'Salaire', fieldtype: 'Number', access: 'read' }),
     f({ fieldname: 'approver', label: 'Responsable', fieldtype: 'Text' }),
     f({ fieldname: 'internal', label: 'Interne', fieldtype: 'Text', hidden: true }),
+    f({ fieldname: 'rate', label: 'Remise', fieldtype: 'Percent' }),
+    f({ fieldname: 'lasts', label: 'Durée', fieldtype: 'Duration' }),
   ],
 }
 const type = (name: string, label: string, o: Partial<DocTypeSummary> = {}): DocTypeSummary => ({ name, label, module: 'sales_team', ...o })
@@ -45,6 +47,7 @@ async function field(meta: FieldMeta, start: unknown = null, extra: Record<strin
     meta: vi.fn(async (d: string) => {
       if (d === 'Sales Order') return ORDER
       if (d === 'Task') return TASK
+      if (d === 'Sans montant') return { ...TASK, name: d, fields: TASK.fields.filter((x) => x.fieldtype !== 'Decimal') }
       throw new Error('introuvable')
     }),
     people: vi.fn(async () => [BOB]),
@@ -67,13 +70,25 @@ afterEach(() => {
 describe('un type de document se choisit par son libellé', () => {
   it('propose les types qui ont une liste, montre le module, garde le nom technique', async () => {
     const { w, value } = await field(text('doctype'), null, { doctype: 'Notification Rule' })
-    expect(labels(w)).toEqual(['Commande', 'Tâche']) // ni réglage unique, ni type virtuel, ni la règle elle-même
+    expect(labels(w)).toEqual(['Commande', 'Réglages', 'Tâche']) // ni type virtuel, ni la règle elle-même
     expect((w.findComponent(Select).props('options') as { hint: string }[])[0]!.hint).toBe('Sales team')
     choose(w.findComponent(Select), 'Sales Order')
     await flushPromises()
     expect(value.value).toBe('Sales Order')
     expect(w.find('[role="combobox"]').text()).toBe('Commande')
     expect(w.find('[role="combobox"]').attributes('aria-label')).toBe('Champ : Commande')
+  })
+
+  it('un réglage se propose à une règle de notification, et à elle seule ; déjà gardé ailleurs, il se lit par son libellé', async () => {
+    const rule = await field(text('doctype'), 'Settings', { doctype: 'Notification Rule' })
+    expect(labels(rule.w)).toEqual(['Commande', 'Réglages', 'Tâche'])
+    expect(rule.w.find('[role="combobox"]').text()).toBe('Réglages')
+    expect(note(rule.w).exists()).toBe(false)
+    const other = await field(text('doctype'), 'Settings', { doctype: 'Assignment Rule' })
+    expect(labels(other.w)).toEqual(['Réglages', 'Commande', 'Règle', 'Tâche'])
+    expect(other.w.find('[role="combobox"]').text()).toBe('Réglages')
+    expect(note(other.w).exists()).toBe(false)
+    expect(labels((await field(text('doctype'), null, { doctype: 'Assignment Rule' })).w)).toEqual(['Commande', 'Règle', 'Tâche'])
   })
 
   it('un nom gardé qu’on ne connaît pas reste visible, choisi, et le dit', async () => {
@@ -115,7 +130,7 @@ describe('un champ du type choisi', () => {
 
   it('propose les champs par libellé : ni table, ni secret, ni réservé, ni masqué', async () => {
     const { w } = await field(meta, null, { pickerTarget: 'Sales Order' })
-    expect(labels(w)).toEqual(['Titre', 'État', 'Priorité', 'Début', 'Fin', 'Heures', 'Coût', 'Urgent', 'Responsable'])
+    expect(labels(w)).toEqual(['Titre', 'État', 'Priorité', 'Début', 'Fin', 'Heures', 'Coût', 'Urgent', 'Responsable', 'Remise', 'Durée'])
   })
 
   it('`picker_types` borne la liste', async () => {
@@ -148,6 +163,20 @@ describe('un membre', () => {
     expect(value.value).toBe('bob@acme.test')
     choose(auto, { id: 'u-x', email: null, name: 'X' })
     expect(value.value).toBe('u-x')
+  })
+
+  it('une réponse tardive n’écrase pas celle de ce qui est tapé, même quand elle échoue', async () => {
+    const wait: Record<string, { ok: (p: Person[]) => void; fail: (e: Error) => void }> = {}
+    const people = vi.fn((_d: string, s: string) => new Promise<Person[]>((ok, fail) => (wait[s] = { ok, fail })))
+    const { w } = await field(text('member'), null, { doctype: 'Notification Rule' }, { people })
+    const auto = w.findComponent(AutoComplete)
+    for (const query of ['a', 'al', 'bob']) auto.vm.$emit('complete', { query })
+    wait.bob!.ok([BOB])
+    await flushPromises()
+    wait.al!.ok([{ id: 'u-al', email: 'alice@acme.test', name: 'Alice' }])
+    wait.a!.fail(new Error('panne'))
+    await flushPromises()
+    expect(auto.props('suggestions')).toEqual([BOB])
   })
 
   it('la saisie libre est gardée, et vider rend vide', async () => {
@@ -228,6 +257,44 @@ describe('une condition en lignes', () => {
     expect(w.find('[data-testid="condition-text"]').exists()).toBe(true) // on ne lui retire pas la main pendant qu'il écrit
     await w.find('[data-testid="condition-rows"]').trigger('click')
     expect(line(w, 0).exists()).toBe(true)
+  })
+
+  it('revalider le champ déjà choisi garde sa comparaison et sa valeur', async () => {
+    const { w, value } = await field(meta, "prio == 'Haute' and hours > 3", on)
+    choose(part(w, 0, 'field'), 'prio')
+    await flushPromises()
+    expect(value.value).toBe("prio == 'Haute' and hours > 3")
+    choose(part(w, 1, 'field'), 'approver') // un autre champ, lui, repart sans valeur
+    await flushPromises()
+    expect(value.value).toBe("prio == 'Haute'")
+  })
+
+  it('une durée se tape en h:mm sans que les lignes disparaissent en chemin', async () => {
+    const { w, value } = await field(meta, 'lasts > 60', on)
+    const seen: unknown[] = []
+    for (const typed of ['1', '1:', '1:3', '1:30']) {
+      await w.find('[data-testid="condition-line-0"] .condition-value input').setValue(typed)
+      seen.push(value.value)
+    }
+    expect(seen).toEqual(['lasts > 1', null, 'lasts > 3780', 'lasts > 5400'])
+    expect(w.find('[data-testid="condition-text"]').exists()).toBe(false)
+  })
+
+  it.each(['rate < 150', "start >= '01/02/2026'", 'lasts > 1.5'])('une valeur que le contrôle montrerait autrement reste écrite à la main : %s', async (written) => {
+    const { w, value } = await field(meta, written, on)
+    expect((w.find('[data-testid="condition-text"]').element as HTMLInputElement).value).toBe(written)
+    expect(value.value).toBe(written)
+  })
+
+  it('dit pourquoi un montant ne se propose pas, dès qu’on cherche un champ', async () => {
+    const { w, attrs } = await field(meta, null, on)
+    expect(w.find('[data-testid="condition-amounts"]').exists()).toBe(false)
+    await w.find('[data-testid="condition-add"]').trigger('click')
+    expect(w.find('[data-testid="condition-amounts"]').text()).toContain('montants')
+    attrs.value = { pickerTarget: 'Sans montant' }
+    await flushPromises()
+    expect(w.find('[data-testid="condition-line-0"]').exists()).toBe(true)
+    expect(w.find('[data-testid="condition-amounts"]').exists()).toBe(false)
   })
 
   it('changer de type garde la condition et signale le champ qui n’y est plus', async () => {
@@ -326,6 +393,7 @@ describe('règles pures', () => {
 
   it('types et champs proposés', () => {
     expect(pickableDoctypes(TYPES).map((d) => d.name)).toEqual(['Sales Order', 'Notification Rule', 'Task'])
+    expect(pickableDoctypes(TYPES, 'Notification Rule').map((d) => d.name)).toEqual(['Sales Order', 'Settings', 'Task'])
     expect(pickableFields(ORDER, ['Date']).map((x) => x.fieldname)).toEqual(['start', 'stop'])
   })
 

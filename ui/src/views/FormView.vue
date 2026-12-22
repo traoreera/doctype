@@ -27,6 +27,7 @@ import FormBanners from './form/FormBanners.vue'
 import FormMenus from './form/FormMenus.vue'
 import FormStatus from './form/FormStatus.vue'
 import RenameDialog from './form/RenameDialog.vue'
+import RuleEmailNote from './form/RuleEmailNote.vue'
 import { useCreateFrom } from './form/useCreateFrom'
 import { useFormEditing } from './form/useFormEditing'
 import { useFormErrors } from './form/useFormErrors'
@@ -62,7 +63,7 @@ const panelId = `${formId}-panel`
 // L'ordre de ces appels est celui dans lequel leurs `watch` réagissent à un même changement : le chargement vient après ceux qui
 // suivent le document chargé.
 const page = useFormState(props)
-const { meta, record, values, saved, loading, saving, loadError, banner, changedElsewhere, errors, collapsed, pickedTab, newName, copiedFrom, mappedFrom, isNew, original, touched } = page
+const { meta, record, values, saved, loading, saving, loadError, banner, changedElsewhere, errors, unfinished, collapsed, pickedTab, newName, copiedFrom, mappedFrom, isNew, original, touched } = page
 watch(touched, (v) => emit('dirty', v))
 const rights = useFormRights(page)
 const { states, frozen, editableAfterSubmit, writable, canPrint, submittable } = rights
@@ -73,7 +74,7 @@ const { createItems } = useCreateFrom(page)
 const { unitFor, dynamicTarget, edit, editCell } = useFormEditing(page, layout)
 const loader = useFormLoading(page)
 const formErrors = useFormErrors(page, layout, formId)
-const { errorLines, focusField } = formErrors
+const { errorLines, focusField, showUnfinished } = formErrors
 const { save } = useFormSave(page, rights, formErrors, loader, (rec) => emit('saved', rec))
 const { transitions, confirmTransition, amend } = useSubmission(page, formErrors, loader)
 const extensions = useFormExtensions(page, loader)
@@ -235,6 +236,7 @@ const frozenNotice = computed(() => (frozen.value && submittable.value ? (editab
                   :doctype="doctype"
                   @update:model-value="edit(n, $event)"
                 />
+                <RuleEmailNote v-if="doctype === 'Notification Rule' && n === 'channel' && states[n]" :channel="values[n]" />
               </template>
             </div>
           </div>
@@ -244,7 +246,7 @@ const frozenNotice = computed(() => (frozen.value && submittable.value ? (editab
       </form>
 
       <!-- Une règle de notification s'essaie avec ce qui est à l'écran, enregistrée ou non. -->
-      <RuleTry v-if="doctype === 'Notification Rule' && writable && !embedded" :meta="meta" :values="values" />
+      <RuleTry v-if="doctype === 'Notification Rule' && writable && !embedded" :meta="meta" :values="values" :unfinished="unfinished" @unfinished="showUnfinished" />
 
       <!-- D28 : les panneaux que des extensions ajoutent à la fiche, chacun isolé (une erreur n'atteint pas la page). -->
       <section v-for="p in extPanels" :key="`${p.extension}:${p.title ?? ''}:${record!.name}`" class="desk-card form-section ext-panel" :data-extension="p.extension" data-testid="ext-panel">

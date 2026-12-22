@@ -52,4 +52,26 @@ describe('ce qu’on propose pour un champ', () => {
     expect(rowFits({ field: 'x', op: '==', value: 5 }, f('Int'))).toBe(true)
     expect(rowFits({ field: 'x', op: '==', value: 5 }, undefined)).toBe(true)
   })
+
+  it.each<[FieldType, (string | number)[], (string | number)[]]>([
+    ['Int', [3, -2], [2.5]],
+    ['Number', [2.5, 0.1234567891, 9007199254740992], [0.12345678912]],
+    ['Percent', [0, 12.5, 100], [150, -1]],
+    ['Duration', [0, 5400], [-60, 1.5, 4e9]],
+    ['Rating', [1, 5], [0, 4.5, 9]],
+    ['Date', ['2026-02-28'], ['01/02/2026', '2026-02-30', '2026-1-1', '2026-01-01T00:00:00Z']],
+    ['Datetime', ['2026-01-01T08:30:00Z'], ['2026-01-01', '2026-01-01T08:30:00']],
+    ['Time', ['09:00:00'], ['9:00', '09:00']],
+    ['Color', ['#ff0000'], ['#FF0000', 'rouge']],
+    ['Text', ["L'été"], ['deux\nlignes']],
+    ['Select', ['retirée du type'], []],
+  ])('%s : seules les valeurs que son contrôle montre telles quelles se lisent en ligne', (type, shown, byHand) => {
+    const fits = (value: string | number) => rowFits({ field: 'x', op: '==', value }, f(type))
+    expect(shown.filter((v) => !fits(v))).toEqual([])
+    expect(byHand.filter(fits)).toEqual([])
+  })
+
+  it('une note se juge sur le nombre d’étoiles du champ', () => {
+    expect(rowFits({ field: 'x', op: '==', value: 9 }, f('Rating', { stars: 10 }))).toBe(true)
+  })
 })

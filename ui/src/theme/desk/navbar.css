@@ -174,9 +174,17 @@ kbd {
   max-width: calc(100vw - 2.5rem);
 }
 
-/* Ce qui arrive se pose sous l'en-tête, sans couvrir la cloche. `.p-toast` devant : PrimeVue écrit `top` dans l'élément. */
+/* Ce qui arrive se pose sous l'en-tête ET sous la barre d'actions de la page : ni la cloche, ni « Enregistrer » ne sont couverts pendant
+   qu'on travaille. `.p-toast` devant : PrimeVue écrit `top` dans l'élément. */
 .p-toast.live-alerts {
-  top: calc(var(--desk-navbar-height) + 0.5rem) !important;
+  top: calc(var(--desk-navbar-height) + 4.5rem) !important;
+}
+
+/* Les boutons y passent sous le titre (`narrow-screens.css`). */
+@media (max-width: 900px) {
+  .p-toast.live-alerts {
+    top: calc(var(--desk-navbar-height) + 6rem) !important;
+  }
 }
 
 .live-alert {

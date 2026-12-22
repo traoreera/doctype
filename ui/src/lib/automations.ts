@@ -7,6 +7,7 @@
  * ne garde que son RÉSUMÉ (nom, état, dates, erreur, ce qui l'a lancée) : xflow renvoie aussi le contexte et le résultat de chaque
  * étape, que l'écran n'affiche pas.
  */
+import { asUtc } from './format'
 
 export interface FlowSummary {
   name: string
@@ -30,12 +31,6 @@ export interface RunSummary {
   via: string | null
   /** La transition qui l'a lancée (`flows.py` met `doctype`, `name`, `action` dans la charge du déclencheur), s'il y en a une. */
   document: { doctype: string; name: string; action: string | null } | null
-}
-
-/** xflow écrit ses dates en UTC SANS fuseau (`2026-11-05T10:57:21.937`) : on le précise, sinon le navigateur les lirait en heure locale. */
-export function asUtc(stamp: unknown): string | null {
-  if (typeof stamp !== 'string' || !stamp) return null
-  return /(?:Z|[+-]\d\d:?\d\d)$/.test(stamp) ? stamp : `${stamp}Z`
 }
 
 const text = (v: unknown): string | null => (typeof v === 'string' && v ? v : null)

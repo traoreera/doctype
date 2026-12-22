@@ -42,7 +42,8 @@ class FakeRealtime {
   messages = new Set<(m: RealtimeMessage) => void>()
   onBell(cb: () => void) { this.bells.add(cb); return () => this.bells.delete(cb) }
   onMessage(cb: (m: RealtimeMessage) => void) { this.messages.add(cb); return () => this.messages.delete(cb) }
-  onDocChanged() { return () => {} }
+  docs = new Set<(doctype: string) => void>()
+  onDocChanged(_doctypes: unknown, cb: (doctype: string) => void) { this.docs.add(cb); return () => this.docs.delete(cb) }
 }
 
 const q = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`)
@@ -202,6 +203,47 @@ describe('une notification qui arrive s’affiche à l’écran', () => {
     expect(toasts.summaries()).toEqual([])
     visibility('visible')
     expect(toasts.summaries()).toEqual(['2 nouvelles notifications'])
+  })
+
+  it('ce qui arrive onglet caché attend, même si une alerte déjà à l’écran expire entre-temps', async () => {
+    vi.useFakeTimers()
+    try {
+      const realtime = new FakeRealtime()
+      let list = [N('a')]
+      let started = false
+      const auth = { notifications: async () => (started ? [...list] : []) }
+      mountWith(defineComponent({ render: () => h('div', [h(NotificationsMenu), h(LiveAlerts)]) }), {}, {}, undefined, { auth, realtime })
+      await vi.advanceTimersByTimeAsync(10)
+      started = true
+      const say = (text: string) => realtime.messages.forEach((cb) => cb({ scope: 'personal', type: 'message', text, data: {} }))
+      const bell = async () => {
+        realtime.bells.forEach((cb) => cb())
+        await vi.advanceTimersByTimeAsync(5)
+      }
+      say('premier')
+      await bell()
+      visibility('hidden')
+      say('deuxième')
+      list = [N('b'), ...list]
+      await bell()
+      await vi.advanceTimersByTimeAsync(30_000)
+      expect(q('alert-message')).toBeNull()
+      visibility('visible')
+      await vi.advanceTimersByTimeAsync(5)
+      expect(q('alert-message')!.textContent).toContain('deuxième')
+      expect(q('alert-message')!.textContent).not.toContain('premier') // celui-là a été montré
+      expect(q('alert-bell')!.textContent).toContain('Titre b')
+    } finally {
+      unmountAll()
+      vi.useRealTimers()
+    }
+  })
+
+  it('l’heure de la cloche : xauth l’écrit en UTC sans fuseau', async () => {
+    const d = await desk([N('a', { created_at: new Date().toISOString().slice(0, 23) })])
+    await d.w.find('[data-testid="notifications-open"]').trigger('click')
+    await vi.waitFor(() => expect(all('notification')).toHaveLength(1))
+    expect(q('notification')!.querySelector('time')!.textContent).toBe('à l’instant')
   })
 
   it('une erreur en cours de lecture reste à l’écran, et enregistrer n’efface pas ce qui vient d’arriver', async () => {
@@ -372,6 +414,29 @@ describe('écrire à quelqu’un', () => {
     await fill('message-text', 'À relire')
     await press('message-send')
     expect(api.notify).toHaveBeenCalledWith({ users: ['u-caro'], message: 'À relire', doctype: 'Task', name: 'T-1' })
+  })
+
+  it('la fenêtre reste ouverte quand le document est enregistré par quelqu’un d’autre, et se ferme quand la fiche en montre un autre', async () => {
+    const realtime = new FakeRealtime()
+    let version = 1
+    const api = {
+      get: vi.fn(async (_d: string, name: string) => doc(name, { title: 'Peindre' }, { version })), doctypes: async () => [], list: async () => page([]), search: async () => [],
+      history: async () => ({ items: [], total: 0, limit: 20, offset: 0 }), users: async () => ({}), mentionable: async () => ({ items: [], directory: true }),
+    }
+    const { w } = mountWith(FormView, { doctype: 'Task', name: 'T-1' }, api, undefined, { realtime })
+    await flushPromises()
+    await openMore(w)
+    menuItem('notify-someone')!.click()
+    await flushPromises()
+    await fill('message-text', 'Un long message')
+    version = 2
+    realtime.docs.forEach((cb) => cb('Task'))
+    await vi.waitFor(() => expect(w.find('[data-testid="form-footer"]').text()).toContain('version 2'))
+    expect(w.findComponent(MessageDialog).props('visible')).toBe(true)
+    expect((q('message-text') as HTMLTextAreaElement).value).toBe('Un long message')
+    await w.setProps({ name: 'T-2' })
+    await flushPromises()
+    expect(w.findComponent(MessageDialog).props()).toMatchObject({ visible: false, name: 'T-2' })
   })
 
   it('un document pas encore créé n’a personne à prévenir', async () => {

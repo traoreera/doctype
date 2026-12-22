@@ -16,6 +16,12 @@
   color: var(--pill-warn-fg);
 }
 
+/* L'avertissement suit le champ « Par où », dont la marge le détacherait. */
+.rule-email-note {
+  display: block;
+  margin: -0.75rem 0 1rem;
+}
+
 .picker-icon {
   margin-right: 0.5rem;
   color: var(--p-text-muted-color);
