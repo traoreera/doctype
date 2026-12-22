@@ -14,7 +14,7 @@ import type { FormState } from './useFormState'
  * à chaque version (après un enregistrement comme après une transition), et jamais sur un document neuf.
  */
 export function useWorkflow(page: FormState) {
-  const { props, meta, record, isNew, saving, banner, init } = page
+  const { props, meta, record, isNew, saving, banner, init, anchor } = page
   const { api } = useServices()
   const confirm = useConfirm()
   const notify = useNotify()
@@ -56,20 +56,24 @@ export function useWorkflow(page: FormState) {
   }
 
   async function runFlow(action: AvailableTransition): Promise<void> {
+    const m = meta.value
     const rec = record.value
-    if (!rec || saving.value) return
+    if (!m || !rec || saving.value) return
     banner.value = null
     saving.value = true
+    const { target, here } = anchor()
     try {
-      const moved = await api.transition(props.doctype, rec.name, action.action, rec.version)
-      if (meta.value) init(meta.value, moved, undefined, true)
+      const moved = await api.transition(target.doctype, rec.name, action.action, rec.version)
       notify.success(action.action)
+      if (!here()) return // la transition est faite, mais l'utilisateur est déjà ailleurs : on ne touche pas à ce qu'il regarde
+      init(m, moved, undefined, true)
       await loadFlow()
     } catch (e) {
+      if (!here()) return void notify.error(e)
       banner.value = describeError(e) // le serveur reste l'autorité : état changé entre-temps, droit retiré, document figé
       notify.error(e)
     } finally {
-      saving.value = false
+      if (here()) saving.value = false
     }
   }
 

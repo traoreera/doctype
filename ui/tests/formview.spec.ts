@@ -15,6 +15,7 @@ import { formatDate, todayIn } from '@/lib/format'
 import { recentsKey } from '@/lib/recents'
 import { CUSTOMER, INVOICE, MOVE, STOCK_ENTRY } from './fixtures'
 import { menuItem, openMore } from './menu'
+import { captureToasts } from './views-fixtures'
 
 // PrimeVue monte la boîte de confirmation dans un composant à part : ici on garde seulement ce qu'on lui demande, pour
 // pouvoir « cliquer » sur Supprimer en appelant `accept` au moment voulu.
@@ -23,6 +24,8 @@ vi.mock('primevue/useconfirm', async (original) => ({
   ...(await original<object>()),
   useConfirm: () => ({ require: (o: { accept?: () => unknown }) => asked.push(o) }),
 }))
+
+const toasts = captureToasts()
 
 /** Une promesse qu'on résout à la main : pour fixer l'ordre dans lequel les réponses du serveur arrivent. */
 function deferred<T>() {
@@ -493,6 +496,43 @@ describe('FormView : workflow', () => {
     await flushPromises()
     expect(play).toHaveBeenCalledWith('Leave Request', 'CG-1', 'Soumettre', 1)
     expect(w.find('[data-testid="status"]').text()).toBe('À approuver')
+  })
+
+  /** Une transition partie de CG-1 et encore sans réponse, alors que l'utilisateur est déjà sur CG-2. */
+  async function leftDuringTransition() {
+    const played = deferred<DocRecord>()
+    const ctx = setup({
+      meta: vi.fn(async () => FLOW),
+      get: vi.fn(async (_d: string, name: string) => ({ ...rec('Leave Request', name, { customer_name: name === 'CG-1' ? 'Alpha' : 'Bravo' }), workflow_state: 'Brouillon' })),
+      transitions: vi.fn(async () => ({ state: 'Brouillon', docstatus: 0, version: 1, transitions: [{ action: 'Soumettre', to: 'À approuver', docstatus: 0 }] })),
+      transition: vi.fn(() => played.promise),
+    })
+    await ctx.router.push('/app/Leave Request/CG-1')
+    await flushPromises()
+    await ctx.w.find('[data-testid="flow-Soumettre"]').trigger('click')
+    await asked[0]!.accept!()
+    await ctx.router.push('/app/Leave Request/CG-2')
+    await flushPromises()
+    return { ...ctx, played }
+  }
+
+  it('une transition en vol ne remplace pas le document ouvert entre-temps ; sa réussite est quand même dite', async () => {
+    const { w, played } = await leftDuringTransition()
+    await nameInput(w).setValue('Bravo, en cours de saisie')
+    played.resolve({ ...rec('Leave Request', 'CG-1', { customer_name: 'Alpha' }, 2), workflow_state: 'À approuver' })
+    await flushPromises()
+    expect(title(w)).toBe('Bravo')
+    expect((nameInput(w).element as HTMLInputElement).value).toBe('Bravo, en cours de saisie')
+    expect(w.find('[data-testid="status"]').attributes('data-state')).not.toBe('À approuver')
+    expect(toasts.summaries()).toEqual(['Soumettre'])
+  })
+
+  it('le refus tardif d’une transition ne s’affiche pas en tête du document ouvert entre-temps', async () => {
+    const { w, played } = await leftDuringTransition()
+    played.reject(new ApiError(422, 'transition_condition', 'Le solde de congés est épuisé'))
+    await flushPromises()
+    expect(w.find('[data-testid="form-banner"]').exists()).toBe(false)
+    expect(toasts.summaries()).toEqual(['Le solde de congés est épuisé'])
   })
 })
 

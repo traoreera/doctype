@@ -13,6 +13,9 @@ import { SERVICES } from '@/lib/services'
 import type { DocRecord, DocTypeMeta, FieldMeta } from '@/lib/types'
 import FormView from '@/views/FormView.vue'
 import { menuItem, openMore } from './menu'
+import { captureToasts } from './views-fixtures'
+
+const toasts = captureToasts()
 
 const field = (fieldname: string, fieldtype: FieldMeta['fieldtype'], extra: Partial<FieldMeta> = {}): FieldMeta => ({
   fieldname, fieldtype, required: false, hidden: false, in_list_view: false, ...extra,
@@ -248,6 +251,59 @@ describe('FormView : renommer et dupliquer', () => {
       ; (document.body.querySelector('[data-testid="rename-confirm"]') as HTMLButtonElement).click()
     await flushPromises()
     expect(document.body.querySelector('[data-testid="rename-error"]')?.textContent).toContain('existe déjà')
+  })
+
+  /** « p1 » est en cours de renommage, le serveur n'a pas encore répondu, et l'utilisateur est déjà sur « p2 ». */
+  async function leftDuringRename() {
+    let resolve!: (v: DocRecord) => void
+    let reject!: (e: unknown) => void
+    const pending = new Promise<DocRecord>((res, rej) => ((resolve = res), (reject = rej)))
+    const rename = vi.fn((_d: string, _n: string, to: string) => (to === 'Paris 8e' ? pending : Promise.resolve(rec('Place', to, { label: 'Lyon' }, { version: 2 }))))
+    const ctx = setup({ Place: PLACE }, { get: vi.fn(async (_d: string, name: string) => rec('Place', name, { label: name === 'p1' ? 'Paris' : 'Lyon' })), rename })
+    const ask = async (to: string) => {
+      await openMore(ctx.w)
+      menuItem('rename')!.click()
+      await flushPromises()
+      const input = [...document.body.querySelectorAll<HTMLInputElement>('[data-testid="rename-input"]')].at(-1)!
+      input.value = to
+      input.dispatchEvent(new Event('input'))
+      ;[...document.body.querySelectorAll<HTMLButtonElement>('[data-testid="rename-confirm"]')].at(-1)!.click()
+      await flushPromises()
+    }
+    await ctx.router.push('/app/Place/p1')
+    await flushPromises()
+    await ask('Paris 8e')
+    await ctx.router.push('/app/Place/p2')
+    await flushPromises()
+    return { ...ctx, rename, ask, resolve, reject }
+  }
+  const labelInput = (w: Awaited<ReturnType<typeof leftDuringRename>>['w']) => w.find('[data-field="label"] input').element as HTMLInputElement
+
+  it('un renommage en vol ne ramène pas l’utilisateur sur le document quitté et garde sa saisie « non enregistrée »', async () => {
+    const { w, router, resolve } = await leftDuringRename()
+    await w.find('[data-field="label"] input').setValue('Lyon, en cours de saisie')
+    const before = w.find('[data-testid="status"]').text()
+    resolve(rec('Place', 'Paris 8e', { label: 'Paris' }, { version: 2 }))
+    await flushPromises()
+    expect(router.currentRoute.value.params.name).toBe('p2')
+    expect(labelInput(w).value).toBe('Lyon, en cours de saisie')
+    expect(w.find('[data-testid="status"]').text()).toBe(before)
+    expect(toasts.summaries()).toEqual(['Document renommé'])
+  })
+
+  it('le refus tardif d’un renommage est notifié, et la boîte ne reste pas ouverte sur un autre document', async () => {
+    const { w, reject } = await leftDuringRename()
+    expect(w.findComponent({ name: 'Dialog' }).props('visible')).toBe(false)
+    reject(new ApiError(409, 'already_exists', 'Ce nom est déjà pris'))
+    await flushPromises()
+    expect(toasts.summaries()).toEqual(['Ce nom est déjà pris'])
+  })
+
+  it('le document ouvert entre-temps se renomme sans attendre la réponse du premier', async () => {
+    const { router, rename, ask } = await leftDuringRename()
+    await ask('Lyon 2e')
+    expect(rename).toHaveBeenLastCalledWith('Place', 'p2', 'Lyon 2e')
+    expect(router.currentRoute.value.params.name).toBe('Lyon 2e')
   })
 
   it('Renommer n’est offert qu’aux types qui l’autorisent', async () => {
