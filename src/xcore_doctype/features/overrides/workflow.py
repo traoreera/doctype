@@ -44,7 +44,7 @@ def _merged_workflow(compiled: Any, states: Sequence[Mapping[str, Any]], added: 
 
 
 def _condition_problem(compiled: Any, source: str) -> str | None:
-    """Ce qui empêche cette condition de servir sur ce type : mêmes refus qu'une condition du YAML (`DocTypeDef._check_conditions_and_layout`)."""
+    """Ce qui empêche cette condition de servir sur ce type : mêmes refus qu'une condition du YAML (`workflow_def.check_workflow_conditions`)."""
     fields = compiled.definition.field_map
     try:
         used = referenced_fields(compile_expr(source, list(fields)))
@@ -54,7 +54,7 @@ def _condition_problem(compiled: Any, source: str) -> str | None:
     if opaque:
         return f"{', '.join(opaque)} n'a pas de valeur comparable (table, secret, JSON ou décimal)"
     if reserved := sorted(n for n in used if fields[n].read_grants is not None):
-        # Comme dans le YAML (`DocTypeDef._field_permission_rules`) : une action offerte ou non dit la valeur du champ à qui ne le lit pas.
+        # Comme dans le YAML (`permissions_def.check_field_permissions`) : une action offerte ou non dit la valeur du champ à qui ne le lit pas.
         return f"{', '.join(reserved)} est réservé en lecture (`permissions.read`) : une condition de transition le révélerait"
     return None
 

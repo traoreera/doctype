@@ -62,7 +62,7 @@ des données.
 |---|---|---|
 | Fiche, liste, résultat d'une écriture (créer, modifier, soumettre, annuler, amender, renommer, transition) | la clé manque dans `data` — ni `null`, ni masque | `DocumentService._present(doc, ctx)` |
 | Titres de liens, `unit_from` / `currency_from`, aperçu d'un lien, export CSV du Desk | passent par `list` / `get` : même sortie | idem |
-| Recherche (`/search`, recherche globale) | ne lit que le nom et `title_field`, qui ne peut pas être réservé (chargement) | `DocTypeDef._field_permission_rules` |
+| Recherche (`/search`, recherche globale) | ne lit que le nom et `title_field`, qui ne peut pas être réservé (chargement) | `permissions_def.check_field_permissions` |
 | Historique | les entrées restent (qui, quand), sans les changements des champs cachés ; document supprimé compris | `DocumentService.history` |
 | Corbeille | l'instantané sans les champs cachés ; restaurer les remet tels quels (le serveur recopie) | `DocumentService.trash`, `_create(restoring=)` |
 | Impression, PDF, aperçu de l'éditeur | rendu depuis `get(ctx)` et protégé par le grant `print` ; la valeur réservée manque sans erreur | `PrintService._html` |
@@ -112,7 +112,7 @@ Une règle, vérifiée au CHARGEMENT : **rien de visible ne dérive d'un champ r
   `fetch_from` (le lien du même document ET le champ copié chez la cible), et pour une condition de ligne `parent_x` c'est le champ
   Table qui doit couvrir `x`.
 
-Les contrôles propres au document sont dans `schema.DocTypeDef._field_permission_rules`, ceux qui regardent un autre type dans le
+Les contrôles propres au document sont dans `core.schema.permissions_def.check_field_permissions`, ceux qui regardent un autre type dans le
 registre (`_check_fetch`, `_check_link_filters`, `_check_naming_template`), la condition de ligne dans `CompiledDocType.compile`.
 Un champ ajouté par une organisation (`custom_…`) ne porte pas de `permissions` (clé refusée : son grant ne serait déclaré nulle part).
 

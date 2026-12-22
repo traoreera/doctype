@@ -24,7 +24,8 @@ Trois règles, dans l'ordre d'importance :
 src/xcore_doctype/
 ├── core/                        # LE CONTRAT : définition → modèle → types
 │   ├── schema/                  # schema.py (1609) découpé : fields.py, permissions_def.py,
-│   │                            #   doctype_def.py, workflow_def.py, validators.py — chacun ≤ 500
+│   │                            #   doctype_def.py, workflow_def.py, blocks.py, automations.py, field_rules.py :
+│   │                            #   chaque famille de règles est une fonction rangée près de ce qu'elle juge
 │   ├── builder.py               # create_model par DocType (589 → ~500)
 │   ├── registry/                # registry.py (1239) découpé : catalog.py + channels.py (sources virtuelles)
 │   ├── expr.py                  # AST des conditions (partagé serveur/client, 358)
@@ -96,7 +97,10 @@ src/xcore_doctype/
 | **Exception** | aucune par défaut | Un fichier > 800 vit dans la liste blanche datée du test, jamais pour du nouveau code |
 
 Côté Desk (`ui/`) : **600 lignes pour un `.ts`, 1200 pour un `.vue`** — les composants Vue dépassent
-légitimement (ListView ~1050, FormView ~1400) mais le même principe s'applique, avec son test vitest.
+légitimement mais le même principe s'applique, avec son test vitest.
+
+`ListView.vue` et `FormView.vue` ne gardent que le plan de la page ; chaque sujet (filtres, colonnes, enregistrement, workflow…)
+est un composable ou un morceau de gabarit dans `ui/src/views/list/` et `ui/src/views/form/`.
 
 La feuille de style du Desk (`ui/src/theme/desk.css`) n'est que la liste **ordonnée** des `@import` de
 `ui/src/theme/desk/*.css`, un fichier par écran ou par domaine (`tokens.css` : les couleurs, par
