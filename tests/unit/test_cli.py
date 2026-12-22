@@ -143,8 +143,8 @@ class TestInstall:
         url = "sqlite+aiosqlite:///db.sqlite3"
         for bases, wrong in (({"db": {"type": "sqlasync", "url": url}}, None), ({"autre": {"type": "sqlite"}, "db": {"type": "sqlite+aio", "url": url}}, None),
                              ({"principale": {"type": "sqlite"}, "default": {"type": "sqlite+aio"}}, "principale")):
-            config["services"]["databases"] = bases
-            (root / "integration.yaml").write_text(yaml.safe_dump(config))
+            config["services"]["databases"] = bases  # l'ordre compte : sans `db`, xcore prend la première
+            (root / "integration.yaml").write_text(yaml.safe_dump(config, sort_keys=False))
             said = [m for m in errors(install(root / "app")) if "adaptateur" in m]
             assert ([f"databases.{wrong}.type" in m for m in said] == [True]) if wrong else not said
 
