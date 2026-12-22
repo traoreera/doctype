@@ -215,6 +215,8 @@ def _derived_from(f: FieldDef, names: Iterable[str]) -> Iterator[tuple[str, Iter
         yield "compute", parse_compute(f.compute).reads
     if f.fetch_from is not None:
         yield "fetch_from", [f.fetch_from.split(".")[0]]
+    if f.picker_from is not None:
+        yield "picker_from", [f.picker_from]
     for value in (f.link_filters or {}).values():
         if isinstance(value, str) and value.startswith(LINK_FILTER_REF):
             yield "link_filters", [value[len(LINK_FILTER_REF):]]

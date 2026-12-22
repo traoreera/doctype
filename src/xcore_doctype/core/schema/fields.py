@@ -100,6 +100,13 @@ ACTION_HOOK_EVENTS = ("validate", "before_save")
 UNIQUE_TYPES = ("Text", "Int", "Select", "Link", "Date", "Datetime", "Time", "Duration", "Decimal", "Currency")
 # Les types d'un champ de NOMMAGE (`naming: {field: …}`) : le nom du document est sa valeur.
 NAMING_FIELD_TYPES = ("Text", "Int", "Select", "Link")
+# L'aide à la saisie d'un champ texte (`picker`) : ce que le Desk propose au lieu de faire taper un nom technique. Rien de plus : la
+# valeur stockée reste le même texte, un picker n'autorise rien, et le serveur juge toujours par ses hooks.
+Picker = Literal["doctype", "field", "member", "condition", "template", "channel", "report"]
+# Ceux qui parlent d'un AUTRE type (ses champs, une condition sur eux, un message qui les cite) : ils disent où lire son nom.
+PICKERS_OF_A_TYPE = ("field", "condition", "template")
+# Une ligne n'a pas de voisin qui nomme un type : elle ne choisit qu'un type ou un membre.
+ROW_PICKERS = ("doctype", "member")
 # Les états d'un document soumettable (`docstatus`) : leur nom dans les définitions, leur libellé en français, leur valeur.
 DOCSTATUS_NAMES = {"draft": 0, "submitted": 1, "cancelled": 2}
 DOCSTATUS_LABELS = {0: "brouillon", 1: "soumis", 2: "annulé"}
@@ -239,6 +246,14 @@ class FieldDef(BaseModel):
     # l'autocomplétion ET le serveur le vérifie à l'écriture (`link_filtered`) : c'est une contrainte, pas une aide d'interface.
     # Un DynamicLink en est exclu : sa cible change d'un document à l'autre, les champs filtrés ne seraient pas contrôlables au chargement.
     link_filters: dict[_Fieldname, Any] | None = None
+    # Text (et LongText pour `template`) seulement : ce que le Desk aide à choisir. `doctype` un type de document, `field` un champ du type
+    # que nomme `picker_from`, `member` un membre de l'organisation, `condition` une condition sur ses champs, `template` un message qui les
+    # cite, `channel` un canal de notification d'un plugin, `report` un rapport d'un plugin. Une aide : la valeur reste un texte, jugé comme avant.
+    picker: Picker | None = None
+    # Le champ voisin (Text, `picker: doctype`) qui contient le nom du type : obligatoire pour `field`, `condition` et `template`.
+    picker_from: _Fieldname | None = None
+    # `picker: field` seulement : les types de champ proposés (tous sinon).
+    picker_types: Annotated[list[FieldType], PydanticField(min_length=1)] | None = None
     # Droits PAR CHAMP (traoreera/doctype#74) : des grants en plus de ceux du document, pour lire (`read`) ou écrire (`write`) CE champ.
     # Appliqués par le serveur à chaque porte (`permissions.field_access`) ; sans ce bloc, le champ suit le document, comme avant.
     permissions: FieldPermissions | None = None
@@ -293,6 +308,7 @@ class FieldDef(BaseModel):
         _check_options(self)
         if self.format is not None and ftype != "Text":
             raise ValueError(f"{name}: `format` n'a de sens que pour un Text")
+        _check_picker(self)
         if self.max_mb is not None and ftype not in FILE_TYPES:
             raise ValueError(f"{name}: `max_mb` n'a de sens que pour une Image ou un Attach")
         if ftype in FILE_TYPES and self.default is not None:
@@ -346,6 +362,30 @@ def _check_options(f: FieldDef) -> None:
             raise ValueError(f"{name}: `options` d'un Code est son langage ({', '.join(fieldtypes.CODE_LANGUAGES)})")
     elif options is not None:
         raise ValueError(f"{name}: `options` n'a pas de sens pour {ftype}")
+
+
+def _check_picker(f: FieldDef) -> None:
+    """La FORME d'une aide à la saisie. Que `picker_from` nomme un vrai champ se juge avec les voisins (`field_rules.py`)."""
+    name, picker = f.fieldname, f.picker
+    if picker is None:
+        for prop in ("picker_from", "picker_types"):
+            if getattr(f, prop) is not None:
+                raise ValueError(f"{name}: `{prop}` n'a de sens qu'avec `picker`")
+        return
+    if f.fieldtype != "Text" and not (picker == "template" and f.fieldtype == "LongText"):
+        allowed = "un Text ou un LongText" if picker == "template" else "un Text"
+        raise ValueError(f"{name}: `picker: {picker}` n'a de sens que pour {allowed}")
+    if f.format is not None and not (picker == "member" and f.format == "email"):
+        raise ValueError(f"{name}: `picker: {picker}` et `format: {f.format}` ne vont pas ensemble (seul `member` garde `format: email`)")
+    if picker in PICKERS_OF_A_TYPE and f.picker_from is None:
+        raise ValueError(f"{name}: `picker: {picker}` exige `picker_from` = le champ voisin qui contient le nom du type de document")
+    if picker not in PICKERS_OF_A_TYPE and f.picker_from is not None:
+        raise ValueError(f"{name}: `picker_from` n'a de sens que pour {', '.join(PICKERS_OF_A_TYPE)}")
+    if f.picker_types is not None:
+        if picker != "field":
+            raise ValueError(f"{name}: `picker_types` n'a de sens que pour `picker: field`")
+        if len(set(f.picker_types)) != len(f.picker_types):
+            raise ValueError(f"{name}: `picker_types` répète un type")
 
 
 def _check_fetched(f: FieldDef) -> None:
