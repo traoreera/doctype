@@ -30,6 +30,28 @@ async function loadWith(stored: string | null, browser = 'en-US') {
   return import('@/i18n')
 }
 
+describe('la langue de l’installation', () => {
+  it('décide quand ce navigateur n’a rien gardé, et le dit au document', async () => {
+    const { startLanguage, language } = await loadWith(null)
+    expect(language).toBe('en') // le navigateur
+    const reload = vi.fn()
+    expect(startLanguage('fr', reload)).toBe(true)
+    expect(reload).toHaveBeenCalledOnce()
+    expect(localStorage.getItem('desk.language')).toBe('fr')
+    await loadWith('fr')
+    expect(document.documentElement.lang).toBe('fr')
+  })
+
+  it('cède devant un choix gardé, et n’accepte que ce que le Desk parle', async () => {
+    const reload = vi.fn()
+    expect((await loadWith('en')).startLanguage('fr', reload)).toBe(false)
+    const fresh = await loadWith(null)
+    for (const v of ['de', '', undefined, 1, 'en']) expect(fresh.startLanguage(v, reload)).toBe(false) // « en » : déjà la sienne
+    expect(reload).not.toHaveBeenCalled()
+    expect(document.documentElement.lang).toBe('en')
+  })
+})
+
 describe('les dictionnaires', () => {
   it('ont exactement la même forme (clés, fonctions et leur nombre de paramètres, listes)', () => {
     expect(shape(en)).toEqual(shape(fr))

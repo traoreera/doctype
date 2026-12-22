@@ -27,7 +27,7 @@ messages:
   Identifiant: Identifier
   Image: Image
   Impression: Printing
-  "La langue du Desk pour toute l'organisation (fr : français, en : anglais) ; chacun peut choisir la sienne dans « Mon profil »": "The Desk language for the whole organisation (fr: French, en: English); everyone can choose their own in “My profile”"
+  "La langue du Desk et des impressions pour toute l'organisation ; vide : celle de l'installation. Chacun peut choisir la sienne dans « Mon profil »": "The language of the Desk and of printouts for the whole organisation; empty: the installation's. Everyone can choose their own in “My profile”"
   Langue: Language
   "Le nom d'un document de ce type": "The name of a document of this type"
   "Les règles de l'organisation.": "The organisation's rules."
@@ -139,3 +139,23 @@ messages:
   Filtres du rapport: Report filters
   Calendrier: Schedule
   Dernier envoi: Last sent
+  Envoi de rapport: Report delivery
+  Échéance: Due time
+  Destinataires servis: Recipients served
+  Refus: Refusal
+  Envoi: Delivery
+  Occurrence récurrente: Recurring occurrence
+  Document créé: Document created
+  Occurrence: Occurrence
+  "Règles, sauvegardes, droits et automatisations de l'organisation.": "The organisation's rules, backups, rights and automations."
+  Vue d'ensemble: Overview
+  Règles de notification: Notification rules
+  Règles d'assignation: Assignment rules
+  Documents récurrents: Recurring documents
+  Assignations: Assignments
+  Récurrences: Recurrences
+  Rapports par e-mail: E-mail reports
+context:
+  "Email Report Run|sending": Sending
+  "Email Report Run|sent": Sent
+  "Email Report Run|failed": Failed

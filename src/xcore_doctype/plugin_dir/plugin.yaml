@@ -34,6 +34,11 @@ doctype:
   # DocTypes de L'OPÉRATEUR (relatifs au répertoire de lancement ; module libre). Les plugins métier apportent les leurs par le
   # service `doctype_registry` (module == nom du plugin) : par défaut, aucun dossier.
   doctypes_dirs: []
+  # Leurs traductions (`fr.yaml`, `en.yaml`… par dossier). Les plugins apportent les leurs (`load_translations`).
+  # translations_dirs: [./translations]
+  # La langue de l'installation : fr | en. Elle vaut à l'écran de connexion et pour une organisation qui n'a pas choisi la sienne
+  # (Paramètres › Général › Langue) ; le choix personnel (« Mon profil ») passe toujours avant.
+  language: fr
   # Fuseau (nom IANA) dans lequel se lisent les parties de date d'une série de numérotation : {YYYY}, {MM}…
   timezone: UTC
   # PostgreSQL seulement : Row Level Security en plus de la couche de requêtes (D14). Exige un rôle de connexion ordinaire (ni

@@ -119,6 +119,8 @@ doctype:
   enforce_tenant_binding: true   # false SEULEMENT si tenancy.enabled est false
   tenant_claim: tenant_id
   timezone: Africa/Abidjan       # fuseau des séries de numérotation ({YYYY}…) et de « aujourd'hui »
+  language: fr                   # fr | en : l'écran de connexion, et une organisation qui n'a pas choisi sa langue
+  # translations_dirs: [./translations]   # les traductions de VOS DocTypes d'opérateur
   rls: false                     # PostgreSQL : Row Level Security en plus (rôle de connexion ordinaire exigé)
   doctypes_dirs: []              # VOS DocTypes d'opérateur (les plugins apportent les leurs autrement, §2)
   directory:   { provider: xauth }           # annuaire des membres (assignations, mentions) ; none pour s'en passer
@@ -296,6 +298,65 @@ blocks:
 Blocs : `header`, `paragraph`, `spacer`, `shortcut`, `number_card`, `chart`, `quick_list`, `card`, `extension`. Chaque utilisateur ne
 voit que ce qu'il a le droit de lire. Un fichier avec `contributes_to: <autre module>` à la place de `name` ajoute des blocs à
 l'espace d'un autre plugin.
+
+#### Traduire ses textes (`translations/<langue>.yaml`)
+
+Un plugin s'écrit dans UNE langue, la sienne ; un catalogue par autre langue traduit ses libellés. La clé est le texte source, tel que le
+YAML l'écrit :
+
+```yaml
+# translations/en.yaml, pour un plugin écrit en français
+messages:
+  Emprunt: Loan
+  Rendu le: Returned on
+context:
+  "Livre|Neuf": New              # « Type|texte » : seulement dans ce type ; il gagne sur la clé simple
+```
+
+Les catalogues de tous les plugins se réunissent : un mot court qui a ailleurs un autre sens s'écrit en contexte. Les valeurs stockées ne
+changent jamais, seul leur libellé (options, états, actions). Un texte sans traduction s'affiche tel quel ; pour savoir lesquels :
+
+```bash
+xcore-doctype i18n ./mon_module --lang en                                   # la liste ; sort 1 s'il en manque (pour la CI)
+xcore-doctype i18n ./mon_module --lang en --stub > /tmp/en.yaml             # un catalogue à compléter
+xcore-doctype i18n ./app/* --lang fr                                        # tout un hôte
+```
+
+Un texte identique dans les deux langues se dit en l'écrivant (`Code: Code`). **La langue affichée** est celle que la personne a choisie
+(« Mon profil »), sinon celle de l'organisation (Paramètres › Général), sinon celle de l'installation (`doctype.language`, §1.5). Une
+organisation corrige aussi un libellé pour elle seule, à l'écran (Paramètres › Traductions). Les messages d'erreur ont
+leur propre catalogue, ci-dessous.
+
+#### Traduire ses messages d'erreur (`translations/errors/<langue>.yaml`)
+
+Un refus s'écrit dans le code, en français, sans fonction de traduction : `raise DocumentValidationError(f"{doctype} « {name} » introuvable")`.
+Le serveur traduit la phrase **finie** quand elle sort de l'API, dans la langue de la requête (`Accept-Language`). Le catalogue donne la
+phrase du code, chaque valeur insérée remplacée par un trou numéroté dans l'ordre :
+
+```yaml
+# translations/errors/en.yaml
+Titre obligatoire: Title required
+"{1} « {2} » introuvable": "{1:t} “{2}” not found"
+```
+
+`{2}` recopie la valeur, c'est une donnée. `{1:t}` la traduit aussi : le libellé d'un type ou d'un champ, un morceau de phrase qui a sa
+propre entrée, ou une liste de ceux-ci. Entre deux phrases qui conviennent, celle qui a le plus de texte fixe gagne. Une phrase sans entrée
+part en français. Le `code` de l'erreur ne change jamais : c'est lui qu'un programme lit. Une entrée fautive arrête le chargement.
+
+```bash
+xcore-doctype i18n ./mon_module --lang en --errors ./mon_module/src            # les phrases du code sans traduction, avec leur ligne
+xcore-doctype i18n ./mon_module --lang en --errors ./mon_module/src --stub     # un catalogue à compléter
+```
+
+Les écritures du Desk passent par l'API du moteur : rien d'autre à faire. Pour les **routes à vous**, branchez la même sortie :
+
+```python
+registry = self.get_service("doctype_registry")
+router = APIRouter(dependencies=[Depends(registry.localized_errors())])   # ce que vos routes refusent
+registry.translate_error("Titre obligatoire", "en")                       # une phrase que vous renvoyez vous-même
+```
+
+Un appel IPC rend toujours le message d'origine : c'est un autre plugin qui le lit.
 
 ### 2.5 Un gabarit d'impression (`print/standard.yaml`)
 

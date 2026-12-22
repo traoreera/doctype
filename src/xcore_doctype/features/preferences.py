@@ -14,13 +14,12 @@ from xcore_doctype.security.context import RequestContext
 from xcore_doctype.document import DocumentService
 from xcore_doctype.core.errors import DoctypeError, ValidationFailed
 from xcore_doctype.features.overrides import user_target
+from xcore_doctype.features.translations import DESK_LANGUAGES
 from xcore_doctype.features.files.file_service import FileService
 
 SETTINGS_DOCTYPE = "System Settings"
 # Champ -> ce que le Desk en fait. Une liste fermée : on ne renvoie jamais « tout le document ».
 TEXT_FIELDS = ("organization_name", "brand_color", "date_format", "language")
-# Les langues que le Desk sait parler (ses dictionnaires, ui/src/i18n) : la préférence personnelle n'accepte que celles-là.
-DESK_LANGUAGES = ("fr", "en")
 # La langue PERSONNELLE : un réglage par utilisateur, rangé avec ses habillages personnels (même table, clé `language@<empreinte>`).
 KIND_LANGUAGE_USER = "language_user"
 LOGO_FIELD = "logo"
@@ -43,6 +42,7 @@ class Preferences:
             return {"my_language": mine} if mine else {}
         data = record.get("data", {})
         out: dict[str, Any] = {k: data[k] for k in TEXT_FIELDS if isinstance(data.get(k), str) and data[k]}
+        out.setdefault("language", self._docs.default_language)  # rien de choisi : la langue de l'installation, pas celle du navigateur
         if mine:
             out["my_language"] = mine  # la sienne passe avant celle de l'organisation (le Desk tranche, il connaît aussi le navigateur)
         logo = data.get(LOGO_FIELD)

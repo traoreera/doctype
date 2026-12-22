@@ -12,6 +12,7 @@ import '@fontsource-variable/inter'
 import 'primeicons/primeicons.css'
 import '@/theme/desk.css'
 import { createDesk } from '@/desk'
+import { startLanguage } from '@/i18n'
 import { useSession } from '@/stores/session'
 import { allowedOrigins, disabledByConfig, loadServerConfig, readDesktopConfig } from './config'
 import { readDeepLink } from './deeplink'
@@ -26,6 +27,7 @@ async function start(): Promise<void> {
   const vault = await Vault.open(vaultBackend(), windowLabel())
   // Le premier transport ne connaît que le serveur configuré ; l'API et la connexion qu'il ANNONCE s'y ajoutent ensuite (souvent les mêmes).
   const config = await loadServerConfig(new NativeTransport(nativeFetch, allowedOrigins(desktop)), desktop)
+  if (startLanguage(config.language)) return // la page se recharge dans la langue de l'installation
   // Les requêtes ordinaires et les téléversements passent par le processus, qui pose le jeton ; seul le flux SSE
   // reste sur le plugin (voir `NativeTransport.viaProcess`).
   const transport = new NativeTransport(nativeFetch, allowedOrigins(desktop, config), apiSend)

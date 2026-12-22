@@ -12,19 +12,22 @@ Ce que ces tests défendent, chacun par une mutation qui le casse :
 from __future__ import annotations
 
 from dataclasses import replace
+from pathlib import Path
 
 import pytest
+import yaml
 from starlette.requests import Request
 
+import xcore_doctype
 from tests.conftest import make_ctx
 from xcore_doctype.security.context import ContextSettings, RequestContext
 from xcore_doctype.document import DocumentService
-from xcore_doctype.core.errors import DoctypeError, InvalidDefinition, PermissionDenied, ValidationFailed
+from xcore_doctype.core.errors import ConfigurationError, DoctypeError, InvalidDefinition, PermissionDenied, ValidationFailed
 from xcore_doctype.features.overrides import KIND_TRANSLATION
 from xcore_doctype.features.preferences import Preferences
 from xcore_doctype.core.registry import DocTypeRegistry
 from xcore_doctype.core.schema import parse_definition
-from xcore_doctype.features.translations import Translations, parse_language
+from xcore_doctype.features.translations import Translations, default_language, parse_language
 from xcore_doctype.features.tenant_translations import TenantTranslations
 
 LINE = {"schema_version": 1, "name": "Entry Line", "istable": True, "fields": [{"fieldname": "qty", "fieldtype": "Decimal", "decimals": 3, "label": "Quantity"}]}
@@ -213,6 +216,31 @@ def test_the_http_context_carries_it():
     request = Request({"type": "http", "headers": headers, "state": {"tenant_id": "acme"}})
     ctx = RequestContext.from_http(request, {"sub": "alice", "tenant_id": "acme"}, ContextSettings())
     assert ctx.language == "en"
+
+
+@pytest.mark.parametrize(("block", "lang"), [({}, "fr"), ({"language": "en"}, "en")])
+def test_the_installation_has_a_language(block, lang):
+    assert default_language(block) == lang
+
+
+@pytest.mark.parametrize("wrong", ["de", "EN", None, 1, ["fr"]])
+def test_a_language_the_desk_does_not_speak_stops_the_start(wrong):
+    with pytest.raises(ConfigurationError, match="doctype.language"):
+        default_language({"language": wrong})
+
+
+async def test_an_organisation_that_chose_nothing_speaks_the_installation_s_language(svc):
+    """Le réglage n'a pas de défaut à lui : enregistrer un logo ne fige pas la langue d'une organisation sans qu'elle l'ait choisie."""
+    settings = parse_definition(yaml.safe_load((Path(xcore_doctype.__file__).parent / "system_plugin_dir/doctypes/system_settings.yaml").read_text()))
+    svc._registry.register(settings)
+    svc.default_language = "en"
+    admin = make_ctx("acme", "alice", permissions=["system:system_settings:read", "system:system_settings:write"])
+    prefs = Preferences(svc, None)
+    assert (await prefs.get(admin))["language"] == "en"
+    saved = await svc.update(admin, "System Settings", "System Settings", {"organization_name": "Acme"}, version=0)
+    assert (await prefs.get(admin))["language"] == "en"
+    await svc.update(admin, "System Settings", "System Settings", {"language": "fr"}, version=saved["version"])
+    assert (await prefs.get(admin))["language"] == "fr"
 
 
 async def test_one_s_own_language_is_kept_and_only_the_desk_s(svc):

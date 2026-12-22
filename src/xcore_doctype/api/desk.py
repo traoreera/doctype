@@ -28,6 +28,7 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Resp
 from xcore_doctype.features.desk_extensions import DeskExtensions
 from xcore_doctype.core.errors import ConfigurationError
 from xcore_doctype.features.pwa import PwaSettings
+from xcore_doctype.features.translations import DESK_LANGUAGES, default_language
 from .desk_build import COMMON_HEADERS, DeskBuild, extension_file, missing
 
 DEFAULT_DIST = Path(__file__).resolve().parent.parent / "ui" / "dist"
@@ -65,6 +66,8 @@ class DeskSettings:
     # Le constructeur de DocTypes (mode développeur, devtools.py) : il ne fait que juger une définition et en rendre le YAML, mais c'est
     # un outil de développement — fermé par défaut, comme le developer mode de Frappe.
     developer_mode: bool = False
+    # La langue de l'installation (`doctype.language`) : celle de l'écran de connexion, avant toute préférence.
+    language: str = DESK_LANGUAGES[0]
     # Le Desk installable (manifeste, icônes, texte de la page) : le bloc `pwa` du YAML, lu par `pwa.py`.
     pwa: PwaSettings = field(default_factory=PwaSettings)
 
@@ -76,7 +79,7 @@ class DeskSettings:
         unknown = sorted(set(block) - {"enabled", "login_url", "dist_dir", "extensions", "developer_mode", "pwa"})
         if unknown:
             raise ConfigurationError(f"doctype.desk: clé(s) inconnue(s) {unknown}")
-        out: dict[str, Any] = {}
+        out: dict[str, Any] = {"language": default_language((config or {}).get("doctype") or {})}
         if "enabled" in block:
             if not isinstance(block["enabled"], bool):
                 raise ConfigurationError("doctype.desk.enabled doit être un booléen")
@@ -165,7 +168,8 @@ def build_desk_router(
                 "realtime": bool(realtime and realtime()),  # le flux d'xpulse existe : le Desk ne le demande que dans ce cas
                 "automations": bool(automations and automations()),  # xflow est chargé : Paramètres › Automatisations existe
                 # Monté hors du plugin : le Desk lit la liste des extensions (et `realtime`) dans le `config.json` du PLUGIN.
-                **({"extensions_from": f"{served}/desk/config.json"} if extensions_from else {}),
+                # La langue de l'installation vient de là aussi : `mount_desk` ne lit pas le manifeste.
+                **({"extensions_from": f"{served}/desk/config.json"} if extensions_from else {"language": settings.language}),
             },
             headers={**COMMON_HEADERS, "Cache-Control": "no-store"},
         )

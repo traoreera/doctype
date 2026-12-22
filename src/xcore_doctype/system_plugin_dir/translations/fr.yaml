@@ -1,4 +1,14 @@
-# Les libellés du plugin `system` sont écrits en français : ce catalogue ne nomme que les codes de langue (les options de « Langue »).
+# Les libellés du plugin `system` sont écrits en français ; ce catalogue nomme les options dont la valeur stockée est un code anglais.
 messages:
   fr: Français
   en: Anglais
+context:
+  "Recurring Document|daily": Chaque jour
+  "Recurring Document|weekly": Chaque semaine
+  "Recurring Document|monthly": Chaque mois
+  "Email Report|daily": Chaque jour
+  "Email Report|weekly": Chaque semaine
+  "Email Report|monthly": Chaque mois
+  "Email Report Run|sending": En cours
+  "Email Report Run|sent": Envoyé
+  "Email Report Run|failed": Échec

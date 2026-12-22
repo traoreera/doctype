@@ -4,7 +4,7 @@
  * La langue est fixée au CHARGEMENT de la page : `t` est importé tel quel par tout le Desk, et le rendre réactif obligerait chaque texte
  * calculé une fois (titres, menus construits au montage) à se recalculer. Changer de langue enregistre le choix et RECHARGE la page, comme
  * changer d'organisation. Ordre : le choix gardé par ce navigateur (posé par `adoptLanguage` d'après « Mon profil », sinon la langue de
- * l'organisation), sinon la langue du navigateur, sinon le français.
+ * l'organisation), sinon celle de l'installation (`startLanguage`), sinon la langue du navigateur, sinon le français.
  */
 import { en } from './i18n/en'
 import { fr, type Messages } from './i18n/fr'
@@ -34,6 +34,8 @@ function fromBrowser(): Language | null {
 
 export const language: Language = stored() ?? fromBrowser() ?? 'fr'
 export const t: Messages = DICTIONARIES[language]
+// Un lecteur d'écran prononce la page, et le navigateur propose de la traduire, d'après cet attribut.
+if (typeof document !== 'undefined') document.documentElement.lang = language
 /** La locale des formats (`Intl`) : nombres, dates, devises. L'anglais britannique garde le jour avant le mois. */
 export const intlLocale = language === 'en' ? 'en-GB' : 'fr-FR'
 
@@ -43,7 +45,19 @@ export const intlLocale = language === 'en' ? 'en-GB' : 'fr-FR'
  */
 export function adoptLanguage(prefs: { my_language?: unknown; language?: unknown }, reload: () => void = () => globalThis.location?.reload()): boolean {
   const wanted = isLanguage(prefs.my_language) ? prefs.my_language : isLanguage(prefs.language) ? prefs.language : null
-  if (wanted === null || wanted === language) return false
+  return wanted !== null && switchTo(wanted, reload)
+}
+
+/**
+ * La langue de l'installation (`config.json`), au démarrage : seulement si ce navigateur n'a encore rien gardé. Sans elle, l'écran de
+ * connexion parlait la langue du navigateur, puis le Desk en changeait une fois la personne entrée.
+ */
+export function startLanguage(installed: unknown, reload: () => void = () => globalThis.location?.reload()): boolean {
+  return stored() === null && isLanguage(installed) && switchTo(installed, reload)
+}
+
+function switchTo(wanted: Language, reload: () => void): boolean {
+  if (wanted === language) return false
   try {
     globalThis.localStorage?.setItem(LANGUAGE_KEY, wanted)
   } catch {
