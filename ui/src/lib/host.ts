@@ -110,15 +110,10 @@ export interface DeskHost {
   unavailable: Partial<Record<HostCapability, string>>
   oauth: {
     /**
-     * Où le fournisseur d'identité renvoie. `null` : la page `#/oauth` du Desk web (calculée d'après l'API, comme avant).
+     * Où le fournisseur d'identité renvoie. `null` : la page `#/oauth` du Desk web, à l'adresse où il est ouvert.
      * Bureau : le lien profond d'xauth, `erp://oauth-callback`.
      */
     redirect: string | null
-    /**
-     * Refuser un retour sans nonce attendu OU sans nonce rendu. Le navigateur garde sa tolérance d'origine (un retour sans
-     * `app_state` passe) ; un lien profond, que n'importe quel programme de la machine peut invoquer, n'en a aucune.
-     */
-    strict: boolean
   }
   /**
    * Quitter le Desk pour une page qui n'est pas la sienne : la caisse ou le portail du prestataire de paiement, la page
@@ -190,7 +185,7 @@ export function browserHost(): DeskHost {
     flow: storage,
     tabs: browserTabSync,
     unavailable: {},
-    oauth: { redirect: null, strict: false },
+    oauth: { redirect: null },
     async leave(url) {
       globalThis.location.assign(url)
     },

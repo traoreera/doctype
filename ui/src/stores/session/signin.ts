@@ -69,6 +69,9 @@ export function signInCalls({ transport, config, host, pendingRefresh, mfaToken,
     return true
   }
 
+  /** La session est ouverte. Compte sans organisation : son jeton d'accès est valide (sans tenant) et sert à en créer ou en rejoindre une. */
+  const entered = (body: LoginBody): LoginOutcome => (body.onboarding_required ? { status: 'onboarding' } : { status: 'ok' })
+
   /** `identifier` : une adresse e-mail OU un nom d'utilisateur. Ce qui contient « @ » est une adresse (un nom n'en contient jamais) ; xauth tranche de la même façon. */
   async function login(identifier: string, password: string, tenantId?: string): Promise<LoginOutcome> {
     const typed = identifier.trim()
@@ -93,8 +96,7 @@ export function signInCalls({ transport, config, host, pendingRefresh, mfaToken,
     }
     if (body.mfa_required) return keepChallenge(body) ? { status: 'mfa' } : failed(t.login.mfaRequired)
     if (!opened(posted)) return failed(t.login.refused)
-    // Compte sans organisation : le jeton d'accès est valide (sans tenant) et servira à créer/rejoindre une organisation.
-    return body.onboarding_required ? { status: 'onboarding' } : { status: 'ok' }
+    return entered(body)
   }
 
   /** Échange le jeton de la connexion en cours contre une session dans l'organisation choisie (`/select-tenant`), sans redemander l'identité. */
@@ -110,14 +112,14 @@ export function signInCalls({ transport, config, host, pendingRefresh, mfaToken,
     return failed(t.login.badCredentials)
   }
 
-  /** Deuxième étape de la double authentification : code TOTP -> jetons définitifs. */
+  /** Deuxième étape de la double authentification : code TOTP -> jetons définitifs. Un compte sans organisation passe aussi par ici. */
   async function verifyMfa(code: string): Promise<LoginOutcome> {
     const url = authUrl(config.loginUrl, 'auth/verify-mfa')
     const challenge = mfaToken.value
     if (!url || !challenge) return failed(t.login.mfaInvalid)
     const posted = await postAuth(url, { mfa_token: challenge, code }, 'verify-mfa')
     if (posted === 'offline') return failed(t.login.unreachable)
-    if (posted.status === 200 && opened(posted)) return { status: 'ok' }
+    if (posted.status === 200 && opened(posted)) return entered(posted.body)
     return failed(t.login.mfaInvalid)
   }
 

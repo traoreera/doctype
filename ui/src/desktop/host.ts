@@ -48,7 +48,7 @@ export function desktopHost(o: {
     // Le nonce OAuth reste dans la mémoire de CETTE fenêtre : un lien profond arrive à toutes, seule celle qui a ouvert le fournisseur doit l'accepter.
     flow: memoryKeyValue(),
     unavailable: o.unavailable ?? {},
-    oauth: { redirect: OAUTH_DEEP_LINK, strict: true },
+    oauth: { redirect: OAUTH_DEEP_LINK },
     async openWindow(route) {
       if (!route.startsWith('/')) throw new HostRefusal(`Fenêtre non ouverte : « ${route} » n'est pas une route du Desk`)
       await o.shell.openWindow(route)

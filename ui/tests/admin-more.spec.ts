@@ -13,6 +13,7 @@ import PermissionsCatalog from '@/components/admin/PermissionsCatalog.vue'
 import PlatformAccounts from '@/components/admin/PlatformAccounts.vue'
 import UsersSettings from '@/components/admin/UsersSettings.vue'
 import NotificationsMenu from '@/components/NotificationsMenu.vue'
+import { t } from '@/i18n'
 import { ApiError } from '@/lib/api'
 import { SERVICES } from '@/lib/services'
 import { decodeEntities, safeTarget, useNotifications } from '@/stores/notifications'
@@ -113,8 +114,18 @@ describe('Mon compte : la suite', () => {
       const { w } = await page(base({ linkedAccounts, linkProviderUrl }))
       expect(w.find('[data-testid="link-github"]').exists()).toBe(false)
       await click(w, 'link-microsoft')
-      expect(linkProviderUrl).toHaveBeenCalledWith('microsoft', `${globalThis.location.origin}/app/xcore-doctype/desk/#/settings/~account`)
+      expect(linkProviderUrl).toHaveBeenCalledWith('microsoft', `${globalThis.location.origin}${globalThis.location.pathname}#/settings/~account`)
       expect(leave).toHaveBeenCalledWith('https://login.test/')
+    })
+
+    it('renoncer chez le fournisseur n’est pas annoncé comme un échec', async () => {
+      const seen: { severity?: string; summary?: string }[] = []
+      const on = (m: { severity?: string; summary?: string }) => seen.push(m)
+      ToastEventBus.on('add', on)
+      const { r } = await page(base(), '/settings/~account?error=oauth_cancelled&app_state=x')
+      ToastEventBus.off('add', on)
+      expect(seen.map((m) => [m.severity, m.summary])).toEqual([['info', t.admin.account.linkCancelled]])
+      expect(r.currentRoute.value.fullPath).toBe('/settings/~account')
     })
 
     it.each([
@@ -129,13 +140,23 @@ describe('Mon compte : la suite', () => {
     })
   })
 
-  it('les invitations reçues mènent à l’écran d’invitation avec leur jeton', async () => {
+  it('les invitations reçues mènent à l’écran d’invitation quand le serveur rend encore leur jeton (ancien xauth)', async () => {
     const myInvites = async () => [{ id: 'i1', tenant_id: 't-9', tenant_name: 'Acme Corp', email: 'me@acme.test', token: 'tok-9', role_id: null, expires_at: '2026-10-30T00:00:00Z', used_at: null, is_active: true, invited_by: 'u-x' }]
     const w = setup(AccountSettings, base({ myInvites }))
     await flushPromises()
     const row = w.find('[data-testid="received-invite"]')
     expect(row.text()).toContain('Acme Corp')
     expect(row.find('[data-testid="received-invite-open"]').attributes('href')).toBe('/invite?token=tok-9')
+  })
+
+  it('sans jeton (il ne prouve l’adresse que s’il vient du lien reçu), dit d’ouvrir ce lien, et n’en propose pas un mort', async () => {
+    const myInvites = async () => [{ id: 'i1', tenant_id: 't-9', tenant_name: 'Acme Corp', email: 'me@acme.test', role_id: null, expires_at: '2026-10-30T00:00:00Z', used_at: null, is_active: true, invited_by: 'u-x' }]
+    const w = setup(AccountSettings, base({ myInvites }))
+    await flushPromises()
+    const row = w.find('[data-testid="received-invite"]')
+    expect(row.text()).toContain('Acme Corp')
+    expect(row.text()).toContain('ouvrez le lien d’invitation')
+    expect(row.find('a').exists()).toBe(false)
   })
 
   it('une panne des comptes liés ou des invitations n’empêche pas le reste de s’afficher', async () => {

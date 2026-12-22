@@ -25,6 +25,11 @@ async function finish(): Promise<void> {
   await router.replace(safeNext(route.query.next))
 }
 
+/** Le défi est gardé par la session : c'est l'écran de connexion qui demande le code. */
+async function askCode(): Promise<void> {
+  await router.replace({ name: 'login', query: route.query.next ? { next: route.query.next } : {} })
+}
+
 async function chooseTenant(): Promise<void> {
   if (!tenantId.value) return
   busy.value = true
@@ -32,6 +37,7 @@ async function chooseTenant(): Promise<void> {
   try {
     const out = await session.selectTenant(tenantId.value)
     if (out.status === 'ok') await finish()
+    else if (out.status === 'mfa') await askCode()
     else if (out.status === 'error') error.value = out.message
     else error.value = t.login.refused
   } finally {
@@ -43,7 +49,7 @@ onMounted(async () => {
   const out = await session.completeOAuth(route.query)
   if (out.status === 'ok') return await finish()
   if (out.status === 'onboarding') return void router.replace({ name: 'onboarding' })
-  if (out.status === 'mfa') return void router.replace({ name: 'login', query: route.query.next ? { next: route.query.next } : {} })
+  if (out.status === 'mfa') return await askCode()
   if (out.status === 'tenant') {
     tenants.value = out.tenants
     return

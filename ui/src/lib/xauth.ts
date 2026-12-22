@@ -55,7 +55,8 @@ export interface AuthInvite {
   id: string
   tenant_id: string
   email: string
-  token: string
+  /** Seule la création le rend à coup sûr : l'invité, lui, doit ouvrir le lien reçu, qui prouve son adresse. Un ancien xauth le rend partout. */
+  token?: string | null
   role_id: string | null
   expires_at: string
   used_at: string | null

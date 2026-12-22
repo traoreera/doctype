@@ -135,7 +135,8 @@ déconnexion se déduit de `login_url` (`…/login` → `…/refresh`), sans sec
 l'inscription répond avec ce même `login_url` : le lien de réinitialisation est `<desk_url>#/reset?token=…`, celui d'invitation `<desk_url>#/invite?token=…`, la bienvenue
 `<desk_url>#/login`. (`utils/wrap_bridge` ne sert plus ici ; `app/auth/src/main.py` lit la variable.) Le seul schéma `erp://` qu'xauth émet encore est la cible de retour **par défaut
 de l'OAuth** : un opérateur qui veut le retour OAuth dans le navigateur déclare `OAUTH_WEB_REDIRECT_ORIGINS` (origine https du Desk, dans `.env`) ; `oauthAuthorizeUrl`
-passe alors `redirect=<origine du Desk>/desk/#/oauth` et `app_state` (nonce gardé en `sessionStorage`, vérifié au retour).
+passe alors `redirect=<adresse de la page du Desk>#/oauth` et `app_state` (nonce gardé en `sessionStorage`, exigé au retour : sans connexion en cours, rien n'est adopté).
+Un Desk monté sur une autre origine que l'API (`mount_desk`) revient chez lui, où est son nonce : c'est SON origine qu'il faut déclarer, pas celle de l'API.
 
 **Les écrans** (`ui/src/views/`, routes publiques toutes marquées `meta: { public: true }`) :
 
@@ -160,7 +161,7 @@ que l'écran de connexion mène déjà) et `/bridge/redirect` (retour des liens 
 
 | Rubrique | Ce qu'elle fait | Réservé à |
 |---|---|---|
-| Mon compte | nom d'utilisateur (choisir, changer), mot de passe (ou en DÉFINIR un, pour un compte créé par un fournisseur externe), adresse (avec mot de passe), double authentification TOTP, sessions ouvertes, comptes externes liés (délier), invitations reçues | tout membre |
+| Mon compte | nom d'utilisateur (choisir, changer), mot de passe (ou en DÉFINIR un, pour un compte créé par un fournisseur externe), adresse (avec mot de passe), double authentification TOTP, sessions ouvertes, comptes externes liés (délier), invitations reçues (qui s’acceptent par le LIEN reçu, seule preuve de l’adresse) | tout membre |
 | Organisation | mes organisations (passer de l'une à l'autre), renommer, réglages libres (objet JSON), créer une organisation (3 au plus), supprimer | propriétaire (supprimer : plateforme) |
 | Utilisateurs | membres, rôle principal, rôles supplémentaires, permissions directes, invitations, retrait | administrateur de l'organisation |
 | Rôles et permissions | rôles de la plateforme (lecture seule), rôles propres à l'organisation (création, permissions, suppression) | administrateur de l'organisation |

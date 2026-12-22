@@ -118,6 +118,7 @@ async function greetReturn(): Promise<void> {
   const { success, error } = route.query
   if (success !== 'true' && !error) return
   if (success === 'true') notify.success(t.admin.account.linkDone)
+  else if (error === 'oauth_cancelled') notify.info(t.admin.account.linkCancelled) // il a renoncé : rien n'a échoué
   else notify.fail(t.admin.account.linkFailed)
   await router.replace({ path: route.path })
 }
@@ -314,7 +315,8 @@ const mfaNeedsCode = computed(() => !!me.value?.mfa_enabled || !!setup.value)
       <ul class="admin-list">
         <li v-for="i in received" :key="i.id" class="admin-row" data-testid="received-invite">
           <strong>{{ t.admin.account.invitationFrom(i.tenant_name ?? i.tenant_id) }}</strong>
-          <RouterLink :to="{ name: 'invite', query: { token: i.token } }" class="desk-link" data-testid="received-invite-open">{{ t.admin.account.accept }}</RouterLink>
+          <RouterLink v-if="i.token" :to="{ name: 'invite', query: { token: i.token } }" class="desk-link" data-testid="received-invite-open">{{ t.admin.account.accept }}</RouterLink>
+          <span v-else class="desk-muted" data-testid="received-invite-how">{{ t.admin.account.invitationHow }}</span>
         </li>
       </ul>
     </section>

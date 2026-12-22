@@ -373,6 +373,7 @@ export const fr = {
       linkedWeb: 'Pour lier un fournisseur, ouvrez cette page dans un navigateur.',
       link: (provider: string) => `Lier ${provider}`,
       linkDone: 'Le compte externe est lié : il ouvre désormais ce compte.',
+      linkCancelled: 'Vous avez annulé : aucun compte externe n’a été lié.',
       linkFailed: 'La liaison n’a pas abouti. Ce compte externe est peut-être déjà lié à quelqu’un d’autre.',
       unlink: 'Délier',
       unlinked: (provider: string) => `${provider} n’est plus lié.`,
@@ -381,6 +382,7 @@ export const fr = {
       invitationsHint: 'Des organisations vous ont invité avec cette adresse.',
       invitationFrom: (tenant: string) => `Rejoindre « ${tenant} »`,
       accept: 'Voir l’invitation',
+      invitationHow: 'Pour l’accepter, ouvrez le lien d’invitation que vous avez reçu.',
     },
     organisation: {
       mine: 'Mes organisations',
@@ -880,6 +882,7 @@ export const fr = {
     forgotLink: 'Mot de passe oublié ?',
     orContinue: 'ou',
     oauthFailed: 'La connexion par le fournisseur a échoué',
+    oauthCancelled: 'Vous avez annulé la connexion. Vous pouvez recommencer, ou vous connecter autrement.',
     oauthAccountExists:
       'Un compte existe déjà avec cette adresse. Connectez-vous avec votre mot de passe, puis liez ce fournisseur dans Paramètres › Mon compte.',
     oauthState: 'Le retour du fournisseur ne correspond pas à cette tentative',
