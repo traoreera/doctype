@@ -266,6 +266,61 @@ MODULES: tuple[Module, ...] = (
             ),
             "src/routes/sse.py": (
                 ("extensions.extpubsub", "xcore_doctype.ext.pubsub"),
+                # Un membre s'adresse sur un canal PERSONNEL. Sans ce refus, `channels: ["tenant-<une autre>"]` (ou `system`) portait
+                # le texte à tous les abonnés d'une autre organisation, que l'amont laissait passer.
+                (
+                    '        redis = require_pubsub(svc)\n'
+                    '        parsed_channels = parse_channels(body.channels)\n'
+                    '\n'
+                    '        if caller is None:\n',
+                    '        redis = require_pubsub(svc)\n'
+                    '        parsed_channels = parse_channels(body.channels)\n'
+                    '        if any(is_broadcast_channel(ch) for ch in parsed_channels):\n'
+                    '            raise HTTPException(\n'
+                    '                status_code=status.HTTP_403_FORBIDDEN,\n'
+                    '                detail="Un canal de diffusion ne s\'adresse pas à un membre : /tenant/broadcast.",\n'
+                    '            )\n'
+                    '\n'
+                    '        if caller is None:\n',
+                ),
+                # `xauth.users.list.tenant` rend `[{id, email}]`, pas des identifiants : la comparaison de l'amont refusait TOUT membre.
+                # Et un annuaire qui refuse (`xpulse` absent d'`allowed_callers`) n'est pas « pas membre » : 503, avec la raison.
+                (
+                    '        users = (\n'
+                    '            await caller("auth", "xauth.users.list.tenant", {"tenant_id": tenant_id})\n'
+                    '        ).get("users", [])\n'
+                    '        if body.user_id not in users:\n',
+                    '        answer = await caller("auth", "xauth.users.list.tenant", {"tenant_id": tenant_id})\n'
+                    '        if not isinstance(answer, dict) or answer.get("status", "ok") != "ok":\n'
+                    '            logger.warning(\n'
+                    '                "Publish tenant impossible : annuaire refusé (%s). `xpulse` est-il dans allowed_callers d\'auth ?",\n'
+                    '                answer.get("code") if isinstance(answer, dict) else type(answer).__name__,\n'
+                    '            )\n'
+                    '            raise HTTPException(\n'
+                    '                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,\n'
+                    '                detail="Annuaire des membres indisponible.",\n'
+                    '            )\n'
+                    '        members = {u.get("id") for u in answer.get("users") or [] if isinstance(u, dict)}\n'
+                    '        if body.user_id not in members:\n',
+                ),
+            ),
+            # Les grants d'organisation vont aussi à qui l'administre (`default_roles`) : ils n'allaient qu'à l'administrateur de la
+            # PLATEFORME, et le propriétaire d'une organisation ne pouvait ni écrire à un membre ni diffuser chez lui.
+            "plugin.yaml": (
+                (
+                    '    - name: xpulse:tenant:publish\n'
+                    '      description: "Envoi d\'une notification a tout les utilisateurs"\n',
+                    '    - name: xpulse:tenant:publish\n'
+                    '      description: "Envoyer un message en direct à un membre de son organisation"\n'
+                    '      default_roles: [tenant_admin]\n',
+                ),
+                (
+                    '    - name: xpulse:tenant:broadcast\n'
+                    '      description: "Envoi d\'une notification a tout les utilisateurs"\n',
+                    '    - name: xpulse:tenant:broadcast\n'
+                    '      description: "Envoyer un message en direct à toute son organisation"\n'
+                    '      default_roles: [tenant_admin]\n',
+                ),
             ),
         },
     ),
