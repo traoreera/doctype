@@ -15,10 +15,10 @@
 /** Le plugin du moteur : toutes les actions de ce catalogue sont les siennes. */
 export const ENGINE = 'xcore-doctype'
 
-export type ActionId = 'create' | 'update' | 'submit' | 'cancel' | 'transition' | 'delete' | 'assign' | 'comment' | 'read'
+export type ActionId = 'create' | 'update' | 'submit' | 'cancel' | 'transition' | 'delete' | 'assign' | 'comment' | 'notify' | 'read'
 
 /** Ce qu'une action demande à l'écran de remplir, dans l'ordre où le panneau le pose. */
-export type Ask = 'doctype' | 'target' | 'data' | 'transition' | 'assignee' | 'description' | 'due_date' | 'content'
+export type Ask = 'doctype' | 'target' | 'data' | 'transition' | 'assignee' | 'description' | 'due_date' | 'content' | 'recipients' | 'title' | 'message' | 'cite'
 
 export interface ActionSpec {
   id: ActionId
@@ -42,6 +42,8 @@ export const ACTIONS: readonly ActionSpec[] = [
   { id: 'delete', action: 'doc.delete', asks: ['doctype', 'target'], onExisting: true },
   { id: 'assign', action: 'doc.assign', asks: ['doctype', 'target', 'assignee', 'description', 'due_date'], onExisting: true },
   { id: 'comment', action: 'doc.comment.add', asks: ['doctype', 'target', 'content'], onExisting: true },
+  // Le document n'est pas une cible mais une CITATION (le message y mène) : il est facultatif, d'où `cite` au lieu de `target`.
+  { id: 'notify', action: 'doc.notify', asks: ['recipients', 'title', 'message', 'cite'], onExisting: false },
   { id: 'read', action: 'doc.get', asks: ['doctype', 'target'], onExisting: true },
 ]
 
@@ -84,11 +86,30 @@ export function withAction(raw: Record<string, unknown>, id: ActionId): Record<s
   }
   if (spec.asks.includes('data')) payload.data = object(before.data)
   if (spec.asks.includes('transition')) payload.action = before.action ?? ''
-  if (spec.asks.includes('assignee')) payload.assignee = before.assignee ?? ''
+  if (spec.asks.includes('assignee')) payload.assignee = before.assignee ?? recipientsOf(before)[0]
   if (spec.asks.includes('description') && before.description !== undefined) payload.description = before.description
   if (spec.asks.includes('due_date') && before.due_date !== undefined) payload.due_date = before.due_date
-  if (spec.asks.includes('content')) payload.content = before.content ?? ''
+  if (spec.asks.includes('content')) payload.content = before.content ?? before.message ?? ''
+  if (spec.asks.includes('recipients')) payload.users = before.users ?? [before.assignee ?? '']
+  if (spec.asks.includes('title') && before.title !== undefined) payload.title = before.title
+  if (spec.asks.includes('message')) payload.message = before.message ?? before.content ?? before.description ?? ''
+  if (spec.asks.includes('cite')) {
+    // Le document déjà visé, sinon celui du déclencheur : c'est de lui qu'on prévient presque toujours.
+    payload.doctype = before.name === undefined ? TRIGGER_DOCTYPE : before.doctype || TRIGGER_DOCTYPE
+    payload.name = before.name || TRIGGER_NAME
+  }
   return { ...raw, plugin: ENGINE, action: spec.action, payload }
+}
+
+/**
+ * Les destinataires de « Prévenir quelqu'un ». `doc.notify` attend une LISTE, dont xflow résout chaque élément (`condition.render_value`) ;
+ * un flux écrit ailleurs peut porter un seul texte (ou un jeton qui rend la liste) : on le montre comme un destinataire, et rien ne change
+ * tant qu'on n'y touche pas.
+ */
+export function recipientsOf(payload: Record<string, unknown>): unknown[] {
+  const users = payload.users
+  if (Array.isArray(users)) return users.length ? users : ['']
+  return [users ?? '']
 }
 
 // ── Le déclencheur ───────────────────────────────────────────────────────────────────────────────────────────────
