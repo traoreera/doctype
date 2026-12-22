@@ -18,9 +18,13 @@ const text = (v: unknown): string | null => (typeof v === 'string' && v ? v : nu
 /** Le type de document dont ce champ dépend (`picker_from`), lu dans SON conteneur : la fiche, la ligne ou la saisie rapide. */
 export const pickerTarget = (f: FieldMeta, container: Readonly<Record<string, unknown>>): string | null => (f.picker_from ? text(container[f.picker_from]) : null)
 
-/** Les types qu'on propose : ceux qui ont une liste de documents stockés ici. `own` : le type de la fiche elle-même (une règle ne porte pas sur les règles). */
+/**
+ * Les types qu'on propose : ceux qui ont une liste de documents stockés ici. `own` : le type de la fiche elle-même (une règle ne porte pas
+ * sur les règles). Un réglage (`single`) n'a pas de liste, mais une règle de notification peut le surveiller, et elle seule.
+ */
 export function pickableDoctypes(summaries: readonly DocTypeSummary[], own?: string): DocTypeSummary[] {
-  return summaries.filter((d) => !d.single && !d.virtual && d.name !== own).sort((a, b) => a.label.localeCompare(b.label) || a.name.localeCompare(b.name))
+  const singles = own === 'Notification Rule'
+  return summaries.filter((d) => (singles || !d.single) && !d.virtual && d.name !== own).sort((a, b) => a.label.localeCompare(b.label) || a.name.localeCompare(b.name))
 }
 
 /** Les champs qu'on propose : visibles, ni table ni secret, ni réservés (`access` : leur valeur ne doit pas partir vers d'autres). */

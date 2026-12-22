@@ -15,9 +15,14 @@ const store = useMeta()
 const failed = ref(false)
 store.loadSummaries().catch(() => (failed.value = true))
 
-const choices = computed<Choice[] | null>(
-  () => store.summaries && pickableDoctypes(store.summaries, props.doctype).map((d) => ({ value: d.name, label: d.label, hint: moduleLabel(d.module), icon: d.icon ?? 'file' })),
-)
+const choices = computed<Choice[] | null>(() => {
+  if (!store.summaries) return null
+  const offered = pickableDoctypes(store.summaries, props.doctype)
+  // Le type déjà gardé se lit par son libellé même s'il ne se propose pas : « inconnu » ne se dit que d'un type absent des résumés.
+  const kept = store.summaries.find((d) => d.name === props.modelValue)
+  const types = kept && !offered.includes(kept) ? [kept, ...offered] : offered
+  return types.map((d) => ({ value: d.name, label: d.label, hint: moduleLabel(d.module), icon: d.icon ?? 'file' }))
+})
 </script>
 
 <template>

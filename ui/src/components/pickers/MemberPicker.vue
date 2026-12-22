@@ -41,12 +41,16 @@ const who = computed(() => {
   return name && name !== value.value ? name : null
 })
 
+let ticket = 0
 async function complete(e: { query: string }): Promise<void> {
+  const mine = ++ticket
+  let found: Person[] = []
   try {
-    suggestions.value = props.doctype ? await api.people(props.doctype, e.query.trim()) : []
+    if (props.doctype) found = await api.people(props.doctype, e.query.trim())
   } catch {
-    suggestions.value = [] // pas d'annuaire, pas de droit : l'adresse se tape
+    // pas d'annuaire, pas de droit : l'adresse se tape
   }
+  if (mine === ticket) suggestions.value = found // une réponse tardive ne parle plus de ce qui est tapé
 }
 /** Le composant rend le texte tapé, ou la personne choisie. */
 function pick(v: unknown): void {
