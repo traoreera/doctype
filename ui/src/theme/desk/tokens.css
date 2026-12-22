@@ -1,0 +1,95 @@
+/* Mise en page du Desk. Les jetons de couleur viennent du thème PrimeVue (variables --p-*), pas de valeurs écrites ici. */
+:root {
+  --desk-navbar-height: 48px;
+  --desk-sidebar-width: 224px;
+  --desk-radius: 10px;
+  --desk-control-height: 28px;
+  --desk-card-shadow: 0 1px 2px color-mix(in srgb, var(--p-text-color) 5%, transparent), 0 6px 18px color-mix(in srgb, var(--p-text-color) 3%, transparent);
+  font-size: 14px;
+  color-scheme: light;
+
+  /* Tout ce qui n'est pas un jeton PrimeVue passe par ici : une seule définition par schéma (voir `.app-dark`). */
+  --desk-page-bg: var(--p-surface-50);
+  --desk-hover: var(--p-surface-100);
+  --desk-subtle: var(--p-surface-50);
+  --desk-line: var(--p-surface-100);
+  --desk-line-strong: var(--p-surface-200);
+  --desk-danger: var(--p-red-700);
+  /* texte rouge : 6:1 sur blanc (le rouge 600 n'en faisait que 4,5, le 500 que 3,8) */
+  --desk-danger-soft: var(--p-red-700);
+  --pill-bg: var(--p-surface-100);
+  --pill-fg: var(--p-surface-700);
+  --pill-warn-bg: var(--p-orange-100);
+  --pill-warn-fg: var(--p-orange-800);
+  --pill-ok-bg: var(--p-green-100);
+  --pill-ok-fg: var(--p-green-800);
+  --pill-bad-bg: var(--p-red-100);
+  --pill-bad-fg: var(--p-red-800);
+  --desk-grid-dot: var(--p-surface-300);
+  /* les points du canevas d'un graphe (éditeur de circuit) */
+  /* La feuille de l'éditeur d'impression : du PAPIER, donc les mêmes couleurs dans les deux thèmes (jamais
+     redéfinies sous `.app-dark`) — une facture ne s'imprime pas en sombre. */
+  --desk-paper: #fff;
+  --desk-paper-ink: #1f2328;
+  --desk-paper-muted: #5f6672;
+  --desk-paper-rule: #d0d4da;
+  --desk-paper-head: #f3f4f6;
+  --desk-paper-stripe: #f2f4f7;
+  /* les lignes paires d'un tableau « zébré » */
+  --desk-paper-accent: #2f3e4e;
+  /* l'en-tête d'un tableau « en-tête foncé » (print_document.table_css) */
+  --desk-paper-accent-ink: #fff;
+
+  /* Graphiques : la palette catégorielle documentée (dataviz/palette.md), ordre FIXE, validée daltonisme et contraste sur ces surfaces
+     (validate_palette.js). Trois teintes claires (aqua, jaune, magenta) restent sous 3:1 sur blanc : le dessin s'accompagne donc toujours
+     d'une légende et d'une vue tableau. Jamais de neuvième teinte générée : la suite se replie en « Autres ». */
+  --chart-1: #2a78d6;
+  --chart-2: #eb6834;
+  --chart-3: #1baf7a;
+  --chart-4: #eda100;
+  --chart-5: #e87ba4;
+  --chart-6: #008300;
+  --chart-7: #6250d6;
+  --chart-8: #e34948;
+  --chart-other: var(--p-surface-400);
+  /* Les teintes d'une carte de chiffres (`color:` d'un bloc) : les mêmes hues, nommées. */
+  --tone-blue: var(--chart-1);
+  --tone-orange: var(--chart-2);
+  --tone-teal: var(--chart-3);
+  --tone-green: var(--chart-6);
+  --tone-purple: var(--chart-7);
+  --tone-red: var(--chart-8);
+  --tone-gray: var(--p-surface-400);
+}
+
+.app-dark {
+  color-scheme: dark;
+  --desk-page-bg: var(--p-surface-950);
+  --desk-hover: var(--p-surface-800);
+  --desk-subtle: var(--p-surface-800);
+  --desk-line: var(--p-surface-800);
+  --desk-line-strong: var(--p-surface-700);
+  --desk-danger: var(--p-red-400);
+  --desk-danger-soft: var(--p-red-400);
+  --pill-bg: var(--p-surface-800);
+  --pill-fg: var(--p-surface-200);
+  --pill-warn-bg: color-mix(in srgb, var(--p-orange-400) 22%, transparent);
+  --pill-warn-fg: var(--p-orange-300);
+  --pill-ok-bg: color-mix(in srgb, var(--p-green-400) 20%, transparent);
+  --pill-ok-fg: var(--p-green-300);
+  --pill-bad-bg: color-mix(in srgb, var(--p-red-400) 22%, transparent);
+  --pill-bad-fg: var(--p-red-300);
+  --desk-grid-dot: var(--p-surface-700);
+  --desk-card-shadow: 0 1px 2px rgb(0 0 0 / 18%), 0 8px 24px rgb(0 0 0 / 12%);
+  --chart-1: #3987e5;
+  --chart-2: #d95926;
+  --chart-3: #199e70;
+  --chart-4: #c98500;
+  --chart-5: #d55181;
+  --chart-6: #008300;
+  --chart-7: #9085e9;
+  --chart-8: #e66767;
+  --chart-other: var(--p-surface-500);
+  --tone-gray: var(--p-surface-500);
+}
+

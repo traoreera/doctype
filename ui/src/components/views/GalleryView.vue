@@ -85,7 +85,8 @@ function onPage(event: { first: number; rows: number }): void {
       <span v-if="meta.submittable" :class="['status-pill', statusTone(row.docstatus)]">{{ statusLabel(row.docstatus) }}</span>
     </li>
   </ul>
-  <p v-if="!rows.length" class="empty-state" data-testid="gallery-empty">{{ t.list.empty(meta.label ?? meta.name) }}</p>
+  <!-- Le texte vide vient de la liste, comme pour le tableau et les cartes : elle seule sait si un filtre cache les documents. -->
+  <div v-if="!rows.length" data-testid="gallery-empty"><slot name="empty" /></div>
   <Paginator
     v-if="total > pageSize || first > 0"
     :rows="pageSize"

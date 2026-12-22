@@ -208,6 +208,7 @@ class TestMistakesAreLoadErrors:
         ({"name": "balance"}, "<plugin>.<état>"),
         ({"name": "payroll.balance"}, "doit commencer par le nom du plugin"),
         ({"name": "accounts.Balance"}, "<plugin>.<état>"),
+        ({"name": "accounts.balance\n"}, "<plugin>.<état>"),
         ({"fields": [{"fieldname": "client", "fieldtype": "Link", "options": "Customer"}]}, "fieldtype"),
         ({"fields": [{"fieldname": "secret", "fieldtype": "Password"}]}, "fieldtype"),
         ({"fields": [{"fieldname": "t", "fieldtype": "Table"}]}, "doit déclarer ses `columns`"),

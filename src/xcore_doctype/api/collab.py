@@ -5,7 +5,6 @@ Toutes exigent une identité ; le droit de lire le DOCUMENT est jugé par le ser
 
 from __future__ import annotations
 
-import json
 from typing import Any
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile
@@ -15,6 +14,7 @@ from xcore_doctype.features.collaboration import CollaborationService
 from xcore_doctype.security.context import ContextSettings, RequestContext, http_context
 from xcore_doctype.core.errors import DoctypeError
 from xcore_doctype.features.files.files import MAX_MB
+from ._base import parse_filters
 
 _READ_LIMIT = MAX_MB * 1024 * 1024 + 1  # lu en mémoire : borné AVANT de le garder (comme les champs fichier)
 
@@ -172,11 +172,7 @@ def build_collab_router(collab: CollaborationService, settings: ContextSettings)
         ctx: RequestContext = Depends(ctx_dep),
     ):
         """Les étiquettes en usage, avec leur nombre de documents lisibles que `filters` retient (barre latérale, propositions de saisie)."""
-        try:
-            parsed = json.loads(filters) if filters else None
-        except ValueError:
-            raise HTTPException(status_code=422, detail={"code": "validation_failed", "msg": "filters n'est pas du JSON valide"}) from None
-        return await _guard(collab.tag_counts(ctx, doctype, q=q, filters=parsed, limit=limit))
+        return await _guard(collab.tag_counts(ctx, doctype, q=q, filters=parse_filters(filters), limit=limit))
 
     @router.get("/tags-used/{doctype}")
     async def tags_used(doctype: str, ctx: RequestContext = Depends(ctx_dep)):

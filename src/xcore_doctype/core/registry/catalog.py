@@ -112,7 +112,8 @@ class DocTypeRegistry(_Validate, _Workspaces, _PrintKit, _Extensions):
             additions = (options or {}).get(field["fieldname"])
             if additions and field.get("fieldtype") == "Select":
                 field["options"] = list(dict.fromkeys([*(field.get("options") or []), *additions]))
-        return self._compile(parse_definition(raw, source=f"habillage de {name}"), f"habillage de {name}")
+        # `stored` : le type a déjà été jugé à son propre chargement, seuls les ajouts sont nouveaux.
+        return self._compile(parse_definition(raw, source=f"habillage de {name}", stored=True), f"habillage de {name}")
     def _compile(self, defn: DocTypeDef, source: str) -> CompiledDocType:
         """Compile une définition (l'origine, ou sa fusion avec des extensions) : lignes de tables, conditions, tableau de bord."""
         children: dict[str, DocTypeDef] = {}

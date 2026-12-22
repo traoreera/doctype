@@ -1,0 +1,175 @@
+/* ── Écrans étroits ──────────────────────────────────────────
+   Au-dessous de 900 px la barre latérale devient un tiroir (AppShell : bouton .desk-burger, fond .desk-backdrop). Rien ne doit
+   déborder de la page : les en-têtes passent à la ligne, les tableaux défilent DANS leur cadre. */
+/* Le bouton de la barre latérale : tiroir sur écran étroit, repli sur grand écran. `.desk-navbar` devant : `.p-button` (PrimeVue) est injecté après. */
+.desk-navbar .desk-burger {
+  display: inline-flex;
+  margin-left: -0.5rem;
+}
+
+@media (max-width: 900px) {
+  :root {
+    --desk-sidebar-width: min(18rem, 85vw);
+  }
+
+  .desk-shell {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'nav' 'main';
+  }
+
+  .desk-navbar {
+    gap: 0.5rem;
+    padding: 0 0.75rem;
+  }
+
+  .desk-navbar .p-autocomplete {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .desk-navbar .p-autocomplete input {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .desk-spacer {
+    display: none;
+  }
+
+  .desk-sidebar {
+    position: fixed;
+    z-index: 40;
+    top: var(--desk-navbar-height);
+    bottom: 0;
+    left: 0;
+    width: var(--desk-sidebar-width);
+    transform: translateX(-100%);
+    transition: transform 0.18s ease;
+    box-shadow: none;
+  }
+
+  .desk-sidebar.open {
+    transform: none;
+    box-shadow: 0 0 2rem rgba(0, 0, 0, 0.25);
+  }
+
+  .desk-backdrop {
+    position: fixed;
+    z-index: 30;
+    inset: var(--desk-navbar-height) 0 0 0;
+    background: var(--p-mask-background);
+  }
+
+  .desk-main {
+    padding: 0.75rem 0.75rem 3rem;
+  }
+
+  .form-section {
+    padding: 0.75rem 0.75rem 0.125rem;
+  }
+
+  .form-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* Une table de lignes se lit en fiches : une ligne = un bloc, chaque cellule sous son libellé (pas de défilement latéral pour atteindre
+     la dernière colonne). Le libellé vient de `data-label` (TableField). */
+  .table-wrap {
+    border: 0;
+  }
+
+  table.grid,
+  table.grid tbody,
+  table.grid tr {
+    display: block;
+    width: 100%;
+  }
+
+  table.grid thead {
+    display: none;
+  }
+
+  table.grid tr {
+    border: 1px solid var(--p-content-border-color);
+    border-radius: var(--desk-radius);
+    padding: 0.5rem 0.75rem;
+    margin-bottom: 0.75rem;
+    position: relative;
+  }
+
+  table.grid td {
+    display: grid;
+    grid-template-columns: 6.5rem minmax(0, 1fr);
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+    padding: 0.25rem 0;
+    border: 0;
+  }
+
+  table.grid td[data-label]::before {
+    content: attr(data-label);
+    font-size: 0.8rem;
+    color: var(--p-text-muted-color);
+  }
+
+  table.grid td .error {
+    grid-column: 2;
+  }
+
+  table.grid td.idx {
+    display: block;
+    width: auto;
+    min-width: 0;
+    text-align: left;
+    font-weight: 600;
+  }
+
+  table.grid td.idx::before {
+    content: 'Ligne ';
+    font-weight: 400;
+  }
+
+  table.grid td.act {
+    position: absolute;
+    top: 0.25rem;
+    right: 0.25rem;
+    display: block;
+    width: auto;
+    min-width: 0;
+  }
+
+  table.grid td.empty {
+    display: block;
+  }
+
+  /* (plus de spécificité que la règle de base, déclarée plus bas dans le fichier) */
+  table.grid td.num[data-label] {
+    text-align: left;
+  }
+
+  /* Les boutons d'action passent sous le titre, au lieu de le pousser hors de l'écran. */
+  .desk-page-head {
+    flex-wrap: wrap;
+    row-gap: 0.5rem;
+  }
+
+  .desk-page-head h1 {
+    flex: 1 1 10rem;
+  }
+
+  .desk-page-head .desk-spacer {
+    display: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .desk-main {
+    padding: 1rem .85rem 2rem;
+  }
+
+  .desk-page-head h1 {
+    font-size: 1.15rem;
+  }
+}
+

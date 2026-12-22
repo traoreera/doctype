@@ -107,6 +107,68 @@ class TestTheClosedSubset:
     def test_size_is_bounded(self):
         assert problems_of("<p>" + "a" * D.MAX_CONTENT + "</p>")
 
+    @pytest.mark.parametrize("number", ["²", "٣", "9" * 5000, "-1", "1.5", ""], ids=["exposant", "chiffre arabe", "5000 chiffres", "négatif", "décimal", "vide"])
+    @pytest.mark.parametrize("tag, key", [("td", "colspan"), ("th", "rowspan"), ("ol", "start")])
+    def test_a_number_is_written_in_plain_digits(self, tag, key, number):
+        """`str.isdigit()` dit vrai de « ² », que `int()` refuse : l'analyse levait au lieu de noter la faute."""
+        assert [p for p in problems_of(f'<{tag} {key}="{number}">a</{tag}>') if key in p]
+
+    def test_the_numbers_of_the_editor_are_kept(self):
+        out = html('<ol start="10000"><li>a</li></ol><table><tbody><tr><td colspan="20" rowspan="1">a</td></tr></tbody></table>')
+        assert '<ol start="10000">' in out and 'colspan="20" rowspan="1"' in out
+        assert problems_of('<ol start="10001"></ol>') and problems_of('<td colspan="0">a</td>') and problems_of('<td colspan="21">a</td>')
+
+    @pytest.mark.parametrize("bad", [
+        f'<img data-file="{IMG}\n">',
+        '<span data-value="name\n">x</span>',
+        '<span data-value="doc.client\n">x</span>',
+    ], ids=["image", "nom", "champ"])
+    def test_a_trailing_newline_is_not_part_of_the_vocabulary(self, bad):
+        assert problems_of(bad)
+        assert problems_of(bad.replace("\n", "")) == []
+
+    @pytest.mark.parametrize("html_text", ["<p>&#" + "9" * 5000 + ";</p>", "<p>&#" + "9" * 5000, '<span data-value="&#' + "9" * 5000 + ';">x</span>'],
+                             ids=["texte", "fin du texte", "attribut"])
+    def test_an_endless_character_reference_is_a_fault_not_a_crash(self, html_text):
+        """`html` la convertit par `int()`, qui lève au-delà de 4300 chiffres : le refus montrait son message, en anglais."""
+        assert D.parse(html_text).problems == ["une référence de caractère (&#…;) est démesurée"]
+        with pytest.raises(InvalidDefinition, match="référence de caractère"):
+            doc(html_text)
+
+    def test_an_ordinary_character_reference_still_reads(self):
+        parsed = D.parse("<p>&#233;&#xe9;&eacute;&#00000000000233;</p>")
+        assert not parsed.problems and "".join(parsed.root.children[0].children) == "éééé"
+
+    def test_a_bottomless_document_is_refused_not_a_crash(self):
+        """`<p>` × 3000 : la profondeur était notée en faute, mais l'arbre se construisait quand même et le parcours débordait la pile."""
+        parsed = D.parse("<p>" * 3000)
+        assert parsed.problems == [f"le document est imbriqué trop profondément (plus de {D.MAX_DEPTH} niveaux)"]
+        # Le rendu et la recherche des valeurs citées parcourent le même arbre : il n'en reste rien.
+        assert parsed.root.children == [] and D.values_cited(parsed.root) == []
+        with pytest.raises(InvalidDefinition, match="imbriqué trop profondément"):
+            doc("<p>" * 3000)
+
+    def test_the_deepest_document_allowed_still_prints(self):
+        deep = "<blockquote>" * D.MAX_DEPTH + "x" + "</blockquote>" * D.MAX_DEPTH
+        assert problems_of(deep) == [] and deep in html(deep)
+        assert problems_of(f"<blockquote>{deep}</blockquote>")
+
+    @pytest.mark.parametrize("raw", ["[" * 190_000, '{"type":"table","field":"lignes","columns":' + "[" * 95_000 + "]" * 95_000 + "}"], ids=["ouvert", "referme"])
+    def test_a_bottomless_embedded_block_is_refused_not_a_crash(self, raw):
+        content = f"<div data-block='{raw}'></div>"
+        assert problems_of(content) == ["bloc incorporé : data-block est imbriqué trop profondément"]
+        with pytest.raises(InvalidDefinition, match="data-block est imbriqué trop profondément"):
+            doc(content)
+
+    def test_the_depth_of_an_embedded_block_does_not_depend_on_the_machine(self):
+        """La limite est comptée par le moteur : celle de `json` est la pile du processus, bien plus grande sur l'intégration continue."""
+        nested = lambda n: '{"type":"table","field":"lignes","columns":' + "[" * n + "]" * n + "}"  # noqa: E731
+        too_deep = "bloc incorporé : data-block est imbriqué trop profondément"
+        assert problems_of(f"<div data-block='{nested(D.MAX_BLOCK_DEPTH)}'></div>") == [too_deep]
+        assert too_deep not in problems_of(f"<div data-block='{nested(D.MAX_BLOCK_DEPTH - 1)}'></div>")
+        quoted = '{"type":"qr","field":"x","label":"' + "[" * 100 + '\\"' + "[" * 100 + '"}'  # des crochets dans un TEXTE n'imbriquent rien
+        assert too_deep not in problems_of(f"<div data-block='{quoted}'></div>")
+
 
 class TestTheRenderNeverCopiesTheInput:
     def test_text_is_escaped(self):

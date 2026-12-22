@@ -46,7 +46,7 @@ Les deux rejets `insertBefore` / `nextSibling` d'un nœud nul, signalés depuis 
 
 ## 5. Conventions à garder
 
-- Aucune couleur écrite dans un composant : jetons PrimeVue sémantiques ou variables `--desk-*` définies par schéma dans `desk.css`. Tout nouveau texte coloré se contrôle avec `audit.mjs` en clair ET en sombre.
+- Aucune couleur écrite dans un composant : jetons PrimeVue sémantiques ou variables `--desk-*` définies par schéma dans `ui/src/theme/desk/tokens.css` (`desk.css` n'est que la liste ordonnée des morceaux de `theme/desk/`). Tout nouveau texte coloré se contrôle avec `audit.mjs` en clair ET en sombre.
 - Icône venue d'un YAML : `piIcon(nom, repli)`, jamais `` `pi pi-${nom}` ``.
 - Une action rare va dans le menu « ⋯ » de la fiche (`moreItems`), avec un `testid`. Les tests l'ouvrent avec `tests/menu.ts` (`openMore`, `menuItem`).
 - Cibles ≥ 24 px, nom accessible sur tout bouton qui n'a qu'une icône.

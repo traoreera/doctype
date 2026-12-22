@@ -30,7 +30,7 @@ from xcore_doctype.core.expr import ExprError, compile_expr, evaluate, reference
 from xcore_doctype.features.notifications.channels import NAME_RE as CHANNEL_NAME_RE, ChannelRegistry, Notification
 from xcore_doctype.features.notifications.notifier import MAX_RECIPIENTS, NoNotifier, Notifier
 from xcore_doctype.security.permissions import scope_for
-from xcore_doctype.core.schema import DECIMAL_TYPES, FILE_TYPES
+from xcore_doctype.core.schema import DECIMAL_TYPES, FILE_TYPES, DocTypeDef, FieldDef
 
 if TYPE_CHECKING:
     from xcore_doctype.document import DocumentService
@@ -146,72 +146,101 @@ def rule_problems(registry: Any, data: Mapping[str, Any], channels: ChannelRegis
     """Les défauts d'une règle, champ par champ (vide = la règle est bonne). Pure : sert au hook et, à l'évaluation, à écarter une règle
     que la définition de son type a rendue invalide depuis (un champ retiré). `channels` : les canaux des plugins, jugés à
     l'ENREGISTREMENT seulement (à l'évaluation, un canal dont le plugin est déchargé est journalisé, la cloche part quand même)."""
-    errors: list[dict[str, str]] = []
-
-    def bad(field: str, message: str) -> None:
-        errors.append({"field": field, "msg": message, "type": "invalid_rule"})
-
     target = data.get("document_type")
     if not isinstance(target, str) or not registry.has(target):
-        bad("document_type", "Type de document inconnu")
-        return errors
+        return [_fault("document_type", "Type de document inconnu")]
     definition = registry.get(target).definition
     if target == RULE_DOCTYPE or definition.istable or definition.source is not None:
-        bad("document_type", "Ce type ne déclenche pas de notification (table enfant, type virtuel ou règle de notification)")
-        return errors
+        return [_fault("document_type", "Ce type ne déclenche pas de notification (table enfant, type virtuel ou règle de notification)")]
     fields = {f.fieldname: f for f in definition.fields}
+    return [  # toutes les familles, même quand la première est fautive : l'auteur corrige sa règle en une fois
+        *_event_faults(data, definition, fields),
+        *_condition_faults(data, fields),
+        *_channel_faults(data, channels),
+        *_recipient_faults(data, fields),
+        *_text_faults(data, fields),
+    ]
+
+
+def _fault(field: str, message: str) -> dict[str, str]:
+    return {"field": field, "msg": message, "type": "invalid_rule"}
+
+
+def _event_faults(data: Mapping[str, Any], definition: DocTypeDef, fields: Mapping[str, FieldDef]) -> list[dict[str, str]]:
+    """QUAND : l'événement, et le champ surveillé quand c'est un changement de valeur."""
     event = EVENTS.get(data.get("event"))  # type: ignore[arg-type]
     if event is None:
-        bad("event", "Événement inconnu")
-    elif event in ("submit", "cancel") and not definition.submittable:
-        bad("event", f"{target} ne se soumet pas : choisissez un autre événement")
+        return [_fault("event", "Événement inconnu")]
+    if event in ("submit", "cancel") and not definition.submittable:
+        return [_fault("event", f"{definition.name} ne se soumet pas : choisissez un autre événement")]
     if event == "value_change":
         watched = data.get("value_field")
         if not isinstance(watched, str) or watched not in fields:
-            bad("value_field", "Champ inconnu dans ce type")
-        elif fields[watched].fieldtype in ("Password", "Table"):
-            bad("value_field", "Ce champ ne se surveille pas")
-        elif fields[watched].read_grants is not None:
-            bad("value_field", RESERVED_FIELD)
+            return [_fault("value_field", "Champ inconnu dans ce type")]
+        if fields[watched].fieldtype in ("Password", "Table"):
+            return [_fault("value_field", "Ce champ ne se surveille pas")]
+        if fields[watched].read_grants is not None:
+            return [_fault("value_field", RESERVED_FIELD)]
+    return []
+
+
+def _condition_faults(data: Mapping[str, Any], fields: Mapping[str, FieldDef]) -> list[dict[str, str]]:
+    """SI : l'expression se compile, et ne lit que des champs qu'une condition sait comparer et que tout destinataire peut connaître."""
     condition = data.get("condition")
-    if isinstance(condition, str) and condition.strip():
-        try:
-            used = referenced_fields(compile_expr(condition, fields))
-        except ExprError as e:
-            bad("condition", str(e))
-        else:
-            opaque = sorted(n for n in used if fields[n].fieldtype in ("Table", "Password", "JSON", *DECIMAL_TYPES))
-            if opaque:
-                bad("condition", f"{', '.join(opaque)} ne peut pas servir dans une condition (table, secret, JSON ou décimal)")
-            elif any(fields[n].read_grants is not None for n in used):
-                bad("condition", RESERVED_FIELD)
+    if not isinstance(condition, str) or not condition.strip():
+        return []
+    try:
+        used = referenced_fields(compile_expr(condition, fields))
+    except ExprError as e:
+        return [_fault("condition", str(e))]
+    opaque = sorted(n for n in used if fields[n].fieldtype in ("Table", "Password", "JSON", *DECIMAL_TYPES))
+    if opaque:
+        return [_fault("condition", f"{', '.join(opaque)} ne peut pas servir dans une condition (table, secret, JSON ou décimal)")]
+    if any(fields[n].read_grants is not None for n in used):
+        return [_fault("condition", RESERVED_FIELD)]
+    return []
+
+
+def _channel_faults(data: Mapping[str, Any], channels: ChannelRegistry | None) -> list[dict[str, str]]:
+    """PAR OÙ : le canal d'un plugin, s'il est nommé (il DOIT l'être quand la règle ne passe que par lui)."""
     plugin_channel = data.get("plugin_channel")
-    if plugin_channel is not None and plugin_channel != "":
-        if not isinstance(plugin_channel, str) or not CHANNEL_NAME_RE.fullmatch(plugin_channel):
-            bad("plugin_channel", "Nom de canal invalide (minuscules, chiffres, _)")
-        elif channels is not None and not channels.has(plugin_channel):
-            known = ", ".join(channels.names()) or "aucun : aucun plugin chargé n'en déclare"
-            bad("plugin_channel", f"Aucun plugin ne fournit le canal « {plugin_channel} » (disponibles : {known})")
-    elif data.get("channel") == PLUGIN_ONLY:
-        bad("plugin_channel", "Nommez le canal du plugin qui doit envoyer la notification")
+    if plugin_channel is None or plugin_channel == "":
+        if data.get("channel") == PLUGIN_ONLY:
+            return [_fault("plugin_channel", "Nommez le canal du plugin qui doit envoyer la notification")]
+    elif not isinstance(plugin_channel, str) or not CHANNEL_NAME_RE.fullmatch(plugin_channel):
+        return [_fault("plugin_channel", "Nom de canal invalide (minuscules, chiffres, _)")]
+    elif channels is not None and not channels.has(plugin_channel):
+        known = ", ".join(channels.names()) or "aucun : aucun plugin chargé n'en déclare"
+        return [_fault("plugin_channel", f"Aucun plugin ne fournit le canal « {plugin_channel} » (disponibles : {known})")]
+    return []
+
+
+def _recipient_faults(data: Mapping[str, Any], fields: Mapping[str, FieldDef]) -> list[dict[str, str]]:
+    """À QUI : le champ qui désigne un membre peut en désigner un, et la règle prévient au moins quelqu'un."""
+    errors: list[dict[str, str]] = []
     recipient = data.get("recipient_field")
     if isinstance(recipient, str) and recipient:
         if recipient not in fields or fields[recipient].fieldtype not in RECIPIENT_FIELD_TYPES:
-            bad("recipient_field", "Il faut un champ texte ou lien de ce type (qui contient l'e-mail ou l'identifiant d'un membre)")
+            errors.append(_fault("recipient_field", "Il faut un champ texte ou lien de ce type (qui contient l'e-mail ou l'identifiant d'un membre)"))
         elif fields[recipient].read_grants is not None:
-            bad("recipient_field", RESERVED_FIELD)
+            errors.append(_fault("recipient_field", RESERVED_FIELD))
     if not (data.get("notify_owner") or data.get("notify_assignees") or recipient or data.get("recipients")):
-        bad("recipients", "Personne n'est prévenu : cochez l'auteur ou les personnes assignées, nommez un champ ou des membres")
+        errors.append(_fault("recipients", "Personne n'est prévenu : cochez l'auteur ou les personnes assignées, nommez un champ ou des membres"))
+    return errors
+
+
+def _text_faults(data: Mapping[str, Any], fields: Mapping[str, FieldDef]) -> list[dict[str, str]]:
+    """QUOI : l'objet et le message, bornés, qui ne citent que ce qui peut partir."""
+    errors: list[dict[str, str]] = []
     for key, limit in (("subject", MAX_SUBJECT), ("message", MAX_MESSAGE)):
         text = data.get(key)
         if isinstance(text, str) and len(text) > limit:
-            bad(key, f"{limit} caractères au plus")  # avant toute expression régulière : un modèle se juge sur un texte borné
+            errors.append(_fault(key, f"{limit} caractères au plus"))  # avant toute expression régulière : un modèle se juge sur un texte borné
         elif isinstance(text, str):
-            for problem in template_problems(text, fields):
-                bad(key, problem)
+            errors += [_fault(key, problem) for problem in template_problems(text, fields)]
             # Ici et pas dans `template_problems`, que l'impression partage : un gabarit, lui, est rendu pour UN lecteur, avec ses droits.
             if any(n in fields and fields[n].read_grants is not None for n in _DOC_FIELD.findall(text)):
-                bad(key, RESERVED_FIELD)
+                errors.append(_fault(key, RESERVED_FIELD))
     return errors
 
 

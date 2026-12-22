@@ -1,0 +1,212 @@
+/* ── Blocs : grille de 12 colonnes, cartes de chiffres, graphiques ───────────── */
+.block-grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 0.75rem 1rem;
+  align-items: stretch;
+  /* les cartes d'une rangée ont la même hauteur, comme dans Frappe */
+}
+
+.block-wide {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.block-grid>.home-title {
+  margin: 0.75rem 0 0;
+}
+
+.block-grid>.home-title:first-child {
+  margin-top: 0;
+}
+
+.block-text {
+  margin: 0;
+}
+
+.block-spacer {
+  height: 0.5rem;
+}
+
+.block-item {
+  grid-column: span var(--span, 6);
+  min-width: 0;
+  display: flex;
+}
+
+.block-item>* {
+  flex: 1;
+  min-width: 0;
+}
+
+@media (max-width: 900px) {
+  .block-item {
+    grid-column: 1 / -1;
+  }
+
+  .block-item.is-number {
+    grid-column: span 6;
+  }
+}
+
+.block {
+  padding: 0.875rem 1rem 1rem;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Le dessin occupe la hauteur que la rangée lui laisse et reste centré : un anneau à côté d'une courbe ne colle pas en haut de sa carte. */
+.block>.chart {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.block-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+  min-height: 1.75rem;
+}
+
+.block-title {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.block-error,
+.block-loading,
+.block-foot {
+  margin: 0.5rem 0 0;
+  font-size: 0.85rem;
+}
+
+.number-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.875rem 1rem;
+  text-decoration: none;
+  border-left: 3px solid var(--tone, var(--tone-blue));
+  min-height: 5rem;
+}
+
+.number-card:hover,
+.number-card:focus-visible {
+  background: var(--desk-hover);
+}
+
+.number-card.tone-blue {
+  --tone: var(--tone-blue);
+}
+
+.number-card.tone-green {
+  --tone: var(--tone-green);
+}
+
+.number-card.tone-orange {
+  --tone: var(--tone-orange);
+}
+
+.number-card.tone-red {
+  --tone: var(--tone-red);
+}
+
+.number-card.tone-purple {
+  --tone: var(--tone-purple);
+}
+
+.number-card.tone-teal {
+  --tone: var(--tone-teal);
+}
+
+.number-card.tone-gray {
+  --tone: var(--tone-gray);
+}
+
+/* Couleur libre : deux variables posées par le composant (`customTone`), une par thème. */
+.number-card.tone-custom {
+  --tone: var(--custom-light);
+}
+
+.app-dark .number-card.tone-custom {
+  --tone: var(--custom-dark);
+}
+
+.chart[data-custom] {
+  --chart-1: var(--custom-light);
+}
+
+.app-dark .chart[data-custom] {
+  --chart-1: var(--custom-dark);
+}
+
+.number-card-label {
+  font-size: 0.8rem;
+  color: var(--p-text-muted-color);
+}
+
+.number-card-value {
+  font-size: 1.75rem;
+  font-weight: 600;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+  /* un grand chiffre isolé garde ses chiffres proportionnels : tabular-nums est pour les colonnes */
+}
+
+.quick-rows,
+.links-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.quick-rows>li {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.45rem 0;
+  border-top: 1px solid var(--desk-line);
+}
+
+.quick-rows>li:first-child {
+  border-top: 0;
+}
+
+.quick-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.quick-title:hover {
+  text-decoration: underline;
+}
+
+.quick-time {
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
+.links-list>li {
+  padding: 0.3rem 0;
+}
+
+.links-list a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  text-decoration: none;
+}
+
+.links-list a:hover {
+  text-decoration: underline;
+}
+

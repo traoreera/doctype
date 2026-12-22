@@ -43,9 +43,14 @@ MAX_NODES = 20_000
 MAX_DEPTH = 40
 MAX_IMAGES = 30
 MAX_EMBEDDED_BLOCKS = 40
+MAX_BLOCK_DEPTH = 20  # un bloc du vocabulaire en compte 3 (bloc, colonnes, colonne)
 
-FILE_ID = re.compile(r"^[0-9a-f]{32}$")
-VALUE = re.compile(r"^(name|doctype|doc\.[a-z][a-z0-9_]{0,62})$")
+# Se jugent par `fullmatch` : en Python `$` accepte aussi un retour à la ligne final (pas en JavaScript, donc pas au Desk).
+FILE_ID = re.compile(r"[0-9a-f]{32}")
+VALUE = re.compile(r"name|doctype|doc\.[a-z][a-z0-9_]{0,62}")
+# Un entier d'attribut (`colspan`, `start`) : `[0-9]` et une longueur bornée. `str.isdigit()` dit vrai de « ² », que `int()` refuse,
+# et `int()` lève aussi au-delà de 4300 chiffres.
+INTEGER = re.compile(r"[0-9]{1,5}")
 
 # Balise -> attributs permis. Rien d'autre n'existe.
 _TEXT_BLOCK = frozenset({"style"})
@@ -102,20 +107,21 @@ def table_css() -> str:
 # Les propriétés de style permises, et la forme de leur valeur. Une couleur est une couleur, une taille une
 # taille BORNÉE : jamais un `url(`, une `expression(`, un `position` choisi par l'auteur.
 # Un nom de couleur CSS (`red`, `navy`) est un mot : sans parenthèse ni deux-points, il ne cache rien.
-_COLOR = r"#[0-9a-f]{3}|#[0-9a-f]{6}|rgba?\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*(,\s*(0|1|0?\.\d{1,3})\s*)?\)|[a-z]{3,20}"
-_LEN = r"\d{1,4}(\.\d{1,3})?(mm|px|%)"
+# `[0-9]` et non `\d`, qui en Python admet tout chiffre Unicode (« ٤٠mm ») : le Desk (`printdoc.ts`) ne les prend pas.
+_COLOR = r"#[0-9a-f]{3}|#[0-9a-f]{6}|rgba?\(\s*[0-9]{1,3}\s*,\s*[0-9]{1,3}\s*,\s*[0-9]{1,3}\s*(,\s*(0|1|0?\.[0-9]{1,3})\s*)?\)|[a-z]{3,20}"
+_LEN = r"[0-9]{1,4}(\.[0-9]{1,3})?(mm|px|%)"
 STYLES: dict[str, re.Pattern[str]] = {
     "color": re.compile(rf"^({_COLOR})$"),
     "background-color": re.compile(rf"^({_COLOR})$"),
-    "font-size": re.compile(r"^\d{1,2}(\.\d{1,2})?(pt|px)$"),
-    "line-height": re.compile(r"^[0-4](\.\d{1,2})?$"),
+    "font-size": re.compile(r"^[0-9]{1,2}(\.[0-9]{1,2})?(pt|px)$"),
+    "line-height": re.compile(r"^[0-4](\.[0-9]{1,2})?$"),
     "text-align": re.compile(r"^(left|right|center|justify)$"),
     "vertical-align": re.compile(r"^(top|middle|bottom)$"),
     "width": re.compile(rf"^({_LEN})$"),
     "min-width": re.compile(rf"^({_LEN})$"),
     "height": re.compile(rf"^({_LEN})$"),
-    "left": re.compile(r"^-?\d{1,3}(\.\d{1,2})?mm$"),
-    "top": re.compile(r"^-?\d{1,3}(\.\d{1,2})?mm$"),
+    "left": re.compile(r"^-?[0-9]{1,3}(\.[0-9]{1,2})?mm$"),
+    "top": re.compile(r"^-?[0-9]{1,3}(\.[0-9]{1,2})?mm$"),
     # Une zone de signature, un tableau court : ne pas le couper entre deux pages. Le seul mot permis est `avoid`.
     "page-break-inside": re.compile(r"^avoid$"),
 }
@@ -145,6 +151,10 @@ class Node:
     style: list[tuple[str, str]] = field(default_factory=list)
     children: list["Node | str"] = field(default_factory=list)
     block: Any = None  # le bloc incorporé, une fois validé (`data-block`)
+
+
+class _TooDeep(Exception):
+    """L'imbrication dépasse `MAX_DEPTH` : `_Builder` a noté la faute, l'analyse s'arrête là."""
 
 
 class _Builder(HTMLParser):
@@ -180,6 +190,8 @@ class _Builder(HTMLParser):
                 node.attrs[key] = value
         if len(self.stack) > MAX_DEPTH:
             self._fault(f"le document est imbriqué trop profondément (plus de {MAX_DEPTH} niveaux)")
+            # Continuer construirait un arbre que tout parcours récursif (vérification, rendu) descendrait jusqu'à déborder la pile.
+            raise _TooDeep
         self.stack[-1].children.append(node)
         if tag not in VOID:
             self.stack.append(node)
@@ -272,63 +284,130 @@ def parse(content: str, block_adapter: TypeAdapter[Any] | None = None) -> Parsed
     if "\x00" in content:
         return Parsed(Node("#root"), ["le contenu contient un caractère nul"], [])
     b = _Builder()
-    b.feed(content)
-    b.close()
+    try:
+        b.feed(content)
+        b.close()
+    except _TooDeep:
+        return Parsed(Node("#root"), b.problems, [])
+    except ValueError:  # `html` convertit `&#999…;` par `int()`, qui lève au-delà de 4300 chiffres : rien d'autre ne lève ici
+        b._fault("une référence de caractère (&#…;) est démesurée")
+        return Parsed(Node("#root"), b.problems, [])
     if b.count > MAX_NODES:
         b._fault(f"le document compte plus de {MAX_NODES} balises")
-    files: list[str] = []
-    blocks = 0
+    c = _Checker(b._fault, block_adapter)
+    c.walk(b.root)
+    if len(c.files) > MAX_IMAGES:
+        b._fault(f"{MAX_IMAGES} images au plus dans un gabarit")
+    if c.blocks > MAX_EMBEDDED_BLOCKS:
+        b._fault(f"{MAX_EMBEDDED_BLOCKS} blocs incorporés au plus dans un gabarit")
+    return Parsed(b.root, b.problems, c.files)
 
-    def walk(node: Node) -> None:
-        nonlocal blocks
+
+def _integer_within(text: str, low: int, high: int) -> bool:
+    return INTEGER.fullmatch(text) is not None and low <= int(text) <= high
+
+
+class _Checker:
+    """Vérifie l'arbre construit, balise par balise : `_Builder` a jugé les NOMS (balises, attributs, styles), ici ce
+    sont les VALEURS des attributs. Relève au passage les images citées et valide les blocs incorporés."""
+
+    def __init__(self, fault: Callable[[str], None], block_adapter: TypeAdapter[Any] | None) -> None:
+        self._fault, self._adapter = fault, block_adapter
+        self.files: list[str] = []  # sans doublon, dans l'ordre du document
+        self.blocks = 0
+
+    def walk(self, node: Node) -> None:
         for child in node.children:
             if isinstance(child, str):
                 continue
-            a = child.attrs
-            if child.tag == "span" and "data-value" in a and not VALUE.match(a["data-value"]):
-                b._fault(f"valeur insérée inconnue : {a['data-value']!r} (permis : name, doctype, doc.<champ>)")
-            if child.tag == "img":
-                fid = a.get("data-file", "")
-                if not FILE_ID.match(fid):
-                    b._fault("une image cite un fichier du tenant par son identifiant (data-file), jamais une adresse")
-                elif fid not in files:
-                    files.append(fid)
-                if a.get("data-wrap", "inline") not in WRAPS:
-                    b._fault(f"image : data-wrap doit être {', '.join(WRAPS)}")
-                if a.get("data-wrap") != "front" and any(p in ("left", "top") for p, _ in child.style):
-                    b._fault("image : une position (left/top) n'existe que pour une image « devant le texte »")
-            if child.tag in ("td", "th"):
-                for key in ("colspan", "rowspan"):
-                    if key in a and not (a[key].isdigit() and 1 <= int(a[key]) <= 20):
-                        b._fault(f"<{child.tag}> : {key} doit être un entier de 1 à 20")
-                if "colwidth" in a and not re.fullmatch(r"\d{1,4}(,\d{1,4})*", a["colwidth"]):
-                    b._fault(f"<{child.tag}> : colwidth doit être une liste d'entiers")
-            if child.tag == "ol" and "start" in a and not (a["start"].isdigit() and int(a["start"]) <= 10_000):
-                b._fault("<ol> : start doit être un entier")
-            if child.tag == "table" and a.get("data-borders", "all") not in _LEGACY_BORDERS:
-                b._fault("<table> : data-borders doit être all ou none")
-            if child.tag == "table" and a.get("data-style", "bordered") not in TABLE_STYLES:
-                b._fault(f"<table> : data-style doit être {', '.join(TABLE_STYLES)}")
-            if child.tag == "div":
-                if ("data-block" in a) == ("data-page-break" in a):
-                    b._fault("<div> : seulement un bloc incorporé (data-block) ou un saut de page (data-page-break)")
-                elif "data-block" in a:
-                    blocks += 1
-                    child.block = _embedded(a["data-block"], block_adapter, b._fault)
-                if child.children and any(not isinstance(c, str) or c.strip() for c in child.children):
-                    b._fault("<div> : un bloc incorporé ou un saut de page n'a pas de contenu")
-                child.children = []
-            walk(child)
+            match child.tag:
+                case "span":
+                    self._value(child.attrs)
+                case "img":
+                    self._image(child)
+                case "td" | "th":
+                    self._cell(child.tag, child.attrs)
+                case "ol":
+                    self._list(child.attrs)
+                case "table":
+                    self._table(child.attrs)
+                case "div":
+                    self._block(child)
+            self.walk(child)
 
-    walk(b.root)
-    if len(files) > MAX_IMAGES:
-        b._fault(f"{MAX_IMAGES} images au plus dans un gabarit")
-    if blocks > MAX_EMBEDDED_BLOCKS:
-        b._fault(f"{MAX_EMBEDDED_BLOCKS} blocs incorporés au plus dans un gabarit")
-    return Parsed(b.root, b.problems, files)
+    def _value(self, a: dict[str, str]) -> None:
+        if "data-value" in a and not VALUE.fullmatch(a["data-value"]):
+            self._fault(f"valeur insérée inconnue : {a['data-value']!r} (permis : name, doctype, doc.<champ>)")
+
+    def _image(self, node: Node) -> None:
+        a = node.attrs
+        fid = a.get("data-file", "")
+        if not FILE_ID.fullmatch(fid):
+            self._fault("une image cite un fichier du tenant par son identifiant (data-file), jamais une adresse")
+        elif fid not in self.files:
+            self.files.append(fid)
+        if a.get("data-wrap", "inline") not in WRAPS:
+            self._fault(f"image : data-wrap doit être {', '.join(WRAPS)}")
+        if a.get("data-wrap") != "front" and any(p in ("left", "top") for p, _ in node.style):
+            self._fault("image : une position (left/top) n'existe que pour une image « devant le texte »")
+
+    def _cell(self, tag: str, a: dict[str, str]) -> None:
+        for key in ("colspan", "rowspan"):
+            if key in a and not _integer_within(a[key], 1, 20):
+                self._fault(f"<{tag}> : {key} doit être un entier de 1 à 20")
+        if "colwidth" in a and not re.fullmatch(r"\d{1,4}(,\d{1,4})*", a["colwidth"]):
+            self._fault(f"<{tag}> : colwidth doit être une liste d'entiers")
+
+    def _list(self, a: dict[str, str]) -> None:
+        if "start" in a and not _integer_within(a["start"], 0, 10_000):
+            self._fault("<ol> : start doit être un entier")
+
+    def _table(self, a: dict[str, str]) -> None:
+        if a.get("data-borders", "all") not in _LEGACY_BORDERS:
+            self._fault("<table> : data-borders doit être all ou none")
+        if a.get("data-style", "bordered") not in TABLE_STYLES:
+            self._fault(f"<table> : data-style doit être {', '.join(TABLE_STYLES)}")
+
+    def _block(self, node: Node) -> None:
+        """Un `<div>` n'est jamais du texte : un bloc incorporé OU un saut de page, et vide (son contenu est retiré de l'arbre)."""
+        a = node.attrs
+        if ("data-block" in a) == ("data-page-break" in a):
+            self._fault("<div> : seulement un bloc incorporé (data-block) ou un saut de page (data-page-break)")
+        elif "data-block" in a:
+            self.blocks += 1
+            node.block = _embedded(a["data-block"], self._adapter, self._fault)
+        if node.children and any(not isinstance(c, str) or c.strip() for c in node.children):
+            self._fault("<div> : un bloc incorporé ou un saut de page n'a pas de contenu")
+        node.children = []
+
+
+def _too_nested(raw: str) -> bool:
+    """Plus de `MAX_BLOCK_DEPTH` crochets ouverts à la fois, hors des chaînes. Compté ici, avant `json` : la profondeur où il déborde la pile dépend
+    de la machine, et là où elle est grande un bloc sans fond passait."""
+    depth, in_text, escaped = 0, False, False
+    for c in raw:
+        if in_text:
+            if escaped:
+                escaped = False
+            elif c == "\\":
+                escaped = True
+            elif c == '"':
+                in_text = False
+        elif c == '"':
+            in_text = True
+        elif c in "[{":
+            depth += 1
+            if depth > MAX_BLOCK_DEPTH:
+                return True
+        elif c in "]}":
+            depth -= 1
+    return False
 
 
 def _embedded(raw: str, adapter: TypeAdapter[Any] | None, fault: Callable[[str], None]) -> Any:
+    if _too_nested(raw):
+        fault("bloc incorporé : data-block est imbriqué trop profondément")
+        return None
     try:
         data = json.loads(raw)
     except ValueError:
@@ -407,7 +486,7 @@ def _render(node: Node | str, value: Callable[[str], str], block: Callable[[Any]
     if node.style:
         attrs += f' style="{_style(node.style)}"'
     for key in ("colspan", "rowspan", "start"):
-        if key in a and a[key].isdigit():
+        if key in a and INTEGER.fullmatch(a[key]):
             attrs += f' {key}="{int(a[key])}"'
     if tag == "table":
         attrs += f' class="lay {table_style(a)}"'

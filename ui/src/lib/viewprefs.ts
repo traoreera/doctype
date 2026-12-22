@@ -52,6 +52,23 @@ export const writeColumns = (doctype: string, columns: string[]): void => writeN
 export const readListColumns = (doctype: string): string[] | null => readNames(doctype, 'listcolumns')
 export const writeListColumns = (doctype: string, columns: string[]): void => writeNames(doctype, 'listcolumns', columns)
 
+/** La barre latérale de la liste, ouverte ou non : un choix pour tous les types. Ouverte tant que l'appareil n'a pas dit « off ». */
+const LIST_SIDEBAR = 'xdt.desk.listSidebar'
+export function readListSidebar(): boolean {
+  try {
+    return localStorage.getItem(LIST_SIDEBAR) !== 'off'
+  } catch {
+    return true
+  }
+}
+export function writeListSidebar(open: boolean): void {
+  try {
+    localStorage.setItem(LIST_SIDEBAR, open ? 'on' : 'off')
+  } catch {
+    // un navigateur qui refuse le stockage garde le choix pour la session
+  }
+}
+
 /**
  * La vue à ouvrir : celle de l'adresse si le type la propose, sinon celle que l'appareil a choisie en dernier, sinon la vue par défaut du type.
  * Une vue qui n'existe pas (ou plus) retombe sur la liste : jamais un écran vide.

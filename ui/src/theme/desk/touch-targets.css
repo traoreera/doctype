@@ -1,0 +1,63 @@
+/* ── Cibles de 24 px au moins (WCAG 2.5.8) et pastilles lisibles ──────────────────────────────────────────────── */
+.sidebar-group button,
+.card-title,
+.login-links a,
+.link-button {
+  min-height: 28px;
+}
+
+.login-links a {
+  display: inline-flex;
+  align-items: center;
+}
+
+.desk-brand {
+  min-width: 28px;
+}
+
+/* La case à cocher se dessine à 20 px mais se touche sur 28 : la zone sensible déborde de son cadre. */
+.p-checkbox {
+  position: relative;
+}
+
+.p-checkbox::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+}
+
+.method {
+  font-size: 0.72rem;
+}
+
+.method.ok {
+  background: var(--p-green-700);
+}
+
+.method.warn {
+  background: var(--p-orange-700);
+}
+
+.method.bad {
+  background: var(--p-red-700);
+}
+
+/* Le lien du titre d'une ligne : sa zone sensible fait la hauteur de la ligne, sans l'agrandir. */
+.p-datatable .avatar-cell a {
+  display: inline-block;
+  padding-block: 5px;
+  margin-block: -5px;
+}
+
+/* Un bouton qui est un lien (`as="router-link"`) ne se souligne pas. */
+a.p-button,
+a.p-button:hover {
+  text-decoration: none;
+}
+
+/* Un choix destructeur d'un menu (Supprimer) : en rouge lisible, comme le bouton qu'il remplace. */
+.p-menu .danger-item,
+.p-menu .danger-item .p-menu-item-label,
+.p-menu .danger-item span {
+  color: var(--desk-danger);
+}

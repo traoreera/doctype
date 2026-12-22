@@ -61,7 +61,7 @@ def plugins():
     return {"shop": (MAIN, files)}
 
 
-async def test_plugin_report_is_filtered_paginated_and_field_scoped(tmp_path):
+async def test_plugin_report_is_filtered_paginated_and_field_scoped(tmp_path, monkeypatch):
     async with boot_host(tmp_path, inline_plugins=plugins()) as host:
         admin = host.token(sub="alice", permissions=["shop:ticket:read", "shop:ticket:write", "shop:ticket:salary"])
         for title, status in (("C", "Open"), ("A", "Closed"), ("B", "Open")):
@@ -78,6 +78,12 @@ async def test_plugin_report_is_filtered_paginated_and_field_scoped(tmp_path):
         assert "salary" not in body["items"][0]["data"]
         bad = await host.http("GET", "/reports/shop.tickets?" + urlencode({"filters": json.dumps({"salary": "12.30"})}), token=admin)
         assert bad.status_code == 422 and bad.json()["detail"]["code"] == "report_filter"
+        monkeypatch.setattr("httpx._urlparse.MAX_URL_LENGTH", 10_000_000)
+        for depth in (900, 200_000):  # des milliers de crochets débordaient la pile de `json` : une erreur interne
+            for flt in ("[" * depth + "]" * depth, '{"status":' + "[" * depth + "]" * depth + "}", "[" * 2 * depth):
+                deep = await host.http("GET", "/reports/shop.tickets", token=admin, params={"filters": flt})
+                assert deep.status_code == 422, (depth, flt[:12], deep.text[:200])
+        assert (await host.http("GET", "/reports/shop.tickets", token=admin, params={"filters": "{"})).json()["detail"]["code"] == "report_filter"
 
         reader = host.token(sub="rita", permissions=["shop:ticket:read"])
         available = await host.http("GET", "/reports", token=reader)

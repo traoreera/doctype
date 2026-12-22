@@ -10,6 +10,7 @@ import BlockGrid from '@/components/BlockGrid.vue'
 import OverrideEditor from '@/components/OverrideEditor.vue'
 import { useNotify } from '@/composables/useNotify'
 import { t } from '@/i18n'
+import { askToLeave } from '@/lib/questions'
 import { blankBlock, declare, MAX_BLOCKS, MAX_COMPOSED_BLOCKS, moveBlock, preview, removeBlock, replaceBlock, resizeBlock, type BlockKind, type DeclaredBlock, type Known } from '@/lib/blocksedit'
 import type { LayoutScope, WorkspaceBlock } from '@/lib/types'
 import { useMeta } from '@/stores/meta'
@@ -156,19 +157,7 @@ function askReset(): void {
 
 onBeforeRouteLeave(() => {
   if (!dirty.value || saving.value) return true
-  return new Promise<boolean>((resolve) => {
-    confirm.require({
-      header: t.form.unsavedTitle,
-      message: t.form.unsaved,
-      icon: 'pi pi-exclamation-triangle',
-      acceptLabel: t.form.leave,
-      rejectLabel: t.form.stay,
-      rejectProps: { severity: 'secondary', text: true },
-      accept: () => resolve(true),
-      reject: () => resolve(false),
-      onHide: () => resolve(false),
-    })
-  })
+  return askToLeave(confirm, t.form.unsaved)
 })
 
 // Le parent change de type sans nous démonter : on ne lui emporte pas le brouillon de l'autre (un autre espace, lui, nous remonte : `:key`).

@@ -4,6 +4,7 @@ import { useConfirm } from 'primevue/useconfirm'
 import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { describeError, useNotify } from '@/composables/useNotify'
+import { useVisit } from '@/composables/useVisit'
 import { t } from '@/i18n'
 import { relativeTime } from '@/lib/format'
 import { useServices } from '@/lib/services'
@@ -24,6 +25,7 @@ const users = useUsers()
 const notify = useNotify()
 const confirm = useConfirm()
 const router = useRouter()
+const visit = useVisit()
 
 const PAGE = 20
 const meta = ref<DocTypeMeta | null>(null)
@@ -70,6 +72,8 @@ async function restore(item: TrashItem): Promise<void> {
 }
 
 function purge(item: TrashItem): void {
+  const { doctype } = props // retenu en posant la question : l'adresse a pu passer à la corbeille d'un autre type quand la réponse arrive
+  const here = visit.anchor()
   confirm.require({
     header: t.trash.purge,
     message: t.trash.confirmPurge(titleOf(item)),
@@ -79,15 +83,15 @@ function purge(item: TrashItem): void {
     acceptProps: { severity: 'danger' },
     rejectProps: { severity: 'secondary', text: true },
     accept: async () => {
-      busy.value = item.id
+      if (here()) busy.value = item.id
       try {
-        await api.purgeTrashed(props.doctype, item.id)
-        drop(item.id)
+        await api.purgeTrashed(doctype, item.id)
+        if (here()) drop(item.id)
         notify.success(t.trash.purged(titleOf(item)))
       } catch (e) {
         notify.error(e)
       } finally {
-        busy.value = null
+        if (here()) busy.value = null
       }
     },
   })
@@ -95,6 +99,8 @@ function purge(item: TrashItem): void {
 
 onMounted(() => void load())
 watch(() => props.doctype, () => {
+  visit.restart()
+  busy.value = null
   meta.value = null
   items.value = null
   void load()

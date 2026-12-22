@@ -297,7 +297,7 @@ async function detach(f: FileLibraryItem): Promise<void> {
   white-space: nowrap;
 }
 
-/* Sur écran étroit une ligne se lit en fiche (desk.css) : « Détacher », un bouton avec son libellé, se range sous les cellules au lieu de
+/* Sur écran étroit une ligne se lit en fiche (theme/desk/narrow-screens.css) : « Détacher », un bouton avec son libellé, se range sous les cellules au lieu de
    recouvrir le nom du fichier en haut à droite (la place d'une icône seule dans une table de lignes). */
 @media (max-width: 900px) {
   .files-table td.act {

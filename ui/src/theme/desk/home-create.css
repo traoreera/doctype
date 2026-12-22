@@ -1,0 +1,27 @@
+/* ── Accueil : création rapide, tâches ─────────────────────────────────────────────────────────────── */
+.home-create {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 1.5rem;
+}
+
+.home-more {
+  display: block;
+  padding: 0.55rem 0.9rem;
+  border-top: 1px solid var(--desk-line);
+  font-size: 0.85rem;
+  color: var(--p-text-muted-color);
+  text-decoration: none;
+}
+
+.home-more:hover {
+  color: var(--p-text-color);
+}
+
+.task-late {
+  color: var(--desk-danger);
+  font-weight: 600;
+}
+
+

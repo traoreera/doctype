@@ -16,6 +16,7 @@ from xcore_doctype.core.errors import (
     NotFound,
     ValidationFailed,
 )
+from xcore_doctype.core.mapping import row_index
 from xcore_doctype.security.permissions import scope_for
 from xcore_doctype.store.query import DRAFT, STATUS_WORDS, SUBMITTED, Query
 from xcore_doctype.core.schema import FILE_TYPES, LINK_FILTER_REF, DocTypeDef, FieldDef
@@ -146,11 +147,12 @@ class _Links:
                        f"{'soumis' if m.source_status == 'submitted' else 'brouillon'}")
         if ref is None:
             return
-        if not isinstance(ref, str) or not ref.isdigit():
+        row = row_index(ref)
+        if row is None:
             refuse(f"{ref!r} n'est pas un indice de ligne")
         if doc_name is not None:
             rows = (seen[doc_name].data or {}).get(lines.from_)
-            if not isinstance(rows, list) or int(ref) >= len(rows):
+            if not isinstance(rows, list) or row >= len(rows):
                 refuse(f"la ligne {ref} n'existe pas dans {source.definition.name} {doc_name!r}")
 
     async def _check_links(

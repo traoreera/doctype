@@ -1,0 +1,48 @@
+/* ── Liste façon Frappe ──────────────────────────────────────
+   En-tête de colonnes sur aplat gris clair, texte de 12 px en 600, lignes de 30 px, colonne du nom en évidence. */
+.desk-card>.p-datatable {
+  border-radius: inherit;
+}
+
+.p-datatable .p-datatable-header-cell {
+  background: var(--desk-subtle);
+  /* un jeton qui suit le schéma : l'échelle brute restait CLAIRE en mode sombre (texte à 1,6:1) */
+  color: var(--p-text-muted-color);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  padding: 8px;
+}
+
+.p-datatable .p-datatable-tbody>tr>td {
+  font-size: 13px;
+  padding: 4px 8px;
+  border-color: var(--desk-line);
+}
+
+.p-datatable .p-datatable-tbody>tr {
+  height: 30px;
+}
+
+.p-datatable .p-datatable-tbody>tr:hover {
+  background: var(--desk-hover);
+}
+
+.p-datatable .p-paginator {
+  justify-content: flex-end;
+  padding: 6px 8px;
+  font-size: 13px;
+}
+
+.desk-toolbar .p-inputtext {
+  font-size: 13px;
+}
+
+.kanban-dot {
+  flex: none;
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 50%;
+  background: var(--ev, var(--chart-other));
+}
+

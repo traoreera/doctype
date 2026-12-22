@@ -14,10 +14,8 @@ const EXEMPT_DIRS = new Set(['i18n'])
 
 // Fichiers pré-existants à la règle (9 déc. 2026) : la liste ne fait que rétrécir, jamais s'allonger.
 const WHITELIST = new Set([
-  'lib/types.ts', // dictionnaire de types du Desk — à revoir si un domaine s'y taille
-  'lib/api.ts',
+  'lib/api.ts', // l'inventaire des routes : une classe plate, une méthode par route (le noyau et les plugins sont dans lib/api/)
   'lib/flowgraph.ts',
-  'stores/session.ts',
 ])
 
 const files = (dir: string): string[] =>

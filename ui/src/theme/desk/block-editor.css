@@ -1,0 +1,148 @@
+/* ── Personnaliser un espace : des tuiles qu'on déplace, redimensionne, modifie ou retire ───────────── */
+.block-grid.is-fill .home-title {
+  margin: 0;
+}
+
+.block-grid.is-editing {
+  align-items: stretch;
+}
+
+.block-tile {
+  grid-column: span var(--span, 6);
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px dashed var(--desk-line-strong);
+  border-radius: calc(var(--desk-radius) + 2px);
+  padding: 0.25rem;
+  background: color-mix(in srgb, var(--p-content-background) 55%, transparent);
+  cursor: grab;
+  transition: border-color 0.12s, opacity 0.12s, background 0.12s;
+}
+
+.block-tile:hover {
+  border-color: var(--p-primary-color);
+}
+
+.block-tile.dragging {
+  opacity: 0.4;
+}
+
+.block-tile.over {
+  border-style: solid;
+  border-color: var(--p-primary-color);
+  background: color-mix(in srgb, var(--p-primary-color) 8%, transparent);
+}
+
+.tile-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.15rem;
+  padding: 0 0.15rem 0.25rem;
+  min-height: 2rem;
+}
+
+.tile-grip {
+  color: var(--p-text-muted-color);
+  font-size: 0.8rem;
+  padding: 0 0.3rem;
+}
+
+.tile-kind {
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--p-text-muted-color);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.tile-size {
+  width: 5.2rem;
+  flex: none;
+}
+
+.tile-size .p-select-label {
+  padding-inline: 0.5rem 0.25rem;
+  font-size: 0.8rem;
+}
+
+/* Une tuile d'un quart de ligne n'a pas la place du nom de son genre : les boutons passent avant. */
+.block-tile {
+  container-type: inline-size;
+}
+
+@container (max-width: 340px) {
+  .tile-kind {
+    display: none;
+  }
+}
+
+/* Le contenu reste vivant (chiffres et dessins réels) mais ne réagit à rien : un clic ne quitte pas l'édition. */
+.tile-body {
+  flex: 1;
+  min-width: 0;
+  pointer-events: none;
+  user-select: none;
+}
+
+.block-empty {
+  padding: 2rem 0;
+  text-align: center;
+}
+
+.editor-dirty {
+  font-size: 0.8rem;
+}
+
+@media (max-width: 900px) {
+  .block-tile {
+    grid-column: 1 / -1;
+  }
+}
+
+
+.dash-tools {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 0.5rem;
+}
+
+.editor-bar {
+  position: sticky;
+  top: -1.25rem;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0.6rem 0;
+  margin: -0.6rem 0 0.75rem;
+  background: var(--desk-page-bg);
+  border-bottom: 1px solid var(--desk-line);
+}
+
+.editor-hint {
+  margin: 0 0 0.75rem;
+  font-size: 0.8rem;
+}
+
+.tile-size .p-select-dropdown {
+  width: 1.6rem;
+}
+
+.desk-brand-logo {
+  height: 1.5rem;
+  max-width: 7rem;
+  object-fit: contain;
+}
+
+/* Plusieurs réglages globaux l'un sous l'autre dans « Général » : chacun son formulaire, un peu d'air entre eux. */
+.settings-pane .form-embedded+.form-embedded,
+.settings-pane .form-embedded+.home-section {
+  margin-top: 1.5rem;
+}
+

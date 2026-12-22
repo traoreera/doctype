@@ -1,0 +1,165 @@
+/* ── Coque façon Frappe : en-tête, recherche, avatar, espaces ───────────────────── */
+.desk-navbar {
+  height: var(--desk-navbar-height);
+}
+
+.desk-brand-name {
+  display: inline;
+}
+
+/* La recherche : un champ gris arrondi qui ouvre la barre de commande, avec son raccourci. */
+.desk-search {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: min(28rem, 40vw);
+  height: 2rem;
+  margin-left: 0.5rem;
+  padding: 0 0.625rem;
+  border: 0;
+  border-radius: var(--p-border-radius-lg);
+  background: var(--desk-hover);
+  color: var(--p-text-muted-color);
+  font: inherit;
+  cursor: text;
+  text-align: left;
+}
+
+.desk-search:hover {
+  background: var(--desk-line-strong);
+}
+
+.desk-search-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+kbd {
+  font: inherit;
+  font-size: 0.75rem;
+  padding: 0.0625rem 0.375rem;
+  border-radius: var(--p-border-radius-sm);
+  border: 1px solid var(--p-content-border-color);
+  background: var(--p-content-background);
+  color: var(--p-text-muted-color);
+  white-space: nowrap;
+}
+
+/* Même gabarit que la cloche (`.desk-bell`) : deux ronds voisins de diamètres différents se lisent comme mal alignés, même quand leurs
+   centres coïncident. `overflow: hidden` garantit qu'une photo d'avatar ne déborde pas du cercle d'un pixel. */
+.desk-avatar {
+  display: grid;
+  flex: none;
+  /* jamais écrasé par ses voisins : un rond aplati se lit comme un défaut d'alignement */
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 50%;
+  background: var(--desk-line-strong);
+  color: var(--p-text-color);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.desk-avatar:hover,
+.desk-avatar:focus-visible {
+  outline: 2px solid var(--p-content-border-color);
+  outline-offset: 1px;
+}
+
+.desk-bell {
+  position: relative;
+  display: grid;
+  flex: none;
+  /* même gabarit que `.desk-avatar`, et comme lui jamais écrasé */
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--p-text-color);
+  cursor: pointer;
+}
+
+.desk-bell:hover,
+.desk-bell:focus-visible {
+  background: var(--desk-line-strong);
+  outline: none;
+}
+
+.desk-bell-count {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  min-width: 15px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--p-primary-color);
+  color: var(--p-primary-contrast-color);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 15px;
+  text-align: center;
+}
+
+.notif-panel {
+  width: min(22rem, 86vw);
+}
+
+.notif-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--p-content-border-color);
+}
+
+.notif-list {
+  max-height: 24rem;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.notif-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.25rem;
+  border-bottom: 1px solid var(--p-content-border-color);
+}
+
+.notif-item.unread {
+  box-shadow: inset 3px 0 0 var(--p-primary-color);
+}
+
+.notif-body {
+  display: grid;
+  flex: 1;
+  gap: 0.125rem;
+  padding: 0.5rem 0.5rem 0.5rem 0.75rem;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.notif-body:disabled {
+  cursor: default;
+}
+
+.notif-message {
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+

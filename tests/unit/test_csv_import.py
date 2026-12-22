@@ -148,6 +148,14 @@ class TestCells:
         with pytest.raises(ValueError):
             cell_value(field(kind, **extra), text)
 
+    @pytest.mark.parametrize(("kind", "text", "said"), [
+        ("Int", "9" * 5000, "nombre entier attendu"), ("Number", "9" * 5000, "nombre fini attendu"),
+        ("Duration", "9" * 5000, "durée attendue"), ("Duration", "9" * 5000 + ":00", "durée attendue"),
+    ], ids=["Int", "Number", "Duration", "Duration h:mm"])
+    def test_a_number_too_long_for_python_is_refused_in_the_user_s_words(self, kind, text, said):
+        """`int()` lève au-delà de 4300 chiffres : le rapport d'import montrait son message, en anglais, à la place du nôtre."""
+        with pytest.raises(ValueError, match=said):
+            cell_value(field(kind), text)
 
     def test_a_comma_and_a_dot_together_are_called_ambiguous(self):
         with pytest.raises(ValueError, match="ambigu"):

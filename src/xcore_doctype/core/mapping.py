@@ -15,6 +15,7 @@ Deux règles gouvernent tout :
 
 from __future__ import annotations
 
+import re
 from decimal import Decimal
 from typing import Any, Mapping
 
@@ -24,6 +25,7 @@ from xcore_doctype.core.schema import DECIMAL_TYPES, CreatedFrom, DocTypeDef, Fi
 # Les types dont la valeur ne traverse jamais une recopie, quelle que soit la déclaration.
 _NEVER_COPIED = ("Password", "Image", "Attach", "Table")
 _NUMBER_KINDS = ("Number", "Int")
+_ROW_INDEX = re.compile(r"[0-9]{1,9}")
 
 
 def mappable_types(src: FieldDef, dst: FieldDef) -> bool:
@@ -110,6 +112,15 @@ def remaining_quantity(ordered: Any, done: Decimal, field: FieldDef) -> Any:
     return float(left)
 
 
+def row_index(raw: Any) -> int | None:
+    """L'indice de ligne qu'une provenance cite (« 0 », « 12 »), ou `None` si ce n'en est pas un.
+
+    Des chiffres ordinaires, en nombre borné : `str.isdigit()` dit vrai de « ² », que `int()` refuse, et de « ٠ », qu'il accepte ; et
+    `int()` lève au-delà de 4300 chiffres. Un seul jugement pour l'écriture (qui refuse) et le reste à faire (qui ne compte pas).
+    """
+    return int(raw) if isinstance(raw, str) and _ROW_INDEX.fullmatch(raw) else None
+
+
 def already_done(rows_per_document: list[list[Any]], lines: MappingLines, source_name: str) -> dict[int, Decimal]:
     """Ce qui a déjà été fait pour chaque ligne source, par INDICE : la somme des quantités cibles qui la citent.
 
@@ -125,11 +136,11 @@ def already_done(rows_per_document: list[list[Any]], lines: MappingLines, source
         for row in rows:
             if not isinstance(row, Mapping) or (lines.document and row.get(lines.document) != source_name):
                 continue
-            raw = row.get(lines.reference)
-            if not isinstance(raw, str) or not raw.isdigit():
+            index = row_index(row.get(lines.reference))
+            if index is None:
                 continue
             try:
-                done[int(raw)] = done.get(int(raw), Decimal(0)) + to_decimal(row.get(lines.quantity.target) or 0)
+                done[index] = done.get(index, Decimal(0)) + to_decimal(row.get(lines.quantity.target) or 0)
             except (ArithmeticError, ValueError, TypeError):
                 continue  # une quantité illisible dans une ligne déjà écrite : on ne la compte pas, on ne casse pas
     return done

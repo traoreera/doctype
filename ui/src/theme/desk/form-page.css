@@ -1,0 +1,57 @@
+/* ── Formulaire : en-tête collant, deux colonnes quand la place le permet, erreurs qui mènent au champ ───────────────── */
+.desk-page-head {
+  position: sticky;
+  top: -1.25rem;
+  /* le conteneur défilant a 1,25 rem de marge haute : l'en-tête se colle à son bord */
+  z-index: 6;
+  padding: 0.75rem 0 0.5rem;
+  margin-top: -0.75rem;
+  background: var(--desk-page-bg);
+}
+
+@media (max-width: 640px) {
+  .desk-page-head {
+    position: static;
+  }
+}
+
+.form-section {
+  container-type: inline-size;
+}
+
+/* La colonne que personne n'a composée : deux colonnes dès qu'elle a 44 rem de large ; texte long, code, tableau : pleine largeur. */
+.form-columns>.auto-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  column-gap: 2rem;
+  align-content: start;
+}
+
+@container (min-width: 44rem) {
+  .form-columns>.auto-cols {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .form-columns>.auto-cols>[data-wide] {
+    grid-column: 1 / -1;
+  }
+}
+
+.error-list {
+  margin: 0.4rem 0 0;
+  padding-left: 1.1rem;
+  font-size: 0.85rem;
+}
+
+.error-link {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  font-weight: 600;
+  color: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+

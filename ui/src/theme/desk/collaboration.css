@@ -1,0 +1,222 @@
+/* ── Collaboration : assignations, pièces jointes et activité d'un document ─────────────────────── */
+.collab {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 21rem;
+  gap: 1rem;
+  align-items: start;
+  margin-top: 1rem;
+}
+
+.collab-side {
+  order: 2;
+  display: grid;
+  gap: 1rem;
+}
+
+.collab .activity {
+  order: 1;
+  margin: 0;
+}
+
+@media (max-width: 1000px) {
+  .collab {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .collab-side {
+    order: 0;
+  }
+}
+
+.collab-card {
+  padding: 0.75rem 1rem 0.875rem;
+}
+
+.collab-card-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2rem;
+}
+
+.collab-card-head h3,
+.activity-head h3 {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.collab-empty {
+  margin: 0.25rem 0 0;
+  font-size: 0.85rem;
+}
+
+.assignment-list,
+.attachment-list,
+.feed {
+  list-style: none;
+  margin: 0.25rem 0 0;
+  padding: 0;
+}
+
+.assignment {
+  display: flex;
+  gap: 0.6rem;
+  align-items: flex-start;
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--desk-line);
+}
+
+.assignment:first-child {
+  border-top: 0;
+}
+
+.assignment.done,
+.assignment.cancelled {
+  opacity: 0.65;
+}
+
+.assignment-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.assignment-who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.9rem;
+}
+
+.assignment-note,
+.assignment-due {
+  margin: 0.15rem 0 0;
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
+.assignment-due.overdue {
+  color: var(--desk-danger);
+  font-weight: 500;
+}
+
+.assignment-actions {
+  display: flex;
+  flex: none;
+}
+
+.avatar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 50%;
+  background: var(--desk-hover);
+  color: var(--p-text-muted-color);
+  font-size: 0.65rem;
+  font-weight: 600;
+}
+
+.attachment {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.4rem 0;
+  border-top: 1px solid var(--desk-line);
+}
+
+.attachment:first-child {
+  border-top: 0;
+}
+
+.attachment-body {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+}
+
+.attachment-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.9rem;
+}
+
+.attachment-meta {
+  font-size: 0.75rem;
+}
+
+.activity {
+  padding: 0.75rem 1rem 1rem;
+}
+
+.activity-head {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.composer {
+  display: grid;
+  gap: 0.5rem;
+  justify-items: end;
+  margin: 0.75rem 0 0.5rem;
+}
+
+.composer textarea {
+  width: 100%;
+}
+
+.feed-item {
+  display: flex;
+  gap: 0.6rem;
+  padding: 0.6rem 0;
+  border-top: 1px solid var(--desk-line);
+}
+
+.feed-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.feed-item .who {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  font-size: 0.9rem;
+}
+
+.feed-item .who.event {
+  color: var(--p-text-muted-color);
+  font-size: 0.85rem;
+}
+
+.feed-item.assigned .avatar,
+.feed-item.closed .avatar,
+.feed-item.attached .avatar {
+  background: transparent;
+}
+
+.comment-text {
+  margin: 0.25rem 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 0.92rem;
+}
+
+.comment-edit {
+  display: grid;
+  gap: 0.4rem;
+  margin-top: 0.3rem;
+}
+
+.comment-edit-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.25rem;
+}
+

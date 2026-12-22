@@ -66,8 +66,7 @@ describe('les accès directs au navigateur sont inventoriés', () => {
       'lib/recents.ts', // documents récents, par utilisateur et organisation
       'lib/tabsync.ts', // web seulement : le couple de jetons d'une lignée d'onglets (le bureau ne s'en sert pas)
       'lib/theme.ts', // clair / sombre
-      'lib/viewprefs.ts', // vue et colonnes choisies par type
-      'views/ListView.vue', // panneau latéral de la liste ouvert ou non
+      'lib/viewprefs.ts', // vue et colonnes choisies par type, panneau latéral de la liste ouvert ou non
       'views/WorkflowBuilderView.vue', // positions des nœuds d'un graphe
     ])
   })

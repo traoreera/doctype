@@ -50,7 +50,7 @@ class TenantDocTypeDefinitions:
         name = definition.name
         stored = await self._stored(ctx)
         if name in stored:
-            previous = parse_definition(stored[name], source=f"organisation:{ctx.tenant_id}/{name}")
+            previous = parse_definition(stored[name], source=f"organisation:{ctx.tenant_id}/{name}", stored=True)
             if self._schema_signature(previous) != self._schema_signature(definition):
                 await self._require_unused(ctx, name)
         self._compile({**stored, name: candidate})
@@ -103,7 +103,7 @@ class TenantDocTypeDefinitions:
         if referrers:
             raise DoctypeError("doctype_in_use", "Un autre DocType de l'organisation le référence", status=409)
         async with self._documents._query(ctx) as q:
-            await q.delete_override(KIND_TENANT_DOCTYPE, name, owner="org")
+            await q.delete_override(KIND_TENANT_DOCTYPE, name)
         return {"deleted": True}
 
     async def _stored(self, ctx: RequestContext) -> dict[str, dict[str, Any]]:
@@ -138,7 +138,8 @@ class TenantDocTypeDefinitions:
     @staticmethod
     def _schema_signature(definition: DocTypeDef) -> str:
         value = definition.model_dump(mode="json", exclude_none=True)
-        for key in ("label", "icon", "title_field", "layout", "views", "permissions"):
+        # Ni l'affichage, ni les droits, ni les automatisations ne changent la lecture des documents déjà enregistrés.
+        for key in ("label", "icon", "title_field", "layout", "views", "permissions", "automations"):
             value.pop(key, None)
         for field in value["fields"]:
             for key in ("label", "description", "in_list_view"):
@@ -149,7 +150,7 @@ class TenantDocTypeDefinitions:
         registry = self._documents._registry.clone()
         parsed: list[tuple[DocTypeDef, str]] = []
         for name, raw in definitions.items():
-            definition = parse_definition(raw, source=f"organisation:{name}")
+            definition = parse_definition(raw, source=f"organisation:{name}", stored=True)  # `_normalize` a jugé la nouvelle
             if definition.name != name:
                 raise InvalidDefinition(f"{name!r}: le nom du DocType ne correspond pas à sa clé")
             if definition.source is not None or definition.hooks.all_refs():

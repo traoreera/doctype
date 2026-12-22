@@ -15,6 +15,7 @@ import { formatDate, todayIn } from '@/lib/format'
 import { recentsKey } from '@/lib/recents'
 import { CUSTOMER, INVOICE, MOVE, STOCK_ENTRY } from './fixtures'
 import { menuItem, openMore } from './menu'
+import { captureToasts } from './views-fixtures'
 
 // PrimeVue monte la boîte de confirmation dans un composant à part : ici on garde seulement ce qu'on lui demande, pour
 // pouvoir « cliquer » sur Supprimer en appelant `accept` au moment voulu.
@@ -23,6 +24,8 @@ vi.mock('primevue/useconfirm', async (original) => ({
   ...(await original<object>()),
   useConfirm: () => ({ require: (o: { accept?: () => unknown }) => asked.push(o) }),
 }))
+
+const toasts = captureToasts()
 
 /** Une promesse qu'on résout à la main : pour fixer l'ordre dans lequel les réponses du serveur arrivent. */
 function deferred<T>() {
@@ -493,6 +496,319 @@ describe('FormView : workflow', () => {
     await flushPromises()
     expect(play).toHaveBeenCalledWith('Leave Request', 'CG-1', 'Soumettre', 1)
     expect(w.find('[data-testid="status"]').text()).toBe('À approuver')
+  })
+
+  it('une transition réussie se dit avec le libellé traduit du bouton, pas avec le code de l’action', async () => {
+    const translated = { ...FLOW, action_labels: { Soumettre: 'Envoyer pour accord' } }
+    const { w, router } = setup({
+      meta: vi.fn(async () => translated),
+      get: vi.fn(async () => ({ ...rec('Leave Request', 'CG-1', {}), workflow_state: 'Brouillon' })),
+      transitions: vi.fn(async () => ({ state: 'Brouillon', docstatus: 0, version: 1, transitions: [{ action: 'Soumettre', to: 'À approuver', docstatus: 0 }] })),
+      transition: vi.fn(async () => ({ ...rec('Leave Request', 'CG-1', {}, 2), workflow_state: 'À approuver' })),
+    })
+    await router.push('/app/Leave Request/CG-1')
+    await flushPromises()
+    expect(w.find('[data-testid="flow-Soumettre"]').text()).toBe('Envoyer pour accord')
+    await w.find('[data-testid="flow-Soumettre"]').trigger('click')
+    await asked[0]!.accept!()
+    await flushPromises()
+    expect(toasts.summaries()).toEqual(['Envoyer pour accord'])
+  })
+
+  /** Une transition partie de CG-1 et encore sans réponse, alors que l'utilisateur est déjà sur CG-2. */
+  async function leftDuringTransition() {
+    const played = deferred<DocRecord>()
+    const ctx = setup({
+      meta: vi.fn(async () => FLOW),
+      get: vi.fn(async (_d: string, name: string) => ({ ...rec('Leave Request', name, { customer_name: name === 'CG-1' ? 'Alpha' : 'Bravo' }), workflow_state: 'Brouillon' })),
+      transitions: vi.fn(async () => ({ state: 'Brouillon', docstatus: 0, version: 1, transitions: [{ action: 'Soumettre', to: 'À approuver', docstatus: 0 }] })),
+      transition: vi.fn(() => played.promise),
+    })
+    await ctx.router.push('/app/Leave Request/CG-1')
+    await flushPromises()
+    await ctx.w.find('[data-testid="flow-Soumettre"]').trigger('click')
+    await asked[0]!.accept!()
+    await ctx.router.push('/app/Leave Request/CG-2')
+    await flushPromises()
+    return { ...ctx, played }
+  }
+
+  it('une transition en vol ne remplace pas le document ouvert entre-temps ; sa réussite est quand même dite', async () => {
+    const { w, played } = await leftDuringTransition()
+    await nameInput(w).setValue('Bravo, en cours de saisie')
+    played.resolve({ ...rec('Leave Request', 'CG-1', { customer_name: 'Alpha' }, 2), workflow_state: 'À approuver' })
+    await flushPromises()
+    expect(title(w)).toBe('Bravo')
+    expect((nameInput(w).element as HTMLInputElement).value).toBe('Bravo, en cours de saisie')
+    expect(w.find('[data-testid="status"]').attributes('data-state')).not.toBe('À approuver')
+    expect(toasts.summaries()).toEqual(['Soumettre'])
+  })
+
+  it('le refus tardif d’une transition ne s’affiche pas en tête du document ouvert entre-temps', async () => {
+    const { w, played } = await leftDuringTransition()
+    played.reject(new ApiError(422, 'transition_condition', 'Le solde de congés est épuisé'))
+    await flushPromises()
+    expect(w.find('[data-testid="form-banner"]').exists()).toBe(false)
+    expect(toasts.summaries()).toEqual(['Le solde de congés est épuisé'])
+  })
+})
+
+// ── « Encore la même visite ? » ─────────────────────────────────────────────────────────────────────────────
+type Ctx = ReturnType<typeof setup>
+/** Un geste envoyé depuis la fiche `a`, dont le serveur n'a pas encore répondu. */
+interface Gesture { doctype: string; docstatus?: number; api: string; start: (w: Ctx['w']) => Promise<void> }
+const GESTURES: Record<string, Gesture> = {
+  enregistrer: {
+    doctype: 'Customer', api: 'update',
+    start: async (w) => {
+      await nameInput(w).setValue('Retouché')
+      await w.find('[data-testid="save"]').trigger('click')
+    },
+  },
+  soumettre: { doctype: 'Move', api: 'submit', start: (w) => confirmed(w, 'submit') },
+  annuler: { doctype: 'Move', docstatus: 1, api: 'cancel', start: (w) => confirmed(w, 'cancel-doc') },
+  'jouer une transition': { doctype: 'Leave Request', api: 'transition', start: (w) => confirmed(w, 'flow-Soumettre') },
+}
+async function confirmed(w: Ctx['w'], button: string): Promise<void> {
+  await w.find(`[data-testid="${button}"]`).trigger('click')
+  asked.at(-1)!.accept!()
+}
+const SUBMITTABLE: DocTypeMeta = { ...CUSTOMER, name: 'Move', submittable: true, rights: { ...CUSTOMER.rights, delete: 'all', submit: 'all', cancel: 'all' } }
+
+describe('FormView : une réponse ne vaut que pour la visite qui l’a demandée', () => {
+  beforeEach(() => { asked.length = 0 })
+
+  async function sent(name: string) {
+    const g = GESTURES[name]!
+    const replies: ReturnType<typeof deferred<DocRecord>>[] = []
+    const of = (n: string, data: Record<string, unknown>, version = 1): DocRecord => ({ ...rec(g.doctype, n, data, version), docstatus: g.docstatus ?? 0, workflow_state: 'Brouillon' })
+    const call = vi.fn(() => {
+      const d = deferred<DocRecord>()
+      replies.push(d)
+      return d.promise
+    })
+    const ctx = setup({
+      meta: vi.fn(async (d: string) => (d === 'Move' ? SUBMITTABLE : d === 'Leave Request' ? FLOW : CUSTOMER)),
+      get: vi.fn(async (_d: string, n: string) => of(n, { customer_name: n === 'a' ? 'Alpha' : 'Bravo' })),
+      transitions: vi.fn(async () => ({ state: 'Brouillon', docstatus: 0, version: 1, transitions: [{ action: 'Soumettre', to: 'À approuver', docstatus: 0 }] })),
+      [g.api]: call,
+    })
+    const go = async (path: string) => {
+      await ctx.router.push(path)
+      await flushPromises()
+    }
+    await go(`/app/${g.doctype}/a`)
+    await g.start(ctx.w)
+    await flushPromises()
+    expect(call).toHaveBeenCalledTimes(1)
+    return { ...ctx, g, call, replies, of, go }
+  }
+  const refusal = () => new ApiError(422, 'hook_rejected', 'Stock insuffisant')
+  const busy = (w: Ctx['w']) => w.findAll('.p-button-loading').length > 0
+
+  it.each(Object.keys(GESTURES))('%s, puis partir par la liste : le refus tardif est dit, il ne se perd pas dans la page quittée', async (name) => {
+    const { replies, go, g } = await sent(name)
+    await go(`/app/${g.doctype}`)
+    replies[0]!.reject(refusal())
+    await flushPromises()
+    expect(toasts.summaries()).toEqual(['Stock insuffisant'])
+  })
+
+  it.each(Object.keys(GESTURES))('%s, aller ailleurs et REVENIR : c’est une autre visite, ni le refus ni la réponse ne touchent ce qu’on y tape', async (name) => {
+    for (const late of ['refus', 'réponse'] as const) {
+      const { w, replies, go, g, of } = await sent(name)
+      await go(`/app/${g.doctype}/b`)
+      await go(`/app/${g.doctype}/a`)
+      if (g.docstatus !== 1) await nameInput(w).setValue('Tapé depuis')
+      if (late === 'refus') replies[0]!.reject(refusal())
+      else replies[0]!.resolve({ ...of('a', { customer_name: 'Vieille réponse' }, 2) })
+      await flushPromises()
+      expect(w.find('[data-testid="form-banner"]').exists()).toBe(false)
+      if (g.docstatus !== 1) expect((nameInput(w).element as HTMLInputElement).value).toBe('Tapé depuis')
+      else expect(title(w)).toBe('Alpha')
+      w.unmount()
+    }
+  })
+
+  it.each(Object.keys(GESTURES))('%s sur deux documents de suite : la réponse du premier ne libère pas les boutons du second', async (name) => {
+    const { w, call, replies, go, g, of } = await sent(name)
+    await go(`/app/${g.doctype}/b`)
+    expect(busy(w)).toBe(false) // l'envoi du premier ne bloque pas le second…
+    await g.start(w)
+    await flushPromises()
+    expect(call).toHaveBeenCalledTimes(2)
+    expect(busy(w)).toBe(true)
+    replies[0]!.resolve(of('a', { customer_name: 'Alpha' }, 2))
+    await flushPromises()
+    expect(busy(w)).toBe(true) // … et sa réponse non plus ne le regarde pas
+    replies[1]!.resolve(of('b', { customer_name: 'Bravo' }, 2))
+    await flushPromises()
+    expect(busy(w)).toBe(false)
+  })
+
+  it('revenir sur un document quitté pendant son enregistrement le relit : on n’y retape pas sur une version dépassée', async () => {
+    const { w, api, replies, go, of } = await sent('enregistrer')
+    api.get.mockImplementationOnce(() => new Promise(() => {})) // « b » n'a pas le temps d'arriver : la fiche montre encore « a »
+    await go('/app/Customer/b')
+    await go('/app/Customer/a')
+    replies[0]!.resolve(of('a', { customer_name: 'Retouché' }, 2))
+    await flushPromises()
+    expect(api.get.mock.calls.at(-1)).toEqual(['Customer', 'a'])
+    expect((nameInput(w).element as HTMLInputElement).value).toBe('Alpha') // ce que le serveur vient de rendre
+    expect(w.find('[data-testid="status"]').text()).not.toBe('Non enregistré')
+  })
+
+  it('une création, un amendement ou une suppression partis de la page quittée n’y ramènent pas', async () => {
+    for (const [path, gesture, method] of [
+      ['/app/Customer/new', async (w: Ctx['w']) => { await nameInput(w).setValue('Alpha'); await w.find('[data-testid="save"]').trigger('click') }, 'create'],
+      ['/app/Move/a', (w: Ctx['w']) => w.find('[data-testid="amend"]').trigger('click'), 'amend'],
+      ['/app/Move/a', async (w: Ctx['w']) => { await openMore(w); menuItem('delete')!.click(); asked.at(-1)!.accept!() }, 'remove'],
+    ] as [string, (w: Ctx['w']) => Promise<void>, string][]) {
+      const reply = deferred<DocRecord>()
+      const call = vi.fn(() => reply.promise)
+      const { w, router } = setup({
+        meta: vi.fn(async (d: string) => (d === 'Move' ? SUBMITTABLE : CUSTOMER)),
+        get: vi.fn(async (d: string, n: string) => ({ ...rec(d, n, { customer_name: 'Alpha' }), docstatus: method === 'amend' ? 2 : 0 })),
+        [method]: call,
+      })
+      await router.push(path)
+      await flushPromises()
+      await gesture(w)
+      await flushPromises()
+      expect(call).toHaveBeenCalledTimes(1)
+      await router.push('/app/Autre') // une liste : la fiche est démontée
+      await flushPromises()
+      reply.resolve(rec('Move', 'a-1', { customer_name: 'Alpha' }))
+      await flushPromises()
+      expect(router.currentRoute.value.fullPath).toBe('/app/Autre')
+      w.unmount()
+    }
+  })
+
+  it('créer puis enregistrer encore, sans rien rouvrir : le nouveau nom ne coupe pas la visite', async () => {
+    const { w, api, router } = setup({
+      create: vi.fn(async () => rec('Customer', 'c1', { customer_name: 'Alpha' })),
+      update: vi.fn(async (_d: string, _n: string, version: number, data: Record<string, unknown>) => rec('Customer', 'c1', data, version + 1)),
+    })
+    await router.push('/app/Customer/new?copy=c0')
+    api.get.mockResolvedValue(rec('Customer', 'c0', { customer_name: 'Modèle' }))
+    await flushPromises()
+    await nameInput(w).setValue('Alpha')
+    await w.find('[data-testid="save"]').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.fullPath).toBe('/app/Customer/c1')
+    expect(busy(w)).toBe(false)
+    api.get.mockClear()
+    await nameInput(w).setValue('Alpha 2')
+    await w.find('[data-testid="save"]').trigger('click')
+    await flushPromises()
+    expect(api.update).toHaveBeenCalledWith('Customer', 'c1', 1, expect.objectContaining({ customer_name: 'Alpha 2' }))
+    expect(title(w)).toBe('Alpha 2')
+    expect(busy(w)).toBe(false)
+    expect(api.get).not.toHaveBeenCalled()
+  })
+
+  it('une autre `?…` sur le document ouvert n’efface pas la saisie', async () => {
+    const { w, router } = setup({ get: vi.fn(async (_d: string, n: string) => rec('Customer', n, { customer_name: 'Alpha' })) })
+    await router.push('/app/Customer/a')
+    await flushPromises()
+    await nameInput(w).setValue('En cours')
+    await router.push('/app/Customer/a?onglet=2')
+    await flushPromises()
+    expect((nameInput(w).element as HTMLInputElement).value).toBe('En cours')
+  })
+})
+
+describe('FormView : une confirmation vise le document sur lequel elle a été demandée', () => {
+  beforeEach(() => { asked.length = 0 })
+
+  // Dans l'application, changer de page referme la question (`questions.spec.ts`) ; ici on répond quand même, trop tard : jamais sur l'autre document.
+  it.each([
+    ['supprimer', 'remove', 0, async (w: Ctx['w']) => { await openMore(w); menuItem('delete')!.click() }, ['Move', 'a']],
+    ['soumettre', 'submit', 0, (w: Ctx['w']) => w.find('[data-testid="submit"]').trigger('click'), ['Move', 'a', 1]],
+    ['annuler', 'cancel', 1, (w: Ctx['w']) => w.find('[data-testid="cancel-doc"]').trigger('click'), ['Move', 'a', 1]],
+    ['une transition', 'transition', 0, (w: Ctx['w']) => w.find('[data-testid="flow-Soumettre"]').trigger('click'), ['Leave Request', 'a', 'Soumettre', 1]],
+  ] as [string, string, number, (w: Ctx['w']) => Promise<void>, unknown[]][])('%s', async (_what, method, docstatus, ask, args) => {
+    const doctype = args[0] as string
+    const call = vi.fn(async () => ({ ...rec(doctype, 'a', { customer_name: 'Alpha' }, 2), workflow_state: 'À approuver' }))
+    const { w, router } = setup({
+      meta: vi.fn(async (d: string) => (d === 'Move' ? SUBMITTABLE : FLOW)),
+      get: vi.fn(async (_d: string, n: string) => ({ ...rec(doctype, n, { customer_name: n === 'a' ? 'Alpha' : 'Bravo' }, n === 'a' ? 1 : 7), docstatus, workflow_state: 'Brouillon' })),
+      transitions: vi.fn(async () => ({ state: 'Brouillon', docstatus: 0, version: 1, transitions: [{ action: 'Soumettre', to: 'À approuver', docstatus: 0 }] })),
+      [method]: call,
+    })
+    await router.push(`/app/${doctype}/a`)
+    await flushPromises()
+    await ask(w)
+    await flushPromises()
+    expect(asked).toHaveLength(1)
+    await router.push(`/app/${doctype}/b`)
+    await flushPromises()
+    await asked[0]!.accept!()
+    await flushPromises()
+    expect(call.mock.calls).toEqual([args])
+    expect(router.currentRoute.value.params.name).toBe('b')
+    expect(title(w)).toBe('Bravo')
+  })
+
+  it('recharger après un conflit ne recharge pas un autre document', async () => {
+    const { w, api, router } = setup({
+      get: vi.fn(async (_d: string, n: string) => rec('Customer', n, { customer_name: n })),
+      update: vi.fn(async () => { throw new ApiError(409, 'version_conflict', 'conflit') }),
+    })
+    await router.push('/app/Customer/a')
+    await flushPromises()
+    await nameInput(w).setValue('A2')
+    await w.find('[data-testid="save"]').trigger('click')
+    await flushPromises()
+    expect(asked).toHaveLength(1)
+    await router.push('/app/Customer/b')
+    await flushPromises()
+    await nameInput(w).setValue('en cours')
+    api.get.mockClear()
+    await asked[0]!.accept!()
+    await flushPromises()
+    expect(api.get).not.toHaveBeenCalled()
+    expect((nameInput(w).element as HTMLInputElement).value).toBe('en cours')
+  })
+})
+
+describe('FormView : « Créer depuis » (?from=)', () => {
+  const draftFrom = () => vi.fn(async (_d: string, _source: string, name: string) => ({ doctype: 'Customer', values: { customer_name: `Tiré de ${name}` } }))
+
+  it('le bandeau « prérempli depuis » s’en va une fois le document enregistré, et ne suit pas sur les suivants', async () => {
+    const { w, router } = setup({
+      mapped: draftFrom(),
+      create: vi.fn(async () => rec('Customer', 'c9', { customer_name: 'Tiré de FA-1' })),
+      get: vi.fn(async (_d: string, name: string) => rec('Customer', name, { customer_name: 'Bravo' })),
+    })
+    await router.push('/app/Customer/new?from=Invoice/FA-1')
+    await flushPromises()
+    expect(w.find('[data-testid="form-mapped"]').text()).toContain('FA-1')
+    await w.find('[data-testid="save"]').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.params.name).toBe('c9')
+    expect(w.find('[data-testid="form-mapped"]').exists()).toBe(false)
+    await router.push('/app/Customer/b')
+    await flushPromises()
+    expect(title(w)).toBe('Bravo')
+    expect(w.find('[data-testid="form-mapped"]').exists()).toBe(false)
+  })
+
+  it('une autre source dans l’adresse recharge le formulaire neuf ; sans source, il est vierge', async () => {
+    const { w, router } = setup({ mapped: draftFrom() })
+    const value = () => (nameInput(w).element as HTMLInputElement).value
+    await router.push('/app/Customer/new?from=Invoice/FA-1')
+    await flushPromises()
+    expect(value()).toBe('Tiré de FA-1')
+    await router.push('/app/Customer/new?from=Invoice/FA-2')
+    await flushPromises()
+    expect(value()).toBe('Tiré de FA-2')
+    expect(w.find('[data-testid="form-mapped"]').text()).toContain('FA-2')
+    await router.push('/app/Customer/new')
+    await flushPromises()
+    expect(value()).toBe('')
+    expect(w.find('[data-testid="form-mapped"]').exists()).toBe(false)
   })
 })
 

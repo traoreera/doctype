@@ -24,7 +24,8 @@ Trois règles, dans l'ordre d'importance :
 src/xcore_doctype/
 ├── core/                        # LE CONTRAT : définition → modèle → types
 │   ├── schema/                  # schema.py (1609) découpé : fields.py, permissions_def.py,
-│   │                            #   doctype_def.py, workflow_def.py, validators.py — chacun ≤ 500
+│   │                            #   doctype_def.py, workflow_def.py, blocks.py, automations.py, field_rules.py :
+│   │                            #   chaque famille de règles est une fonction rangée près de ce qu'elle juge
 │   ├── builder.py               # create_model par DocType (589 → ~500)
 │   ├── registry/                # registry.py (1239) découpé : catalog.py + channels.py (sources virtuelles)
 │   ├── expr.py                  # AST des conditions (partagé serveur/client, 358)
@@ -71,9 +72,10 @@ src/xcore_doctype/
 │   ├── preferences.py · translations.py · workspaces.py · devtools.py
 │
 ├── api/                         # TRANSPORT — déjà sain (8 routeurs, ~1355 l.), on le garde
-│   ├── http.py                  # 46 routes document/méta/vues/tree
+│   ├── http.py                  # l'assemblage des routeurs de l'API, un module par domaine :
+│   │                            #   meta · definitions · reports · flow_nodes · lists · trash · views · overrides · documents · devtools
 │   ├── apikeys.py               # /api-keys
-│   ├── files.py · collab.py · print.py · jobs.py · desk.py
+│   ├── files.py · collab.py · print.py · jobs.py · desk.py (routes) + desk_build.py (fichiers servis sous leurs gardes)
 │   └── actions/                 # les @action de plugin.py (1184) sortis par domaine :
 │                                #   meta.py · doc.py · print.py · collab.py · flow.py — agrégés par actions.py
 │
@@ -95,7 +97,14 @@ src/xcore_doctype/
 | **Exception** | aucune par défaut | Un fichier > 800 vit dans la liste blanche datée du test, jamais pour du nouveau code |
 
 Côté Desk (`ui/`) : **600 lignes pour un `.ts`, 1200 pour un `.vue`** — les composants Vue dépassent
-légitimement (ListView ~1050, FormView ~1400) mais le même principe s'applique, avec son test vitest.
+légitimement mais le même principe s'applique, avec son test vitest.
+
+`ListView.vue` et `FormView.vue` ne gardent que le plan de la page ; chaque sujet (filtres, colonnes, enregistrement, workflow…)
+est un composable ou un morceau de gabarit dans `ui/src/views/list/` et `ui/src/views/form/`.
+
+La feuille de style du Desk (`ui/src/theme/desk.css`) n'est que la liste **ordonnée** des `@import` de
+`ui/src/theme/desk/*.css`, un fichier par écran ou par domaine (`tokens.css` : les couleurs, par
+thème). L'ordre EST la cascade : on ajoute un fichier, on ne trie ni ne regroupe.
 
 ### 3.2 Le test de garde
 
@@ -161,7 +170,8 @@ tous les imports visent les chemins canoniques ; il n'y a plus de double chemin.
 
 Reste : **étape 4, l'UI** — le garde est posé (`ui/tests/module-size.spec.ts` : 600 `.ts`,
 1200 `.vue`, `i18n/` exempté comme les dictionnaires, liste blanche datée des 4 `.ts`
-pré-existants). Aucun `.vue` ne dépasse ; la découpe des `.vue` > 1200 n'a pas été nécessaire.
+pré-existants ; il en reste deux depuis que `lib/types.ts` et `stores/session.ts` sont découpés par domaine :
+`lib/api.ts`, l'inventaire des routes, et `lib/flowgraph.ts`). Aucun `.vue` ne dépasse ; la découpe des `.vue` > 1200 n'a pas été nécessaire.
 
 ## 7. Place réservée pour la suite (N2/N3)
 

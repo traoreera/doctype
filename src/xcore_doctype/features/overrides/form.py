@@ -8,7 +8,7 @@ from xcore_doctype.core import fieldtypes
 from xcore_doctype.core.builder import NO_RULES, FormRules
 from xcore_doctype.core.decimals import canonical
 from xcore_doctype.core.errors import ValidationFailed
-from xcore_doctype.core.schema import DECIMAL_TYPES, FILE_TYPES, NO_DEFAULT_TYPES, TODAY, FieldDef, complete_layout, layout_tab_problems
+from xcore_doctype.core.schema import DECIMAL_TYPES, FILE_TYPES, NO_DEFAULT_TYPES, TODAY, DocTypeDef, FieldDef, complete_layout, layout_tab_problems
 
 from xcore_doctype.features.overrides._common import MAX_FORM_TWEAKS, check_size
 
@@ -37,143 +37,179 @@ def validate_form_override(compiled: Any, config: object) -> dict[str, Any]:
         raise ValidationFailed(f"habillage de formulaire : clés inconnues {sorted(unknown)}")
     definition = compiled.definition
     fields = {f.fieldname: f for f in definition.fields}
-    hidden = {f.fieldname for f in definition.fields if f.hidden}
     out: dict[str, Any] = {}
-    # Les champs que l'organisation AJOUTE se placent dans SA disposition comme les autres (le Form Builder du Desk les range où on les
-    # dépose) ; sans ça, ils finiraient toujours dans le dernier bloc. Leurs propriétés vivent dans leur propre définition (`added`), pas
-    # dans `fields` : seuls les champs du type se retouchent.
-    added = config.get("added")
-    cleaned_added = _clean_added(added, fields) if added is not None else None
-    placeable = set(fields) | {a["fieldname"] for a in cleaned_added or []}
-    placeable_hidden = hidden | {a["fieldname"] for a in cleaned_added or [] if a.get("hidden") is True}
-
-    layout = config.get("layout")
-    if layout is not None:
-        if not isinstance(layout, list):
-            raise ValidationFailed("habillage de formulaire : `layout` doit être une liste")
-        sections: list[dict[str, Any]] = []
-        for i, s in enumerate(layout):
-            if not isinstance(s, dict):
-                raise ValidationFailed(f"habillage de formulaire : layout.{i} doit être un objet")
-            bad = set(s) - {"tab", "section", "collapsible", "collapsed", "columns"}
-            if bad:
-                raise ValidationFailed(f"habillage de formulaire : layout.{i} clés inconnues {sorted(bad)}")
-            columns = s.get("columns")
-            if not isinstance(columns, list):
-                raise ValidationFailed(f"habillage de formulaire : layout.{i}.columns doit être une liste")
-            tab = s.get("tab")
-            if tab is not None:
-                tab = tab.strip() if isinstance(tab, str) else tab
-                if not isinstance(tab, str) or not 1 <= len(tab) <= 60:  # comme le YAML : sans les blancs autour, de 1 à 60 caractères
-                    raise ValidationFailed(f"habillage de formulaire : layout.{i}.tab : un nom d'onglet de 1 à 60 caractères")
-            sections.append({**({"tab": tab} if tab is not None else {}), "section": s.get("section"),
-                             "collapsible": bool(s.get("collapsible", False)), "collapsed": bool(s.get("collapsed", False)), "columns": columns})
-        placed: set[str] = set()
-        problems = [f"layout: {p}" for p in layout_tab_problems([sec.get("tab") for sec in sections])]  # les règles d'onglets du YAML
-        for i, section in enumerate(sections):
-            if not 1 <= len(section["columns"]) <= 4:
-                problems.append(f"layout.{i}: entre 1 et 4 colonnes")
-            if section["collapsed"] and not section["collapsible"]:
-                problems.append(f"layout.{i}: `collapsed` exige `collapsible: true`")
-            for ci, col in enumerate(section["columns"]):
-                if not isinstance(col, list) or not col:
-                    problems.append(f"layout.{i}.columns.{ci}: une liste de champs non vide")
-                    continue
-                for name in col:
-                    if not isinstance(name, str) or name not in placeable:
-                        problems.append(f"layout.{i}: champ inconnu {name!r}")
-                    elif name in placeable_hidden:
-                        problems.append(f"layout.{i}: le champ caché {name!r} ne peut pas être placé")
-                    elif name in placed:
-                        problems.append(f"layout.{i}: champ placé deux fois {name!r}")
-                    else:
-                        placed.add(name)
-        if problems:
-            raise ValidationFailed("habillage de formulaire invalide : " + "; ".join(problems))
+    # Avant tout le reste : la disposition peut placer les champs ajoutés, et un `added` fautif se dit avant ce qui s'appuie dessus.
+    added = _clean_added(config["added"], fields) if config.get("added") is not None else None
+    if (layout := config.get("layout")) is not None:
+        sections = _clean_layout(layout, definition, added or [])
         # Une disposition IDENTIQUE à celle du YAML n'est pas un habillage : la garder la figerait (des onglets que le plugin ajoute ensuite
         # ne paraîtraient jamais pour cette organisation). Le Desk propose la disposition courante quand on n'en a pas encore enregistré.
         if sections != definition.effective_layout():
             out["layout"] = sections
-
-    tweaks = config.get("fields")
-    if tweaks is not None:
-        if not isinstance(tweaks, dict):
-            raise ValidationFailed("habillage de formulaire : `fields` doit être un objet")
-        if len(tweaks) > MAX_FORM_TWEAKS:
-            raise ValidationFailed(f"habillage de formulaire trop volumineux : au plus {MAX_FORM_TWEAKS} champs retouchés", code="override_too_large")
-        clean: dict[str, Any] = {}
-        problems = []
-        for name, spec in tweaks.items():
-            if name not in fields:
-                problems.append(f"fields.{name}: champ inconnu")
-                continue
-            if not isinstance(spec, dict):
-                problems.append(f"fields.{name}: doit être un objet")
-                continue
-            bad = set(spec) - set(_FIELD_KEYS)
-            if bad:
-                problems.append(f"fields.{name}: clés inconnues {sorted(bad)}")
-                continue
-            entry: dict[str, Any] = {}
-            for key in _DISPLAY_KEYS:
-                if key not in spec:
-                    continue
-                value = spec[key]
-                if key == "hidden":
-                    if not isinstance(value, bool):
-                        problems.append(f"fields.{name}.hidden: doit être un booléen")
-                        continue
-                elif not isinstance(value, str) or not value.strip():
-                    problems.append(f"fields.{name}.{key}: du texte non vide")
-                    continue
-                entry[key] = value
-            tightened, refused = _tightening(compiled, fields[name], spec)
-            entry.update(tightened)
-            problems += refused
-            if entry.get("hidden") is True and (why := _unhideable(fields[name], "default" in tightened)) is not None:
-                problems.append(f"fields.{name}.hidden: {why}")
-            if entry:
-                clean[name] = entry
-        if problems:
-            raise ValidationFailed("habillage de formulaire invalide : " + "; ".join(problems))
-        out["fields"] = clean
-
-    if cleaned_added is not None:
-        out["added"] = cleaned_added
-    options = config.get("options")
-    if options is not None:
-        if not isinstance(options, dict):
-            raise ValidationFailed("habillage de formulaire : `options` doit être un objet")
-        if len(options) > MAX_FORM_TWEAKS:
-            raise ValidationFailed("trop de Select retouchés", code="override_too_large")
-        clean_options: dict[str, list[str]] = {}
-        problems = []
-        for name, values in options.items():
-            field = fields.get(name)
-            if field is None or field.fieldtype != "Select":
-                problems.append(f"options.{name}: champ Select inconnu")
-                continue
-            if not isinstance(values, list) or len(values) > 100:
-                problems.append(f"options.{name}: au plus 100 valeurs texte")
-                continue
-            base = set(field.options or [])
-            seen: set[str] = set()
-            cleaned_values: list[str] = []
-            for i, value in enumerate(values):
-                if not isinstance(value, str) or not value.strip() or len(value.strip()) > 80:
-                    problems.append(f"options.{name}.{i}: texte de 1 à 80 caractères")
-                elif value.strip() in base or value.strip() in seen:
-                    problems.append(f"options.{name}.{i}: valeur déjà présente")
-                else:
-                    seen.add(value.strip())
-                    cleaned_values.append(value.strip())
-            if cleaned_values:
-                clean_options[name] = cleaned_values
-        if problems:
-            raise ValidationFailed("habillage de formulaire invalide : " + "; ".join(problems))
-        if clean_options:
-            out["options"] = clean_options
+    if (tweaks := config.get("fields")) is not None:
+        out["fields"] = _clean_tweaks(tweaks, compiled, fields)
+    if added is not None:
+        out["added"] = added
+    if (options := config.get("options")) is not None and (cleaned := _clean_options(options, fields)):
+        out["options"] = cleaned
     return out
+
+
+def _refuse(problems: list[str]) -> None:
+    """Lève le refus d'une partie de l'habillage si elle a des défauts : tous dits d'un coup, dans l'ordre où on les a trouvés."""
+    if problems:
+        raise ValidationFailed("habillage de formulaire invalide : " + "; ".join(problems))
+
+
+# ── La disposition (`layout`) ────────────────────────────────────────────────────────────────────────────────────
+
+
+def _clean_layout(layout: Any, definition: DocTypeDef, added: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """La disposition sous sa forme canonique, ou un refus. Une section mal FORMÉE arrête tout de suite ; ce qui est mal PLACÉ se dit en entier."""
+    if not isinstance(layout, list):
+        raise ValidationFailed("habillage de formulaire : `layout` doit être une liste")
+    sections = [_clean_section(i, s) for i, s in enumerate(layout)]
+    # Les champs que l'organisation AJOUTE se placent dans SA disposition comme les autres (le Form Builder du Desk les range où on les
+    # dépose) ; sans ça, ils finiraient toujours dans le dernier bloc. Leurs propriétés vivent dans leur propre définition (`added`), pas
+    # dans `fields` : seuls les champs du type se retouchent.
+    placeable = {f.fieldname for f in definition.fields} | {a["fieldname"] for a in added}
+    hidden = {f.fieldname for f in definition.fields if f.hidden} | {a["fieldname"] for a in added if a.get("hidden") is True}
+    problems = [f"layout: {p}" for p in layout_tab_problems([sec.get("tab") for sec in sections])]  # les règles d'onglets du YAML
+    _refuse(problems + _placement_problems(sections, placeable, hidden))
+    return sections
+
+
+def _clean_section(i: int, s: Any) -> dict[str, Any]:
+    """Une section bien formée, complétée de ses valeurs par défaut (la clé `tab` n'y est que si la section nomme son onglet)."""
+    if not isinstance(s, dict):
+        raise ValidationFailed(f"habillage de formulaire : layout.{i} doit être un objet")
+    bad = set(s) - {"tab", "section", "collapsible", "collapsed", "columns"}
+    if bad:
+        raise ValidationFailed(f"habillage de formulaire : layout.{i} clés inconnues {sorted(bad)}")
+    columns = s.get("columns")
+    if not isinstance(columns, list):
+        raise ValidationFailed(f"habillage de formulaire : layout.{i}.columns doit être une liste")
+    tab = s.get("tab")
+    if tab is not None:
+        tab = tab.strip() if isinstance(tab, str) else tab
+        if not isinstance(tab, str) or not 1 <= len(tab) <= 60:  # comme le YAML : sans les blancs autour, de 1 à 60 caractères
+            raise ValidationFailed(f"habillage de formulaire : layout.{i}.tab : un nom d'onglet de 1 à 60 caractères")
+    return {**({"tab": tab} if tab is not None else {}), "section": s.get("section"),
+            "collapsible": bool(s.get("collapsible", False)), "collapsed": bool(s.get("collapsed", False)), "columns": columns}
+
+
+def _placement_problems(sections: list[dict[str, Any]], placeable: set[str], hidden: set[str]) -> list[str]:
+    """Ce qui cloche dans le rangement : 1 à 4 colonnes non vides par section, et chaque champ connu, visible, placé une seule fois."""
+    problems: list[str] = []
+    placed: set[str] = set()
+    for i, section in enumerate(sections):
+        if not 1 <= len(section["columns"]) <= 4:
+            problems.append(f"layout.{i}: entre 1 et 4 colonnes")
+        if section["collapsed"] and not section["collapsible"]:
+            problems.append(f"layout.{i}: `collapsed` exige `collapsible: true`")
+        for ci, col in enumerate(section["columns"]):
+            if not isinstance(col, list) or not col:
+                problems.append(f"layout.{i}.columns.{ci}: une liste de champs non vide")
+                continue
+            for name in col:
+                if not isinstance(name, str) or name not in placeable:
+                    problems.append(f"layout.{i}: champ inconnu {name!r}")
+                elif name in hidden:
+                    problems.append(f"layout.{i}: le champ caché {name!r} ne peut pas être placé")
+                elif name in placed:
+                    problems.append(f"layout.{i}: champ placé deux fois {name!r}")
+                else:
+                    placed.add(name)
+    return problems
+
+
+# ── Les retouches de champs (`fields`) ───────────────────────────────────────────────────────────────────────────
+
+
+def _clean_tweaks(tweaks: Any, compiled: Any, fields: Mapping[str, FieldDef]) -> dict[str, Any]:
+    """Les retouches des champs du type, champ par champ : l'affichage (`_display`), l'écriture (`_tightening`), et ce que les deux ENSEMBLE
+    interdisent (masquer un champ que personne ne remplirait plus)."""
+    if not isinstance(tweaks, dict):
+        raise ValidationFailed("habillage de formulaire : `fields` doit être un objet")
+    if len(tweaks) > MAX_FORM_TWEAKS:
+        raise ValidationFailed(f"habillage de formulaire trop volumineux : au plus {MAX_FORM_TWEAKS} champs retouchés", code="override_too_large")
+    clean: dict[str, Any] = {}
+    problems: list[str] = []
+    for name, spec in tweaks.items():
+        if name not in fields:
+            problems.append(f"fields.{name}: champ inconnu")
+            continue
+        if not isinstance(spec, dict):
+            problems.append(f"fields.{name}: doit être un objet")
+            continue
+        bad = set(spec) - set(_FIELD_KEYS)
+        if bad:
+            problems.append(f"fields.{name}: clés inconnues {sorted(bad)}")
+            continue
+        shown, unshowable = _display(name, spec)
+        tightened, refused = _tightening(compiled, fields[name], spec)
+        entry = {**shown, **tightened}
+        problems += unshowable + refused
+        if entry.get("hidden") is True and (why := _unhideable(fields[name], "default" in tightened)) is not None:
+            problems.append(f"fields.{name}.hidden: {why}")
+        if entry:
+            clean[name] = entry
+    _refuse(problems)
+    return clean
+
+
+def _display(name: str, spec: Mapping[str, Any]) -> tuple[dict[str, Any], list[str]]:
+    """Les retouches d'AFFICHAGE d'un champ (`label`, `hidden`, `description`) : ce qu'on en garde, et ce qui est refusé (le pendant de `_tightening`)."""
+    out: dict[str, Any] = {}
+    problems: list[str] = []
+    for key in _DISPLAY_KEYS:
+        if key not in spec:
+            continue
+        value = spec[key]
+        if key == "hidden":
+            if not isinstance(value, bool):
+                problems.append(f"fields.{name}.hidden: doit être un booléen")
+                continue
+        elif not isinstance(value, str) or not value.strip():
+            problems.append(f"fields.{name}.{key}: du texte non vide")
+            continue
+        out[key] = value
+    return out, problems
+
+
+# ── Les valeurs ajoutées aux Select (`options`) ──────────────────────────────────────────────────────────────────
+
+
+def _clean_options(options: Any, fields: Mapping[str, FieldDef]) -> dict[str, list[str]]:
+    """Les valeurs que l'organisation AJOUTE aux Select du type (jamais un retrait), sans les Select qui n'en reçoivent aucune."""
+    if not isinstance(options, dict):
+        raise ValidationFailed("habillage de formulaire : `options` doit être un objet")
+    if len(options) > MAX_FORM_TWEAKS:
+        raise ValidationFailed("trop de Select retouchés", code="override_too_large")
+    clean: dict[str, list[str]] = {}
+    problems: list[str] = []
+    for name, values in options.items():
+        field = fields.get(name)
+        if field is None or field.fieldtype != "Select":
+            problems.append(f"options.{name}: champ Select inconnu")
+            continue
+        if not isinstance(values, list) or len(values) > 100:
+            problems.append(f"options.{name}: au plus 100 valeurs texte")
+            continue
+        taken = set(field.options or [])  # celles du YAML, puis celles déjà ajoutées
+        kept: list[str] = []
+        for i, value in enumerate(values):
+            if not isinstance(value, str) or not value.strip() or len(value.strip()) > 80:
+                problems.append(f"options.{name}.{i}: texte de 1 à 80 caractères")
+            elif value.strip() in taken:
+                problems.append(f"options.{name}.{i}: valeur déjà présente")
+            else:
+                taken.add(value.strip())
+                kept.append(value.strip())
+        if kept:
+            clean[name] = kept
+    _refuse(problems)
+    return clean
 
 
 # ── Champs ajoutés par l'organisation (process/programme.md §3.5) ────────────────────────────────────────────────
@@ -230,8 +266,7 @@ def _clean_added(added: Any, existing: Mapping[str, Any]) -> list[dict[str, Any]
             continue
         seen.add(name)
         out.append({k: v for k, v in spec.items() if v is not None})
-    if problems:
-        raise ValidationFailed("habillage de formulaire invalide : " + "; ".join(problems))
+    _refuse(problems)
     return out
 
 

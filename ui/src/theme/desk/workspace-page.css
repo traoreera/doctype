@@ -1,0 +1,57 @@
+/* Page d'un espace : icône devant le titre, chiffre des raccourcis, description. */
+.ws-icon {
+  font-size: 1.25rem;
+  color: var(--p-text-muted-color);
+}
+
+.ws-description {
+  margin: -0.5rem 0 1.25rem;
+}
+
+.home-space {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.875rem 1rem;
+  text-decoration: none;
+  color: inherit;
+}
+
+.home-space:hover,
+.home-space:focus-visible {
+  background: var(--desk-hover);
+}
+
+.home-space>.pi {
+  margin-top: 0.15rem;
+  font-size: 1.1rem;
+  color: var(--p-text-muted-color);
+}
+
+.home-space-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-width: 0;
+}
+
+.home-space-text small {
+  font-size: 0.8rem;
+  line-height: 1.3;
+}
+
+.home-label {
+  flex: 1;
+  min-width: 0;
+}
+
+.count {
+  margin-left: auto;
+  padding: 0.0625rem 0.5rem;
+  border-radius: 999px;
+  background: var(--desk-hover);
+  color: var(--p-text-muted-color);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+

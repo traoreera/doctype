@@ -6,7 +6,7 @@ import pytest
 
 from tests.conftest import make_ctx
 from xcore_doctype.document import DocumentService, TenantDocumentProxy
-from xcore_doctype.core.errors import DoctypeError, NotFound, PermissionDenied
+from xcore_doctype.core.errors import DoctypeError, NotFound, PermissionDenied, ValidationFailed
 from xcore_doctype.core.registry import DocTypeRegistry
 from xcore_doctype.features.tenant_doctypes import TenantDocTypeDefinitions
 
@@ -72,3 +72,52 @@ async def test_custom_doctypes_are_loaded_only_into_their_tenants_registry(docum
     assert (await desk.get(reader, NOTE["name"], made["name"]))["data"]["title"] == "Acme"
     with pytest.raises(PermissionDenied):  # écrire reste réservé aux administrateurs (actions non déclarées)
         await desk.create(reader, NOTE["name"], {"title": "no"})
+
+
+FAULTY_RULES = {
+    "lecture seule": {"state": "Vu"}, "couleur": {"colour": "red"}, "durée": {"spent": "3600"}, "pourcentage": {"done": 101},
+}
+
+
+@pytest.mark.parametrize("values", FAULTY_RULES.values(), ids=FAULTY_RULES)
+async def test_a_rule_accepted_before_never_closes_the_organisations_documents(documents, values):
+    """Une valeur de `set` que les versions d'avant acceptaient : la refuser à la RELECTURE rendait 503 tous les types de l'organisation,
+    ceux des plugins compris, sans moyen de réparer depuis l'application."""
+    from xcore_doctype.features.overrides import KIND_TENANT_DOCTYPE
+
+    def note(*rules):
+        return {
+            **NOTE,
+            "fields": [
+                *NOTE["fields"], {"fieldname": "state", "fieldtype": "Text", "read_only": True}, {"fieldname": "colour", "fieldtype": "Color"},
+                {"fieldname": "spent", "fieldtype": "Duration"}, {"fieldname": "done", "fieldtype": "Percent"},
+            ],
+            "automations": [{"name": "mark", "on": ["create"], "do": [{"type": "set", "values": v}]} for v in rules],
+        }
+
+    acme = make_ctx("acme", "admin", permissions=["system:system_settings:write"])
+    definitions, desk = TenantDocTypeDefinitions(documents), TenantDocumentProxy(documents)
+    for door in (definitions.check, definitions.save):  # une définition qu'on propose reste jugée en entier
+        with pytest.raises(ValidationFailed, match="automations.mark.set"):
+            await door(acme, note(values))
+    sound = (await definitions.save(acme, note()))["definition"]
+    async with documents._query(acme) as q:  # telle qu'une version d'avant l'a enregistrée
+        await q.put_override(KIND_TENANT_DOCTYPE, NOTE["name"], owner="org", config={"definition": {**sound, "automations": note(values)["automations"]}})
+
+    made = await desk.create(acme, NOTE["name"], {"title": "Acme"})
+    assert (await desk.get(acme, NOTE["name"], made["name"]))["data"]["title"] == "Acme"
+    await definitions.save(acme, {**NOTE, "name": "Other Note"})  # les autres types s'enregistrent toujours
+    # La règle se corrige même quand le type a des documents : elle ne change pas leur lecture.
+    fixed = await definitions.save(acme, note({"title": "Vu"}))
+    assert fixed["definition"]["automations"][0]["do"][0]["values"] == {"title": "Vu"}
+
+
+async def test_an_unused_custom_doctype_is_deleted(documents):
+    acme = make_ctx("acme", "admin", permissions=["system:system_settings:write"])
+    definitions = TenantDocTypeDefinitions(documents)
+    await definitions.save(acme, NOTE)
+    assert await definitions.delete(acme, NOTE["name"]) == {"deleted": True}
+    assert (await definitions.list(acme))["items"] == []
+    with pytest.raises(DoctypeError) as err:
+        await definitions.delete(acme, NOTE["name"])
+    assert err.value.code == "doctype_not_found"

@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from typing import Annotated, Any, Iterable, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import (
     BaseModel,
@@ -11,14 +11,13 @@ from pydantic import (
     StrictBool,
     StringConstraints,
     ValidationError,
+    ValidationInfo,
     model_validator,
 )
 from pydantic import Field as PydanticField
 
-from xcore_doctype.features import aggregation
-from xcore_doctype.features.dashboards import VIEW_NAMES, ViewsDef, default_dashboard
-from xcore_doctype.core.errors import InvalidDefinition, ValidationFailed
-from xcore_doctype.core.expr import ExprError, compile_expr, referenced_fields
+from xcore_doctype.features.dashboards import VIEW_NAMES, ViewsDef, check_views, default_dashboard
+from xcore_doctype.core.errors import InvalidDefinition
 from xcore_doctype.core.naming import SeriesPattern
 
 from xcore_doctype.core.schema.blocks import (
@@ -28,31 +27,31 @@ from xcore_doctype.core.schema.blocks import (
     NamingField,
     NamingSeries,
     NamingTemplate,
+    check_layout,
+    check_naming,
+    check_rename,
     complete_layout,
-    layout_tab_problems,
 )
+from xcore_doctype.core.schema.field_rules import check_field_conditions, check_field_properties
 from xcore_doctype.core.schema.fields import (
     AFTER_TRANSITION_HOOKS,
     AUTHENTICATED,
     CONVENTION,
-    DECIMAL_TYPES,
     DEFAULT_MAX_VERSIONS,
     FILE_TYPES,
     FieldDef,
-    LINK_FILTER_REF,
     MATCHABLE_TYPES,
     MAX_MAPPINGS,
-    NAMING_FIELD_TYPES,
     PARENT_PREFIX,
     RESERVED_GRANT_NAMESPACES,
     SUBMIT_ACTIONS,
     TODAY,
     TRANSITION_HOOKS,
 )
-from xcore_doctype.core.schema.permissions_def import GrantSpec, PermissionEntry, PermissionsDef, conventional_grant, slugify
-from xcore_doctype.core.schema.workflow_def import WorkflowDef, WorkflowTransition
+from xcore_doctype.core.schema.permissions_def import GrantSpec, PermissionEntry, PermissionsDef, check_field_permissions, conventional_grant, slugify
+from xcore_doctype.core.schema.workflow_def import WorkflowDef, WorkflowTransition, check_workflow, check_workflow_conditions
 from .fields import _ACTIONS, _CONVENTION_LABEL, _DocTypeName, _FieldGrant, _Fieldname, _FIELDNAME_RE, _Grant, _Module, _PrincipalAttr  # noqa: F401
-from .automations import AutomationSet, AutomationAssign, AutomationNotify, AutomationDef, _automation_template_fields, _automation_value_matches  # noqa: F401
+from .automations import AutomationSet, AutomationAssign, AutomationNotify, AutomationDef, check_automations, _automation_template_fields  # noqa: F401
 
 
 # `match` est GELÉ. Il lit `principal["user"][attr]`, or xauth ne met que `email` et `tenant_id` dans `user`. Le bon
@@ -206,141 +205,17 @@ class DocTypeDef(BaseModel):
         return self
 
     @model_validator(mode="after")
-    def _property_rules(self) -> "DocTypeDef":
-        """Les propriétés de champ et de DocType ajoutées au palier 70 % : ce qu'elles exigent de leur voisinage, vérifié au chargement (jamais découvert à la première saisie)."""
-        by_name = {f.fieldname: f for f in self.fields}
-        for f in self.fields:
-            if self.istable:
-                for prop in ("unique", "set_only_once", "allow_on_submit", "no_copy"):
-                    if getattr(f, prop):
-                        raise ValueError(f"istable: {f.fieldname}.{prop} : pas pris en charge dans les lignes (une ligne n'a pas d'identité propre)")
-            if self.source is not None:
-                for prop in ("unique", "allow_on_submit"):
-                    if getattr(f, prop):
-                        raise ValueError(f"source: {f.fieldname}.{prop} n'a pas de sens pour un DocType virtuel (le moteur ne stocke pas ses documents)")
-                if f.fetch_from is not None or f.fieldtype == "DynamicLink":
-                    raise ValueError(f"source: {f.fieldname} ({'fetch_from' if f.fetch_from else 'DynamicLink'}) n'a pas de sens pour un DocType virtuel")
-            if f.allow_on_submit and not self.submittable:
-                raise ValueError(f"{f.fieldname}: `allow_on_submit` n'a de sens que pour un DocType `submittable: true`")
-            if f.allow_on_submit and f.fetch_from is not None:
-                raise ValueError(f"{f.fieldname}: `allow_on_submit` et `fetch_from` ne vont pas ensemble (un document soumis ne relit plus ses liens)")
-            if f.fetch_from is not None:
-                link = by_name.get(f.fetch_from.split(".")[0])
-                if link is None or link.fieldtype != "Link":
-                    raise ValueError(f"{f.fieldname}: `fetch_from` {f.fetch_from!r} : {f.fetch_from.split('.')[0]!r} doit être un champ Link de ce DocType")
-                if f.fieldtype in ("Table", "Password", *FILE_TYPES):
-                    raise ValueError(f"{f.fieldname}: un champ {f.fieldtype} ne peut pas être rempli par `fetch_from`")
-            if f.fieldtype == "DynamicLink":
-                holder = by_name.get(str(f.options))
-                if holder is None or holder.fieldtype not in ("Text", "Select"):
-                    raise ValueError(f"{f.fieldname}: DynamicLink `options` {f.options!r} doit nommer un champ Text ou Select de ce DocType (le nom du DocType visé)")
-            # `link_filters: {champ: "$autre"}` : `$autre` est un champ de CE document (ou de cette ligne). Les champs de la CIBLE,
-            # eux, sont vérifiés au chargement du registre (`registry._check_link_filters`), qui seul connaît les autres DocTypes.
-            for key, value in (f.link_filters or {}).items():
-                if not (isinstance(value, str) and value.startswith(LINK_FILTER_REF)):
-                    continue
-                source = by_name.get(value[len(LINK_FILTER_REF):])
-                if source is None:
-                    raise ValueError(f"{f.fieldname}: `link_filters.{key}` : {value!r} ne nomme aucun champ de ce DocType")
-                if source.fieldtype in ("Table", "Password", *FILE_TYPES):
-                    raise ValueError(f"{f.fieldname}: `link_filters.{key}` : un champ {source.fieldtype} ne peut pas servir de valeur de filtre")
-        if (wf := self.workflow) is not None:
-            if self.istable or self.single or self.source is not None:
-                raise ValueError("workflow: pas de sens pour un DocType enfant, unique ou virtuel")
-            if not self.track_changes:
-                raise ValueError("workflow: exige `track_changes` (qui a fait passer le document d'un état à l'autre est le sujet même)")
-            if any(st.docstatus != "draft" for st in wf.states) and not self.submittable:
-                raise ValueError("workflow: un état `submitted` ou `cancelled` exige `submittable: true` (c'est le workflow qui soumet)")
-            for t in wf.transitions:
-                if t.grant is None:
-                    continue
-                if t.grant == AUTHENTICATED:
-                    raise ValueError(f"workflow.transitions[{t.action}].grant: `@authenticated` n'ouvre pas une transition (il faut un grant)")
-                # Même règle que partout ailleurs (`PermissionEntry._not_a_role`) : un nom de rôle est du texte libre, propre à
-                # chaque organisation chez auth. Une transition s'ouvre par un grant, qu'auth compose depuis les rôles.
-                if t.grant.split(":", 1)[0] == "role":
-                    raise ValueError(f"workflow.transitions[{t.action}].grant: les rôles ne sont pas pris en charge, citez un grant")
-        if self.automations:
-            if self.istable or self.source is not None:
-                raise ValueError("automations: un DocType enfant ou virtuel n'a pas d'événements documentaires du moteur")
-            names = [automation.name for automation in self.automations]
-            if len(set(names)) != len(names):
-                raise ValueError("automations: les noms doivent être uniques dans le DocType")
-            for automation in self.automations:
-                used: set[str] = set()
-                if automation.when:
-                    try:
-                        used = referenced_fields(compile_expr(automation.when, by_name))
-                    except ExprError as error:
-                        raise ValueError(f"automations.{automation.name}.when: {error}") from error
-                    for fieldname in used:
-                        field = by_name[fieldname]
-                        if field.fieldtype in ("Table", "Password", "JSON", "TextEditor", *FILE_TYPES, *DECIMAL_TYPES):
-                            raise ValueError(f"automations.{automation.name}.when: {fieldname!r} ({field.fieldtype}) n'est pas utilisable")
-                        if field.hidden or field.permissions is not None:
-                            raise ValueError(f"automations.{automation.name}.when: {fieldname!r} est réservé en lecture")
-                for action in automation.do:
-                    if isinstance(action, AutomationSet):
-                        for fieldname, value in action.values.items():
-                            field = by_name.get(fieldname)
-                            if field is None:
-                                raise ValueError(f"automations.{automation.name}.set: champ inconnu {fieldname!r}")
-                            if field.hidden or field.permissions is not None or field.fetch_from is not None or field.compute is not None:
-                                raise ValueError(f"automations.{automation.name}.set: {fieldname!r} est réservé ou calculé")
-                            if field.fieldtype in ("Table", "Password", "JSON", "TextEditor", *FILE_TYPES):
-                                raise ValueError(f"automations.{automation.name}.set: type {field.fieldtype} refusé pour {fieldname!r}")
-                            if "cancel" in automation.on or ("submit" in automation.on and not field.allow_on_submit):
-                                raise ValueError(f"automations.{automation.name}.set: {fieldname!r} est figé pour l'un des événements")
-                            if field.fieldtype == "Select" and value not in (field.options or []):
-                                raise ValueError(f"automations.{automation.name}.set: valeur {value!r} absente des options de {fieldname!r}")
-                            if not _automation_value_matches(field, value):
-                                raise ValueError(f"automations.{automation.name}.set: valeur de type invalide pour {fieldname!r} ({field.fieldtype})")
-                    if isinstance(action, (AutomationAssign, AutomationNotify)):
-                        fieldname = action.assignee_field if isinstance(action, AutomationAssign) else action.recipient_field
-                        if fieldname is not None:
-                            field = by_name.get(fieldname)
-                            if field is None or field.fieldtype not in ("Text", "Link", "Select"):
-                                raise ValueError(f"automations.{automation.name}: {fieldname!r} doit être un champ Texte ou Lien")
-                            if field.hidden or field.permissions is not None:
-                                raise ValueError(f"automations.{automation.name}: {fieldname!r} est réservé en lecture")
-                    if isinstance(action, (AutomationAssign, AutomationNotify)):
-                        texts = (action.description,) if isinstance(action, AutomationAssign) else (action.title, action.message)
-                        for text in texts:
-                            if text is None:
-                                continue
-                            template_fields = _automation_template_fields(text)
-                            if template_fields is None:
-                                raise ValueError(f"automations.{automation.name}: placeholder invalide; utilisez {{name}}, {{doctype}}, {{owner}} ou {{{{ doc.champ }}}}")
-                            for fieldname in template_fields:
-                                field = by_name.get(fieldname)
-                                if field is None or field.hidden or field.permissions is not None or field.fieldtype in ("Table", "Password", "JSON", "TextEditor", *FILE_TYPES):
-                                    raise ValueError(f"automations.{automation.name}: champ de modèle interdit {fieldname!r}")
+    def _property_rules(self, info: ValidationInfo) -> "DocTypeDef":
+        """Les propriétés de champ et de DocType ajoutées au palier 70 % : ce qu'elles exigent de leur voisinage, vérifié au chargement (jamais découvert à la première saisie).
+
+        Une famille de règles par module ; l'ORDRE des appels compte, la première règle violée est le message que lit l'auteur du YAML."""
+        check_field_properties(self)
+        check_workflow(self)
+        check_automations(self, stored=bool((info.context or {}).get("stored")))
         if "max_versions" in self.model_fields_set and not self.track_changes:
             raise ValueError("max_versions: exige `track_changes: true` (sans historique, rien à purger)")
-        naming = self.naming
-        if isinstance(naming, NamingField):
-            target = by_name.get(naming.field)
-            if target is None:
-                raise ValueError(f"naming.field: champ inconnu {naming.field!r}")
-            if target.fieldtype not in NAMING_FIELD_TYPES or not target.required or target.depends_on is not None:
-                raise ValueError(f"naming.field: {naming.field!r} doit être `required: true`, sans `depends_on`, de type {', '.join(NAMING_FIELD_TYPES)}")
-            if target.fetch_from is not None:
-                raise ValueError(f"naming.field: {naming.field!r} ne peut pas être rempli par `fetch_from` (le nom doit exister avant l'écriture)")
-        if isinstance(naming, NamingTemplate):
-            for first, rest in naming.tokens:
-                target = by_name.get(first)
-                if target is None:
-                    raise ValueError(f"naming.template: champ inconnu {first!r}")
-                if rest is not None and target.fieldtype != "Link":
-                    raise ValueError(f"naming.template: {{{first}.{rest}}} exige que {first!r} soit un Link (c'est un {target.fieldtype})")
-                if rest is None and target.fieldtype not in NAMING_FIELD_TYPES:
-                    raise ValueError(f"naming.template: {first!r} doit être de type {', '.join(NAMING_FIELD_TYPES)} (c'est un {target.fieldtype})")
-        if self.allow_rename:
-            bad = [k for k, v in {"istable": self.istable, "single": self.single, "source": self.source is not None,
-                                  "naming owner": naming == "owner", "naming series": isinstance(naming, NamingSeries), "naming field": isinstance(naming, NamingField),
-                                  "naming template": isinstance(naming, NamingTemplate)}.items() if v]
-            if bad:
-                raise ValueError(f"allow_rename: n'a pas de sens avec {', '.join(bad)} (le nom n'est pas libre)")
+        check_naming(self)
+        check_rename(self)
         return self
 
     @model_validator(mode="after")
@@ -392,41 +267,8 @@ class DocTypeDef(BaseModel):
 
     @model_validator(mode="after")
     def _check_conditions_and_layout(self) -> "DocTypeDef":
-        names = [f.fieldname for f in self.fields]
-        tables = {f.fieldname for f in self.fields if f.fieldtype == "Table"}
-        decimals = {f.fieldname for f in self.fields if f.fieldtype in DECIMAL_TYPES}
-        for f in self.fields:
-            for kind in ("depends_on", "mandatory_depends_on", "read_only_depends_on"):
-                src = getattr(f, kind)
-                if src is None:
-                    continue
-                try:
-                    # Une ligne peut lire son parent (`parent_purpose`) : ces noms-là ne se vérifient qu'à l'enregistrement du parent.
-                    used = referenced_fields(compile_expr(src, names, allow_prefix=PARENT_PREFIX if self.istable else None))
-                except ExprError as e:
-                    raise ValueError(f"{f.fieldname}.{kind}: {e}") from None
-                if used & tables:
-                    raise ValueError(f"{f.fieldname}.{kind}: un champ Table ({', '.join(sorted(used & tables))}) n'a pas de valeur comparable")
-                opaque = {x.fieldname for x in self.fields if x.fieldtype in ("Password", "JSON")}
-                if used & opaque:
-                    raise ValueError(f"{f.fieldname}.{kind}: un champ Password ou JSON ({', '.join(sorted(used & opaque))}) n'a pas de valeur comparable")
-                if used & decimals:
-                    # Une chaîne décimale ne se compare pas à un nombre sans perdre l'exactitude, et la grammaire est typée strictement.
-                    raise ValueError(f"{f.fieldname}.{kind}: un champ Decimal ({', '.join(sorted(used & decimals))}) ne peut pas servir dans une condition")
-        if (wf := self.workflow) is not None:
-            opaque = {x.fieldname for x in self.fields if x.fieldtype in ("Password", "JSON")}
-            for t in wf.transitions:
-                if t.condition is None:
-                    continue
-                try:
-                    used = referenced_fields(compile_expr(t.condition, names))
-                except ExprError as e:
-                    raise ValueError(f"workflow.transitions[{t.action}].condition: {e}") from None
-                if bad := used & (tables | opaque | decimals):
-                    raise ValueError(
-                        f"workflow.transitions[{t.action}].condition: {', '.join(sorted(bad))} n'a pas de valeur comparable "
-                        "(table, secret, JSON ou décimal)"
-                    )
+        check_field_conditions(self)
+        check_workflow_conditions(self)
         if self.title_field is not None:
             target = next((f for f in self.fields if f.fieldname == self.title_field), None)
             if target is None:
@@ -439,157 +281,17 @@ class DocTypeDef(BaseModel):
                 raise ValueError(f"image_field: champ inconnu {self.image_field!r}")
             if image.fieldtype != "Image":
                 raise ValueError(f"image_field: {image.fieldname!r} est un {image.fieldtype}, il faut une Image")
-        hidden = {f.fieldname for f in self.fields if f.hidden}
-        for problem in layout_tab_problems([s.tab for s in self.layout or []]):
-            raise ValueError(f"layout: {problem}")
-        placed: set[str] = set()
-        for section in self.layout or []:
-            for column in section.columns:
-                for name in column:
-                    if name not in names:
-                        raise ValueError(f"layout: champ inconnu {name!r}")
-                    if name in hidden:
-                        raise ValueError(f"layout: le champ caché {name!r} ne peut pas être placé")
-                    if name in placed:
-                        raise ValueError(f"layout: champ placé deux fois {name!r}")
-                    placed.add(name)
+        check_layout(self)
         return self
 
     @model_validator(mode="after")
     def _field_permission_rules(self) -> "DocTypeDef":
-        """Droits par champ (traoreera/doctype#74) : ce que la définition ne doit pas pouvoir révéler par un détour, refusé au chargement.
-
-        Une règle : **rien de visible ne dérive d'un champ réservé en lecture**. Ce qui est montré à tout lecteur du document (son nom,
-        son titre, son image, les champs de ses vues, les actions de son workflow) ne peut pas le citer ; ce qui en dérive pour un champ
-        (un calcul, une condition, un `link_filters`, une copie) doit être AU MOINS aussi réservé que lui (`FieldDef.covers`). Les
-        contrôles qui regardent un AUTRE DocType (`fetch_from`, `link_filters` sur la cible, saut d'un `naming.template`) sont dans le registre.
-        """
-        reserved = {f.fieldname: f for f in self.fields if f.read_grants is not None}
-        if self.istable:
-            if any(f.permissions is not None for f in self.fields):
-                bad = sorted(f.fieldname for f in self.fields if f.permissions is not None)
-                raise ValueError(
-                    f"istable: {', '.join(bad)}: `permissions` n'est pas pris en charge sur un champ de ligne (une ligne n'a pas d'identité : "
-                    "impossible de lui rendre une cellule que l'appelant n'a pas reçue). Réservez le champ Table du parent : ses lignes le suivent"
-                )
-            return self
-        if not reserved:
-            return self
-        by_name = self.field_map
-
-        def refuse(where: str, names: Iterable[str]) -> None:
-            if cited := sorted(set(names) & set(reserved)):
-                raise ValueError(
-                    f"{where}: {', '.join(cited)} est réservé en lecture (`permissions.read`) : tout lecteur du document le verrait par là"
-                )
-
-        refuse("title_field", [self.title_field or ""])
-        refuse("image_field", [self.image_field or ""])
-        refuse("naming", self.naming_fields)
-        v = self.views
-        if v is not None:
-            if v.kanban is not None:
-                refuse("views.kanban", [v.kanban.field, *(v.kanban.card_fields or [])])
-            if v.calendar is not None:
-                refuse("views.calendar", [x for x in (v.calendar.start, v.calendar.end, v.calendar.title, v.calendar.color) if x])
-            if v.gantt is not None:
-                refuse("views.gantt", [x for x in (v.gantt.start, v.gantt.end, v.gantt.title, v.gantt.color) if x])
-            if v.tree is not None:
-                refuse("views.tree", [v.tree.parent])
-        names = [f.fieldname for f in self.fields]
-        for t in self.workflow.transitions if self.workflow is not None else ():
-            if t.condition is not None:
-                refuse(f"workflow.transitions[{t.action}].condition", referenced_fields(compile_expr(t.condition, names)))
-        for action in _ACTIONS:
-            refuse(f"permissions.{action}.match", [e.match.field for e in self.permissions.for_action(action) or [] if e.match is not None])
-
-        def derived(f: FieldDef, what: str, sources: Iterable[str]) -> None:
-            for name in sorted(set(sources)):
-                source = by_name.get(name)
-                if source is None or source is f or f.covers(source):
-                    continue
-                raise ValueError(
-                    f"{f.fieldname}.{what}: lit {name!r}, réservé en lecture ; {f.fieldname!r} doit l'être au moins autant "
-                    f"(`permissions.read` parmi : {', '.join(sorted(source.read_grants or []))}), sinon il le révèle"
-                )
-
-        for f in self.fields:
-            for kind in ("depends_on", "mandatory_depends_on", "read_only_depends_on"):
-                if (src := getattr(f, kind)) is not None:
-                    derived(f, kind, referenced_fields(compile_expr(src, names)))
-            if f.compute is not None:
-                from xcore_doctype.core.compute import parse_compute
-
-                derived(f, "compute", [n for n in parse_compute(f.compute).reads if n in by_name])
-            if f.fetch_from is not None:
-                derived(f, "fetch_from", [f.fetch_from.split(".")[0]])
-            for value in (f.link_filters or {}).values():
-                if isinstance(value, str) and value.startswith(LINK_FILTER_REF):
-                    derived(f, "link_filters", [value[len(LINK_FILTER_REF):]])
+        check_field_permissions(self)
         return self
 
     @model_validator(mode="after")
     def _check_views(self) -> "DocTypeDef":
-        """Chaque vue déclarée désigne des champs qui existent et qui ont le bon type : sinon elle serait vide ou cassée en production."""
-        v = self.views
-        if v is None:
-            return self
-        by_name = {f.fieldname: f for f in self.fields}
-
-        def field(where: str, name: str, types: tuple[str, ...], what: str) -> FieldDef:
-            target = by_name.get(name)
-            if target is None:
-                raise ValueError(f"views.{where}: champ inconnu {name!r}")
-            if target.fieldtype not in types:
-                raise ValueError(f"views.{where}: {name!r} est un {target.fieldtype}, il faut {what}")
-            return target
-
-        scalar = ("Text", "LongText", "Number", "Decimal", "Currency", "Rating", "Date", "Datetime", "Boolean", "Select", "Link", "Color", "Int", "Percent", "Time", "Duration")
-        if v.kanban is not None:
-            column = field("kanban.field", v.kanban.field, ("Select",), "un Select (une colonne par valeur)")
-            if not column.required and column.default is None:
-                # Un document sans valeur n'aurait aucune colonne : il disparaîtrait du tableau sans que rien ne le dise.
-                raise ValueError(f"views.kanban.field: {column.fieldname!r} doit être `required: true` ou avoir un `default` (chaque document doit avoir une colonne)")
-            for name in v.kanban.card_fields or []:
-                field("kanban.card_fields", name, scalar, "un champ simple")
-        if v.calendar is not None:
-            field("calendar.start", v.calendar.start, ("Date",), "une Date")
-            if v.calendar.end is not None:
-                field("calendar.end", v.calendar.end, ("Date",), "une Date")
-            if v.calendar.title is not None:
-                field("calendar.title", v.calendar.title, scalar, "un champ simple")
-            if v.calendar.color is not None:
-                field("calendar.color", v.calendar.color, ("Select",), "un Select (une teinte par valeur)")
-        if v.gantt is not None:
-            field("gantt.start", v.gantt.start, ("Date",), "une Date")
-            field("gantt.end", v.gantt.end, ("Date",), "une Date")
-            if v.gantt.start == v.gantt.end:
-                raise ValueError("views.gantt: `start` et `end` doivent être deux champs différents")
-            if v.gantt.title is not None:
-                field("gantt.title", v.gantt.title, scalar, "un champ simple")
-            if v.gantt.color is not None:
-                field("gantt.color", v.gantt.color, ("Select",), "un Select (une teinte par valeur)")
-        if v.tree is not None:
-            parent = field("tree.parent", v.tree.parent, ("Link",), "un Link vers ce même type")
-            if parent.options != self.name:
-                raise ValueError(f"views.tree.parent: {parent.fieldname!r} est un Link vers {parent.options!r}, il faut un Link vers {self.name!r}")
-        if v.matrix is not None:
-            # La matrice est une requête d'agrégat à deux axes : `resolve` connaît les règles (axes distincts, un seul axe
-            # temporel, types de regroupement et de mesure) — les filtres, eux, se valident à la compilation (`catalog`).
-            m = v.matrix
-            if m.function == "count" and m.field is not None:
-                raise ValueError("views.matrix: `field` n'a pas de sens avec `function: count`")
-            if m.function != "count" and m.field is None:
-                raise ValueError(f"views.matrix: `function: {m.function}` exige `field` (un champ Number ou Decimal)")
-            try:
-                aggregation.resolve(
-                    self, group_by=m.rows, group_by2=m.columns, bucket=m.bucket,
-                    metrics=[aggregation.Metric(m.function, m.field)], periods=m.periods, limit=m.limit,
-                )
-            except ValidationFailed as e:
-                raise ValueError(f"views.matrix: {e.message}") from None
-        if v.default not in self.available_views():
-            raise ValueError(f"views.default: la vue {v.default!r} n'est pas déclarée (disponibles : {', '.join(self.available_views())})")
+        check_views(self)
         return self
 
     def available_views(self) -> list[str]:
@@ -779,12 +481,14 @@ class DocTypeDef(BaseModel):
         return {f.fieldname: f for f in self.fields}
 
 
-def parse_definition(raw: Any, *, source: str = "<définition>") -> DocTypeDef:
-    """Valide une définition brute (dict issu de YAML/JSON) ou lève `InvalidDefinition`."""
+def parse_definition(raw: Any, *, source: str = "<définition>", stored: bool = False) -> DocTypeDef:
+    """Valide une définition brute (dict issu de YAML/JSON) ou lève `InvalidDefinition`.
+
+    `stored` : elle a déjà été acceptée et vit dans la base d'une organisation (voir `check_automations`)."""
     if not isinstance(raw, dict):
         raise InvalidDefinition(f"{source}: la définition doit être un objet")
     try:
-        return DocTypeDef.model_validate(raw)
+        return DocTypeDef.model_validate(raw, context={"stored": stored})
     except ValidationError as e:
         lines = []
         for err in e.errors(include_url=False, include_input=False):

@@ -283,33 +283,14 @@ class FieldDef(BaseModel):
 
     @model_validator(mode="after")
     def _check(self) -> "FieldDef":
-        name, ftype, options = self.fieldname, self.fieldtype, self.options
+        """Ce qu'un champ exige de lui-même, sans regarder ses voisins (`field_rules.py` s'en charge).
+
+        L'ORDRE compte : la première règle violée est le seul message que lit l'auteur du YAML. Une propriété que son type ne porte
+        pas se dit ici, en une ligne ; une famille de règles (options, valeur écrite par le serveur, lien, montant) a sa fonction."""
+        name, ftype = self.fieldname, self.fieldtype
         if name in RESERVED_FIELDNAMES:
             raise ValueError(f"fieldname réservé : {name!r}")
-
-        if ftype == "Select":
-            if not isinstance(options, list) or not options:
-                raise ValueError(f"{name}: Select exige une liste `options` non vide")
-            if len(set(options)) != len(options) or any(not o for o in options):
-                raise ValueError(f"{name}: `options` doit contenir des valeurs uniques non vides")
-        elif ftype == "DynamicLink":
-            if not isinstance(options, str) or not re.match(r"^[a-z][a-z0-9_]{0,62}$", options):
-                raise ValueError(f"{name}: DynamicLink exige `options` = nom du champ (Text ou Select, du même document ou de la même ligne) qui dit DANS quel DocType chercher")
-        elif ftype in ("Link", "Table"):
-            if not isinstance(options, str) or not options:
-                what = "du DocType cible" if ftype == "Link" else "du DocType des lignes (`istable: true`)"
-                raise ValueError(f"{name}: {ftype} exige `options` = nom {what}")
-            if ftype == "Table" and self.in_list_view:
-                raise ValueError(f"{name}: un champ Table ne peut pas figurer dans la liste (`in_list_view`)")
-        elif ftype == "Currency":
-            if options is not None and (not isinstance(options, str) or not fieldtypes.CURRENCY_CODE_RE.match(options)):
-                raise ValueError(f"{name}: `options` d'une Currency est un code ISO 4217 (EUR, USD…)")
-        elif ftype == "Code":
-            if options is not None and options not in fieldtypes.CODE_LANGUAGES:
-                raise ValueError(f"{name}: `options` d'un Code est son langage ({', '.join(fieldtypes.CODE_LANGUAGES)})")
-        elif options is not None:
-            raise ValueError(f"{name}: `options` n'a pas de sens pour {ftype}")
-
+        _check_options(self)
         if self.format is not None and ftype != "Text":
             raise ValueError(f"{name}: `format` n'a de sens que pour un Text")
         if self.max_mb is not None and ftype not in FILE_TYPES:
@@ -318,30 +299,10 @@ class FieldDef(BaseModel):
             raise ValueError(f"{name}: un fichier n'a pas de valeur par défaut")
         if self.unique and ftype not in UNIQUE_TYPES:
             raise ValueError(f"{name}: `unique` n'a pas de sens pour {ftype} (permis : {', '.join(UNIQUE_TYPES)})")
-        if self.fetch_from is not None and self.default is not None:
-            raise ValueError(f"{name}: un champ `fetch_from` prend la valeur du document lié, il n'a pas de `default`")
-        if self.fetch_from is not None and self.fetch_from.split(".")[0] == name:
-            raise ValueError(f"{name}: `fetch_from` ne peut pas viser le champ lui-même")
-        if self.fetch_from is not None and (self.required or self.mandatory_depends_on is not None):
-            raise ValueError(f"{name}: un champ `fetch_from` est rempli par le serveur, il ne peut pas être obligatoire (le lien qui le fournit, lui, peut l'être)")
+        if self.fetch_from is not None:
+            _check_fetched(self)
         if self.compute is not None:
-            # Les mêmes refus que `fetch_from`, et pour la même raison : le serveur écrit ce champ à chaque
-            # écriture, donc un défaut ne servirait jamais et une obligation porterait sur ce que l'utilisateur
-            # ne saisit pas. S'y ajoute le cumul avec `fetch_from` : deux sources pour une valeur, dont l'ordre
-            # déciderait du résultat.
-            from xcore_doctype.core.compute import parse_compute  # import tardif : `compute` lit DECIMAL_TYPES de ce module
-
-            if self.fetch_from is not None:
-                raise ValueError(f"{name}: `compute` et `fetch_from` remplissent tous deux le champ : choisissez-en un")
-            if self.default is not None:
-                raise ValueError(f"{name}: un champ `compute` est calculé par le serveur, il n'a pas de `default`")
-            if self.required or self.mandatory_depends_on is not None:
-                raise ValueError(f"{name}: un champ `compute` est calculé par le serveur, il ne peut pas être obligatoire")
-            if self.unique:
-                raise ValueError(f"{name}: `unique` sur un champ calculé n'aurait aucun sens (sa valeur suit celle des autres)")
-            if self.set_only_once:
-                raise ValueError(f"{name}: `set_only_once` sur un champ calculé l'empêcherait d'être recalculé")
-            parse_compute(self.compute)  # la forme ; les noms et les types sont vérifiés plus haut dans la pile
+            _check_computed(self)
         if self.multiselect and ftype != "Table":
             raise ValueError(f"{name}: `multiselect` n'a de sens que pour un champ Table")
         if ftype in NO_DEFAULT_TYPES and self.default is not None:
@@ -351,51 +312,122 @@ class FieldDef(BaseModel):
         if not self.blocks_cancel and ftype not in ("Link", "DynamicLink"):
             raise ValueError(f"{name}: `blocks_cancel` n'a de sens que pour un Link ou un DynamicLink")
         if self.target_status is not None:
-            if ftype not in ("Link", "DynamicLink"):
-                raise ValueError(f"{name}: `target_status` n'a de sens que pour un Link ou un DynamicLink")
-            if isinstance(self.target_status, list):
-                if not self.target_status:
-                    raise ValueError(f"{name}: `target_status` exige au moins un état (draft, submitted, cancelled)")
-                if len(set(self.target_status)) != len(self.target_status):
-                    raise ValueError(f"{name}: `target_status` répète un état")
-                if "not_cancelled" in self.target_status:
-                    raise ValueError(f"{name}: `not_cancelled` se dit seul, à côté des états nommés (draft, submitted, cancelled)")
-
+            _check_target_status(self)
         if self.link_filters is not None:
-            if ftype != "Link":
-                raise ValueError(f"{name}: `link_filters` n'a de sens que pour un Link")
-            if not self.link_filters:
-                raise ValueError(f"{name}: `link_filters` vide ne restreint rien : retirez-le")
-            if len(self.link_filters) > MAX_LINK_FILTERS:
-                raise ValueError(f"{name}: `link_filters` est limité à {MAX_LINK_FILTERS} champs")
-            for key, value in self.link_filters.items():
-                if isinstance(value, str) and value.startswith(LINK_FILTER_REF):
-                    source = value[len(LINK_FILTER_REF):]
-                    if not _FIELDNAME_RE.match(source):
-                        raise ValueError(f"{name}: `link_filters.{key}` : {value!r} doit nommer un champ (`$nom_de_champ`)")
-                    if source == name:
-                        raise ValueError(f"{name}: `link_filters.{key}` ne peut pas lire le champ Link lui-même")
-                elif value is None or not isinstance(value, (str, int, float, bool)):
-                    raise ValueError(f"{name}: `link_filters.{key}` : une valeur simple, ou `$champ` pour lire un champ de ce document")
-
-        if ftype in DECIMAL_TYPES:
-            if self.decimals is None:
-                raise ValueError(f"{name}: Decimal exige `decimals` (0 à {MAX_DECIMALS}) : le nombre de chiffres après la virgule")
-            if self.decimals > MAX_DIGITS:  # pragma: no cover - borné par MAX_DECIMALS
-                raise ValueError(f"{name}: decimals trop grand")
-        elif self.decimals is not None:
-            raise ValueError(f"{name}: `decimals` n'a de sens que pour Decimal et Currency")
-
-        if self.unit_from is not None and ftype not in ("Number", "Decimal", "Currency", "Int"):
-            raise ValueError(f"{name}: `unit_from` n'a de sens que pour un Number ou un Decimal")
-        if self.currency_from is not None:
-            if ftype != "Currency":
-                raise ValueError(f"{name}: `currency_from` n'a de sens que pour une Currency")
-            if options is not None:
-                raise ValueError(f"{name}: `options` (une devise fixe) et `currency_from` (la devise lue dans un champ) s'excluent")
+            _check_link_filters(self)
+        _check_amount(self)
         if self.default is not None and not _default_matches(self):
             raise ValueError(f"{name}: `default` {self.default!r} incompatible avec {ftype}")
         return self
+
+
+def _check_options(f: FieldDef) -> None:
+    """`options` dit une chose différente selon le type (une liste, un DocType, un champ, une devise, un langage), ou rien du tout."""
+    name, ftype, options = f.fieldname, f.fieldtype, f.options
+    if ftype == "Select":
+        if not isinstance(options, list) or not options:
+            raise ValueError(f"{name}: Select exige une liste `options` non vide")
+        if len(set(options)) != len(options) or any(not o for o in options):
+            raise ValueError(f"{name}: `options` doit contenir des valeurs uniques non vides")
+    elif ftype == "DynamicLink":
+        if not isinstance(options, str) or not re.match(r"^[a-z][a-z0-9_]{0,62}$", options):
+            raise ValueError(f"{name}: DynamicLink exige `options` = nom du champ (Text ou Select, du même document ou de la même ligne) qui dit DANS quel DocType chercher")
+    elif ftype in ("Link", "Table"):
+        if not isinstance(options, str) or not options:
+            what = "du DocType cible" if ftype == "Link" else "du DocType des lignes (`istable: true`)"
+            raise ValueError(f"{name}: {ftype} exige `options` = nom {what}")
+        if ftype == "Table" and f.in_list_view:
+            raise ValueError(f"{name}: un champ Table ne peut pas figurer dans la liste (`in_list_view`)")
+    elif ftype == "Currency":
+        if options is not None and (not isinstance(options, str) or not fieldtypes.CURRENCY_CODE_RE.fullmatch(options)):
+            raise ValueError(f"{name}: `options` d'une Currency est un code ISO 4217 (EUR, USD…)")
+    elif ftype == "Code":
+        if options is not None and options not in fieldtypes.CODE_LANGUAGES:
+            raise ValueError(f"{name}: `options` d'un Code est son langage ({', '.join(fieldtypes.CODE_LANGUAGES)})")
+    elif options is not None:
+        raise ValueError(f"{name}: `options` n'a pas de sens pour {ftype}")
+
+
+def _check_fetched(f: FieldDef) -> None:
+    name = f.fieldname
+    if f.default is not None:
+        raise ValueError(f"{name}: un champ `fetch_from` prend la valeur du document lié, il n'a pas de `default`")
+    if f.fetch_from.split(".")[0] == name:
+        raise ValueError(f"{name}: `fetch_from` ne peut pas viser le champ lui-même")
+    if f.required or f.mandatory_depends_on is not None:
+        raise ValueError(f"{name}: un champ `fetch_from` est rempli par le serveur, il ne peut pas être obligatoire (le lien qui le fournit, lui, peut l'être)")
+
+
+def _check_computed(f: FieldDef) -> None:
+    """Les mêmes refus que `fetch_from`, et pour la même raison : le serveur écrit ce champ à chaque écriture, donc un défaut ne
+    servirait jamais et une obligation porterait sur ce que l'utilisateur ne saisit pas. S'y ajoute le cumul avec `fetch_from` : deux
+    sources pour une valeur, dont l'ordre déciderait du résultat."""
+    from xcore_doctype.core.compute import parse_compute  # import tardif : `compute` lit DECIMAL_TYPES de ce module
+
+    name = f.fieldname
+    if f.fetch_from is not None:
+        raise ValueError(f"{name}: `compute` et `fetch_from` remplissent tous deux le champ : choisissez-en un")
+    if f.default is not None:
+        raise ValueError(f"{name}: un champ `compute` est calculé par le serveur, il n'a pas de `default`")
+    if f.required or f.mandatory_depends_on is not None:
+        raise ValueError(f"{name}: un champ `compute` est calculé par le serveur, il ne peut pas être obligatoire")
+    if f.unique:
+        raise ValueError(f"{name}: `unique` sur un champ calculé n'aurait aucun sens (sa valeur suit celle des autres)")
+    if f.set_only_once:
+        raise ValueError(f"{name}: `set_only_once` sur un champ calculé l'empêcherait d'être recalculé")
+    parse_compute(f.compute)  # la forme ; les noms et les types sont vérifiés plus haut dans la pile
+
+
+def _check_target_status(f: FieldDef) -> None:
+    name, status = f.fieldname, f.target_status
+    if f.fieldtype not in ("Link", "DynamicLink"):
+        raise ValueError(f"{name}: `target_status` n'a de sens que pour un Link ou un DynamicLink")
+    if isinstance(status, list):
+        if not status:
+            raise ValueError(f"{name}: `target_status` exige au moins un état (draft, submitted, cancelled)")
+        if len(set(status)) != len(status):
+            raise ValueError(f"{name}: `target_status` répète un état")
+        if "not_cancelled" in status:
+            raise ValueError(f"{name}: `not_cancelled` se dit seul, à côté des états nommés (draft, submitted, cancelled)")
+
+
+def _check_link_filters(f: FieldDef) -> None:
+    """La FORME des filtres d'un Link. Que `$champ` existe se juge avec les voisins (`field_rules.py`), les champs de la cible au registre."""
+    name = f.fieldname
+    if f.fieldtype != "Link":
+        raise ValueError(f"{name}: `link_filters` n'a de sens que pour un Link")
+    if not f.link_filters:
+        raise ValueError(f"{name}: `link_filters` vide ne restreint rien : retirez-le")
+    if len(f.link_filters) > MAX_LINK_FILTERS:
+        raise ValueError(f"{name}: `link_filters` est limité à {MAX_LINK_FILTERS} champs")
+    for key, value in f.link_filters.items():
+        if isinstance(value, str) and value.startswith(LINK_FILTER_REF):
+            source = value[len(LINK_FILTER_REF):]
+            if not _FIELDNAME_RE.match(source):
+                raise ValueError(f"{name}: `link_filters.{key}` : {value!r} doit nommer un champ (`$nom_de_champ`)")
+            if source == name:
+                raise ValueError(f"{name}: `link_filters.{key}` ne peut pas lire le champ Link lui-même")
+        elif value is None or not isinstance(value, (str, int, float, bool)):
+            raise ValueError(f"{name}: `link_filters.{key}` : une valeur simple, ou `$champ` pour lire un champ de ce document")
+
+
+def _check_amount(f: FieldDef) -> None:
+    """Un nombre et ce qui l'accompagne : ses décimales, l'unité d'une quantité, la devise d'un montant."""
+    name, ftype = f.fieldname, f.fieldtype
+    if ftype in DECIMAL_TYPES:
+        if f.decimals is None:
+            raise ValueError(f"{name}: Decimal exige `decimals` (0 à {MAX_DECIMALS}) : le nombre de chiffres après la virgule")
+        if f.decimals > MAX_DIGITS:  # pragma: no cover - borné par MAX_DECIMALS
+            raise ValueError(f"{name}: decimals trop grand")
+    elif f.decimals is not None:
+        raise ValueError(f"{name}: `decimals` n'a de sens que pour Decimal et Currency")
+    if f.unit_from is not None and ftype not in ("Number", "Decimal", "Currency", "Int"):
+        raise ValueError(f"{name}: `unit_from` n'a de sens que pour un Number ou un Decimal")
+    if f.currency_from is not None:
+        if ftype != "Currency":
+            raise ValueError(f"{name}: `currency_from` n'a de sens que pour une Currency")
+        if f.options is not None:
+            raise ValueError(f"{name}: `options` (une devise fixe) et `currency_from` (la devise lue dans un champ) s'excluent")
 
 
 def _default_matches(f: FieldDef) -> bool:
@@ -425,7 +457,7 @@ def _default_matches(f: FieldDef) -> bool:
                 return False
             return True
         case "Color":
-            return isinstance(v, str) and bool(fieldtypes.COLOR_RE.match(v))
+            return isinstance(v, str) and bool(fieldtypes.COLOR_RE.fullmatch(v))
         case "Datetime":
             if v == fieldtypes.NOW:
                 return True  # l'instant de la création, posé par le service (document.py)

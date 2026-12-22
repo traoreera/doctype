@@ -1,11 +1,12 @@
 /**
- * Le contraste des pastilles d'état (`--pill-*`, `desk.css`) mesuré contre le seuil AA de 4,5:1, en clair et en sombre (C3.2). On relit les
- * définitions de la feuille et la palette réelle (gris du Desk, couleurs d'Aura) : une couleur changée qui passerait sous le seuil échoue ici.
+ * Le contraste des pastilles d'état (`--pill-*`, `theme/desk/tokens.css`) mesuré contre le seuil AA de 4,5:1, en clair et en sombre (C3.2).
+ * On relit les définitions de la feuille et la palette réelle (gris du Desk, couleurs d'Aura) : une couleur changée qui passerait sous le seuil échoue ici.
  */
 import Aura from '@primeuix/themes/aura'
 import { describe, expect, it } from 'vitest'
 // vitest vide les imports CSS, même `?raw` : on lit donc le fichier. Types de Node via `@types/node` (transitif).
 import { readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { gray } from '@/theme/frappe'
 
 type RGB = [number, number, number]
@@ -36,7 +37,18 @@ function pills(block: string): Record<string, string> {
   return Object.fromEntries([...block.matchAll(/--(pill[a-z-]*):\s*([^;]+);/g)].map((m) => [m[1]!, m[2]!.trim()]))
 }
 
-const css: string = readFileSync('src/theme/desk.css', 'utf-8') // vitest tourne dans ui/
+/**
+ * La feuille telle que la page la charge : `desk.css` n'est qu'une liste d'`@import`, chacun remplacé ici par son contenu, à sa place. Une
+ * forme d'import que cette lecture ne connaît pas échoue, plutôt que de laisser passer un morceau sans le mesurer.
+ */
+function loaded(path: string): string {
+  const css = readFileSync(path, 'utf-8').replace(/\/\*[\s\S]*?\*\//g, '')
+  const whole = css.replace(/@import '([^']+)';/g, (_, target: string) => loaded(join(dirname(path), target)))
+  if (whole.includes('@import')) throw new Error(`@import non suivi dans ${path}`)
+  return whole
+}
+
+const css = loaded('src/theme/desk.css') // vitest tourne dans ui/
 const light = pills(/:root\s*\{([\s\S]*?)\n\}/.exec(css)![1]!)
 const dark = pills(/\.app-dark\s*\{([\s\S]*?)\n\}/.exec(css)![1]!)
 

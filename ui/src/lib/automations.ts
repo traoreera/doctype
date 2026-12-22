@@ -78,7 +78,7 @@ export function readRuns(body: unknown): RunSummary[] {
     })
 }
 
-/** La classe de la pastille d'état (`.status-pill` de `desk.css` : `cancelled` est la rouge). */
+/** La classe de la pastille d'état (`.status-pill` de `theme/desk/form.css` : `cancelled` est la rouge). */
 export function statusTone(status: RunStatus): 'ok' | 'warn' | 'cancelled' | '' {
   if (status === 'success') return 'ok'
   if (status === 'failed' || status === 'timeout') return 'cancelled'

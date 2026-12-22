@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 
+import pytest
+
 from tests.integration.conftest import boot_host
 from tests.support import FIXTURES
 from xcore_doctype.core.expr import evaluate
@@ -60,6 +62,19 @@ async def test_bad_filters_are_422_with_the_reason(host):
         assert r.status_code == 422 and r.json()["detail"]["code"] == "validation_failed", flt
 
 
+@pytest.mark.parametrize("path", ["/list/Customer", "/aggregate/Customer", "/search/Customer", "/tag-counts/Customer"])
+async def test_bottomless_filters_are_refused_not_a_crash(host, path, monkeypatch):
+    """Des milliers de crochets débordaient la pile de `json` : une erreur interne au lieu d'un refus. Une imbrication moindre, qui se lit,
+    est refusée par le contrôle des filtres."""
+    monkeypatch.setattr("httpx._urlparse.MAX_URL_LENGTH", 10_000_000)  # la borne du client de test (64 Kio, crochets encodés), pas celle d'un serveur
+    t = host.token()
+    for depth in (50, 900, 10_000, 200_000):
+        deep = "[" * depth + "]" * depth
+        for flt in (deep, "[" * 2 * depth, '{"customer_name":%s}' % deep, '{"customer_name":["=",%s]}' % deep):
+            r = await host.http("GET", path, token=t, params={"filters": flt})
+            assert r.status_code == 422 and r.json()["detail"]["code"] == "validation_failed", (depth, flt[:20], r.text[:200])
+
+
 async def test_search_for_a_link_field(host):
     t = host.token()
     for n in ("Paris SA", "Parme SARL", "Berlin GmbH"):
@@ -89,7 +104,8 @@ async def test_search_is_filtered_by_permissions_and_tenant(host):
 
 async def test_search_parameters_are_validated(host):
     t = host.token()
-    for params in ({"limit": 0}, {"limit": 51}, {"q": "x" * 101}, {"docstatus": "x"}, {"docstatus": "3"}, {"docstatus": ""}):
+    for params in ({"limit": 0}, {"limit": 51}, {"q": "x" * 101}, {"docstatus": "x"}, {"docstatus": "3"}, {"docstatus": ""},
+                   {"docstatus": "²"}, {"docstatus": "0,²"}, {"docstatus": "٠"}, {"docstatus": "9" * 5000}):  # « ² » : un chiffre pour `isdigit()`, pas pour `int()`
         assert (await host.http("GET", "/search/Customer", token=t, params=params)).status_code == 422, params
     assert (await host.http("GET", "/search/Nope", token=t)).status_code == 404
 

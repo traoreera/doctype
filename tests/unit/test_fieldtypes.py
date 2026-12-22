@@ -123,6 +123,36 @@ class TestWriteIsStrict:
     def test_a_bad_value_is_refused_not_corrected(self, field, value):
         assert refused({field: value}) == {field}
 
+    @pytest.mark.parametrize("field, value", [
+        ("tint", "#a1b2c3"), ("email", "alice@example.org"), ("site", "https://exemple.fr"), ("phone", "+33 6 12 34 56 78"),
+        ("lot", "A-1"), ("ean", "5901234123457"), ("ean", "590123412345"), ("met_at", "2026-10-18T14:30:05Z"),
+    ])
+    def test_a_trailing_newline_is_refused(self, field, value):
+        """En Python, `$` admet un retour à la ligne final (pas en JavaScript, donc pas au Desk) : il était stocké avec la valeur."""
+        with pytest.raises(ValidationFailed) as e:
+            compiled().validate_data({field: value + "\n"})
+        assert "invalid literal" not in e.value.details[0]["msg"]  # le refus du champ, pas celui de `int()`
+
+    def test_a_file_is_cited_by_its_exact_id(self):
+        with pytest.raises(ValueError, match="identifiant de fichier"):
+            fieldtypes.file_id("a" * 32 + "\n")
+
+    def test_a_datetime_is_written_in_plain_digits(self):
+        assert refused({"met_at": "٢٠٢٦-10-18T14:30:05Z"}) == {"met_at"}
+
+    async def test_a_value_stored_before_is_still_read(self, db, tables):
+        """La lecture est tolérante : un document d'avant ce contrôle s'ouvre et se liste ; c'est son enregistrement qui demande de corriger."""
+        reg = DocTypeRegistry()
+        reg.register(parse_definition(CONTACT))
+        service = DocumentService(reg, db, tables, _Log())
+        made = await service.create(CTX, "Contact", {"tint": "#a1b2c3", "email": "alice@example.org"})
+        old = {"tint": "#a1b2c3\n", "email": "alice@example.org\n", "met_at": "٢٠٢٦-10-18T14:30:05Z"}
+        async with db.session() as s:
+            await s.execute(tables.documents.update().values(data=old))
+            await s.commit()
+        assert (await service.get(CTX, "Contact", made["name"]))["data"] == old
+        assert (await service.list(CTX, "Contact"))["items"][0]["data"] == old
+
     def test_a_url_scheme_is_case_insensitive_but_only_http(self):
         assert ok({"site": "HTTP://EXEMPLE.FR"})["site"] == "HTTP://EXEMPLE.FR"  # on ne réécrit rien
 

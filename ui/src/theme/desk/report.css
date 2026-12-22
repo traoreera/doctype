@@ -1,0 +1,35 @@
+/* ── Rapport ─────────────────────────────────────────────── */
+.report-bar {
+  flex-wrap: wrap;
+}
+
+.report-groups {
+  padding: 0.5rem 0.75rem;
+}
+
+.report-table th,
+.report-table td {
+  padding: 0.45rem 0.5rem;
+}
+
+.report-table tfoot th,
+.report-table tfoot td {
+  border-top: 2px solid var(--desk-line-strong);
+  font-weight: 600;
+}
+
+.link-button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--desk-line-strong);
+  cursor: pointer;
+}
+
+.link-button:hover {
+  text-decoration-color: currentcolor;
+}
+

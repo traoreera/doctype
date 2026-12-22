@@ -202,7 +202,8 @@ class TestProvenanceIsVerified:
             await svc.create(ALICE, "Move", {"items": [{"item": "A", "qty": 1.0, "src_row": "0", "src_doc": doc["name"]}]})
         assert e.value.details[0]["type"] == "mapping_reference"
 
-    @pytest.mark.parametrize("ref", ["", "abc", "-1", "1.5"])
+    # « ² » est un chiffre pour `isdigit()`, pas pour `int()` ; « ٠ » l'est pour les deux ; `int()` lève au-delà de 4300 chiffres.
+    @pytest.mark.parametrize("ref", ["", "abc", "-1", "1.5", "²", "٠", "0\n", "9" * 5000], ids=lambda ref: repr(ref[:5]))
     async def test_a_reference_that_is_not_an_index_is_refused(self, svc, ref):
         name = await submitted_order(svc)
         with pytest.raises(ValidationFailed):

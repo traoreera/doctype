@@ -30,7 +30,7 @@ from xcore_doctype.core.errors import ValidationFailed
 
 if TYPE_CHECKING:  # pragma: no cover
     from xcore_doctype.core.builder import CompiledDocType
-    from xcore_doctype.core.schema import DocTypeDef
+    from xcore_doctype.core.schema import DocTypeDef, FieldDef
 
 _Label = Annotated[str, StringConstraints(min_length=1, max_length=80)]
 _DocTypeRef = Annotated[str, StringConstraints(min_length=1, max_length=63)]
@@ -249,6 +249,72 @@ class ViewsDef(_Model):
 
 
 # ── Contrôle contre les définitions ───────────────────────────────────────────────────────────
+
+
+def check_views(defn: "DocTypeDef") -> None:
+    """Chaque vue déclarée désigne des champs qui existent et qui ont le bon type : sinon elle serait vide ou cassée en production."""
+    v = defn.views
+    if v is None:
+        return
+    by_name = defn.field_map
+
+    def field(where: str, name: str, types: tuple[str, ...], what: str) -> "FieldDef":
+        target = by_name.get(name)
+        if target is None:
+            raise ValueError(f"views.{where}: champ inconnu {name!r}")
+        if target.fieldtype not in types:
+            raise ValueError(f"views.{where}: {name!r} est un {target.fieldtype}, il faut {what}")
+        return target
+
+    scalar = ("Text", "LongText", "Number", "Decimal", "Currency", "Rating", "Date", "Datetime", "Boolean", "Select", "Link", "Color", "Int", "Percent", "Time", "Duration")
+    if v.kanban is not None:
+        column = field("kanban.field", v.kanban.field, ("Select",), "un Select (une colonne par valeur)")
+        if not column.required and column.default is None:
+            # Un document sans valeur n'aurait aucune colonne : il disparaîtrait du tableau sans que rien ne le dise.
+            raise ValueError(f"views.kanban.field: {column.fieldname!r} doit être `required: true` ou avoir un `default` (chaque document doit avoir une colonne)")
+        for name in v.kanban.card_fields or []:
+            field("kanban.card_fields", name, scalar, "un champ simple")
+    if v.calendar is not None:
+        field("calendar.start", v.calendar.start, ("Date",), "une Date")
+        if v.calendar.end is not None:
+            field("calendar.end", v.calendar.end, ("Date",), "une Date")
+        if v.calendar.title is not None:
+            field("calendar.title", v.calendar.title, scalar, "un champ simple")
+        if v.calendar.color is not None:
+            field("calendar.color", v.calendar.color, ("Select",), "un Select (une teinte par valeur)")
+    if v.gantt is not None:
+        field("gantt.start", v.gantt.start, ("Date",), "une Date")
+        field("gantt.end", v.gantt.end, ("Date",), "une Date")
+        if v.gantt.start == v.gantt.end:
+            raise ValueError("views.gantt: `start` et `end` doivent être deux champs différents")
+        if v.gantt.title is not None:
+            field("gantt.title", v.gantt.title, scalar, "un champ simple")
+        if v.gantt.color is not None:
+            field("gantt.color", v.gantt.color, ("Select",), "un Select (une teinte par valeur)")
+    if v.tree is not None:
+        parent = field("tree.parent", v.tree.parent, ("Link",), "un Link vers ce même type")
+        if parent.options != defn.name:
+            raise ValueError(f"views.tree.parent: {parent.fieldname!r} est un Link vers {parent.options!r}, il faut un Link vers {defn.name!r}")
+    if v.matrix is not None:
+        _check_matrix(defn, v.matrix)
+    if v.default not in defn.available_views():
+        raise ValueError(f"views.default: la vue {v.default!r} n'est pas déclarée (disponibles : {', '.join(defn.available_views())})")
+
+
+def _check_matrix(defn: "DocTypeDef", m: MatrixView) -> None:
+    # La matrice est une requête d'agrégat à deux axes : `resolve` connaît les règles (axes distincts, un seul axe
+    # temporel, types de regroupement et de mesure) — les filtres, eux, se valident à la compilation (`catalog`).
+    if m.function == "count" and m.field is not None:
+        raise ValueError("views.matrix: `field` n'a pas de sens avec `function: count`")
+    if m.function != "count" and m.field is None:
+        raise ValueError(f"views.matrix: `function: {m.function}` exige `field` (un champ Number ou Decimal)")
+    try:
+        aggregation.resolve(
+            defn, group_by=m.rows, group_by2=m.columns, bucket=m.bucket,
+            metrics=[aggregation.Metric(m.function, m.field)], periods=m.periods, limit=m.limit,
+        )
+    except ValidationFailed as e:
+        raise ValueError(f"views.matrix: {e.message}") from None
 
 
 def check_measured(

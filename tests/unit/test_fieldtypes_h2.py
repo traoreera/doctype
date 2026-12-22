@@ -72,7 +72,7 @@ class TestStrictValues:
         [
             ("n", [0, -5, 2**53 - 1], [True, 1.5, 3.0, "12", 2**53]),
             ("pct", [0, 12.5, 100], [-1, 100.5, True, "5", float("nan")]),
-            ("at", ["00:00:00", "23:59:59", "09:05:00"], ["24:00:00", "9:05:00", "12:60:00", "12:00", "12:00:00Z", 5]),
+            ("at", ["00:00:00", "23:59:59", "09:05:00"], ["24:00:00", "9:05:00", "12:60:00", "12:00", "12:00:00Z", 5, "12:00:00\n", "1٢:00:00"]),
             ("dur", [0, 3600, 100 * 366 * 24 * 3600], [-1, 1.5, True, "1h", 100 * 366 * 24 * 3600 + 1]),
             ("src", ["print('x')\n", ""], [5, "x" * 100_001]),
             ("extra", [{"a": [1, 2, {"b": None}]}, [1, "x", True, 2.5]], ["texte", 5, {"a": float("nan")}, {"a": float("inf")}, {1: 2}]),
@@ -104,6 +104,7 @@ class TestStrictValues:
             ("<script>alert(1)</script>", False),
             ("<p onclick=\"x\">a</p>", False),
             ("<a href=\"javascript:alert(1)\">x</a>", False),
+            ("<a href=\"https://x.fr\n\">x</a>", False),
             ("<a href=\"https://x.fr\" target=\"_blank\">x</a>", False),
             ("<img src=x onerror=alert(1)>", False),
             ("<p>a</p><img src=x onerror=alert(1)", False),
