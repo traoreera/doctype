@@ -20,6 +20,7 @@ from tests.conftest import make_ctx
 from xcore_doctype.security.context import ContextSettings, RequestContext
 from xcore_doctype.document import DocumentService
 from xcore_doctype.core.errors import DoctypeError, InvalidDefinition, PermissionDenied, ValidationFailed
+from xcore_doctype.features.overrides import KIND_TRANSLATION
 from xcore_doctype.features.preferences import Preferences
 from xcore_doctype.core.registry import DocTypeRegistry
 from xcore_doctype.core.schema import parse_definition
@@ -162,6 +163,13 @@ async def test_tenant_translation_catalogues_are_admin_only_validated_and_resett
     assert result["inherited"]["messages"]["Stock Entry"] == "Mouvement de stock"
     await manager.delete(TENANT_ADMIN, "fr")
     assert (await manager.get(TENANT_ADMIN, "fr"))["organization"] == {"messages": {}, "context": {}}
+
+
+async def test_an_unreadable_organisation_catalogue_is_ignored_not_fatal(svc):
+    """Écrit par une version précédente, ou à la main en base : la fiche s'ouvre avec les mots du plugin."""
+    async with svc._query(TENANT_ADMIN) as q:
+        await q.put_override(KIND_TRANSLATION, "fr", owner="org", config={"messages": {"Source": 3}})
+    assert (await svc.fetch_meta(FRENCH, "Stock Entry"))["label"] == "Mouvement de stock"
 
 
 def test_a_plugin_that_leaves_takes_its_catalog(tmp_path):
