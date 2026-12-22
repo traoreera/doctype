@@ -7,15 +7,17 @@ ne perd ni n'annule rien ; la reprise ne refait pas ce qui est fait, même au mi
 from __future__ import annotations
 
 import asyncio
+import copy
 import hashlib
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from sqlalchemy import text, update
+from sqlalchemy import select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
+from tests.conftest import PG_URL
 from xcore_doctype.platform.xflow.src import main as xflow
 from xcore_doctype.platform.xflow.src.repositories import WorkflowStore
 from xcore_doctype.platform.xflow.src.repositories.models import Base, FlowRunRecord
@@ -27,8 +29,9 @@ DAY = 86400
 
 
 class Db:
-    def __init__(self, path):
-        self.engine = create_async_engine(f"sqlite+aiosqlite:///{path}", connect_args={"timeout": 30})
+    def __init__(self, where):
+        url, more = (where, {}) if str(where).startswith("postgresql") else (f"sqlite+aiosqlite:///{where}", {"timeout": 30})
+        self.engine = create_async_engine(url, connect_args=more)
         self.session = async_sessionmaker(self.engine, class_=AsyncSession, expire_on_commit=False)
 
 
@@ -39,6 +42,7 @@ class Server(xflow.Plugin):
         async def caller(plugin, action, payload, **kw):
             if plugin == "auth":
                 return {"status": "ok", "permissions": []}
+            self.inside.set()
             await asyncio.sleep(self.slow)
             self.calls.append(payload.get("what"))
             return {"status": "ok", "echo": payload.get("what")}
@@ -47,6 +51,7 @@ class Server(xflow.Plugin):
             self.events.append((name, data["run_id"]))
 
         self.db, self.calls, self.events, self.slow = db, [], [], 0.0
+        self.inside = asyncio.Event()  # une étape est en train de se faire : plus rien ne s'écrit avant qu'elle finisse
         self._ctx = SimpleNamespace(caller=caller, events=SimpleNamespace(emit=emit), name="xflow")
         self._has_redis, self._queue_client, self._scheduler = False, LocalQueue(), None
         self._store = WorkflowStore(db, None)
@@ -87,12 +92,15 @@ def quick(monkeypatch):
     monkeypatch.setattr(xflow.asyncio, "sleep", lambda s, *a: real(min(s, 0.02), *a) if s == 0.5 else real(s, *a))
 
 
-@pytest.fixture
-async def db(tmp_path):
-    db = Db(tmp_path / "xflow.db")
+@pytest.fixture(params=["sqlite", pytest.param("postgres", marks=pytest.mark.skipif(not PG_URL, reason="PostgreSQL absent"))])
+async def db(request, tmp_path):
+    db = Db(PG_URL if request.param == "postgres" else tmp_path / "xflow.db")
     async with db.engine.begin() as c:
+        await c.run_sync(Base.metadata.drop_all)
         await c.run_sync(Base.metadata.create_all)
     yield db
+    async with db.engine.begin() as c:
+        await c.run_sync(Base.metadata.drop_all)
     await db.engine.dispose()
 
 
@@ -126,15 +134,12 @@ async def deploy(server, *steps, name="relance", tenant="acme", start=None, **mo
 async def later(db, **by):
     """Le temps passe : les reprises prévues se rapprochent d'autant, l'échéance notée dans le run aussi."""
     async with db.session() as s:
-        for run in (await s.execute(text("SELECT run_id, context FROM xflow_runs WHERE status = 'waiting'"))).all():
-            import json
-
-            context = json.loads(run.context)
+        for record in (await s.execute(select(FlowRunRecord).where(FlowRunRecord.status == "waiting"))).scalars().all():
+            context = copy.deepcopy(record.context)
             for state in context["_progress"].values():
                 if "until" in state:
                     state["until"] = (datetime.fromisoformat(state["until"]) - timedelta(**by)).isoformat()
-            record = await s.get(FlowRunRecord, run.run_id)
-            await s.execute(update(FlowRunRecord).where(FlowRunRecord.run_id == run.run_id).values(context=context, resume_at=record.resume_at - timedelta(**by)))
+            await s.execute(update(FlowRunRecord).where(FlowRunRecord.run_id == record.run_id).values(context=context, resume_at=record.resume_at - timedelta(**by)))
         await s.commit()
 
 
@@ -340,9 +345,9 @@ async def test_two_servers_resume_a_run_once(db, servers):
 async def test_with_redis_a_run_another_server_is_doing_is_left_to_it(db, servers):
     s = await servers()
     await deploy(s, do("un"))
-    s.slow = 0.5
+    s.slow = 30
     run = await s.trigger("relance")
-    await s.until(run, "running")
+    await asyncio.wait_for(s.inside.wait(), 5)
     other = Server(db)
     other._has_redis = True
     await other._resume_crashed_runs()
