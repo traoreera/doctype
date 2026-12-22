@@ -12,6 +12,13 @@ import type { SignInDoor } from './signin'
 /** Le nonce `app_state` d'une connexion OAuth en cours : vérifié au retour du fournisseur (contre un callback forgé). Propre à la fenêtre (`host.flow`). */
 const OAUTH_STATE_KEY = 'xdt.desk.oauth'
 
+/** Ce qu'un retour en erreur veut dire, quand le serveur le nomme. Renoncer chez le fournisseur n'est pas un échec : le message le dit. */
+function reasonOf(error: string): string {
+  if (error === 'oauth_account_exists') return t.login.oauthAccountExists
+  if (error === 'oauth_cancelled') return t.login.oauthCancelled
+  return t.login.oauthFailed
+}
+
 export function oauthCalls({ transport, config, host, pendingRefresh, mfaToken, adopt, adoptManaged }: SignInDoor) {
   const managed = host.managed ?? null
 
@@ -66,7 +73,7 @@ export function oauthCalls({ transport, config, host, pendingRefresh, mfaToken, 
     // Le nonce est exigé des deux côtés, partout : sans connexion en cours ici, ou sans `app_state` rendu, ce n'est pas notre retour. Un
     // lien fabriqué (`#/oauth?access_token=…`, ou un lien profond) ferait sinon travailler la personne dans le compte de quelqu'un d'autre.
     if (!expected || text('app_state') !== expected) return failed(t.login.oauthState)
-    if (text('error')) return failed(text('error') === 'oauth_account_exists' ? t.login.oauthAccountExists : t.login.oauthFailed)
+    if (text('error')) return failed(reasonOf(text('error')))
     if (text('mfa_required') === 'true') {
       if (!text('mfa_token')) return failed(t.login.mfaRequired)
       mfaToken.value = text('mfa_token')

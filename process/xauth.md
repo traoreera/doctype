@@ -161,7 +161,7 @@ que l'écran de connexion mène déjà) et `/bridge/redirect` (retour des liens 
 
 | Rubrique | Ce qu'elle fait | Réservé à |
 |---|---|---|
-| Mon compte | nom d'utilisateur (choisir, changer), mot de passe (ou en DÉFINIR un, pour un compte créé par un fournisseur externe), adresse (avec mot de passe), double authentification TOTP, sessions ouvertes, comptes externes liés (délier), invitations reçues | tout membre |
+| Mon compte | nom d'utilisateur (choisir, changer), mot de passe (ou en DÉFINIR un, pour un compte créé par un fournisseur externe), adresse (avec mot de passe), double authentification TOTP, sessions ouvertes, comptes externes liés (délier), invitations reçues (qui s’acceptent par le LIEN reçu, seule preuve de l’adresse) | tout membre |
 | Organisation | mes organisations (passer de l'une à l'autre), renommer, réglages libres (objet JSON), créer une organisation (3 au plus), supprimer | propriétaire (supprimer : plateforme) |
 | Utilisateurs | membres, rôle principal, rôles supplémentaires, permissions directes, invitations, retrait | administrateur de l'organisation |
 | Rôles et permissions | rôles de la plateforme (lecture seule), rôles propres à l'organisation (création, permissions, suppression) | administrateur de l'organisation |

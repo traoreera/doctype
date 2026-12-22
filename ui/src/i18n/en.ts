@@ -375,6 +375,7 @@ export const en: Messages = {
       linkedWeb: 'To link a provider, open this page in a browser.',
       link: (provider: string) => `Link ${provider}`,
       linkDone: 'The external account is linked: it now opens this account.',
+      linkCancelled: 'You cancelled: no external account was linked.',
       linkFailed: 'Linking did not succeed. That external account may already be linked to someone else.',
       unlink: 'Unlink',
       unlinked: (provider: string) => `${provider} is no longer linked.`,
@@ -383,6 +384,7 @@ export const en: Messages = {
       invitationsHint: 'Organisations invited you with this address.',
       invitationFrom: (tenant: string) => `Join “${tenant}”`,
       accept: 'See the invitation',
+      invitationHow: 'To accept it, open the invitation link you received.',
     },
     organisation: {
       mine: 'My organisations',
@@ -882,6 +884,7 @@ export const en: Messages = {
     forgotLink: 'Forgot your password?',
     orContinue: 'or',
     oauthFailed: 'Logging in through the provider failed',
+    oauthCancelled: 'You cancelled the login. You can try again, or log in another way.',
     oauthAccountExists: 'An account already uses this address. Log in with your password, then link this provider in Settings › My account.',
     oauthState: 'The provider’s return does not match this attempt',
     registerFailed: 'The registration was refused',
