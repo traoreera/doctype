@@ -73,3 +73,28 @@ button {
   justify-content: flex-end;
 }
 
+/* Les bandeaux et les alertes : les couleurs de PrimeVue tombent sous 4,5:1 sur leur fond pâle (orange 2,9, vert 3,2). Celles des pastilles y sont mesurées. */
+.p-message.p-message-warn,
+.p-toast-message.p-toast-message-warn {
+  color: var(--pill-warn-fg);
+}
+
+.p-message.p-message-success,
+.p-toast-message.p-toast-message-success {
+  color: var(--pill-ok-fg);
+}
+
+.p-message.p-message-error,
+.p-toast-message.p-toast-message-error {
+  color: var(--pill-bad-fg);
+}
+
+.p-message.p-message-secondary,
+.p-toast-message.p-toast-message-secondary {
+  color: var(--pill-fg);
+}
+
+.app-dark .p-message.p-message-info,
+.app-dark .p-toast-message.p-toast-message-info {
+  color: var(--p-blue-300);
+}

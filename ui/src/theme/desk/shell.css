@@ -125,6 +125,8 @@
 }
 
 .desk-main {
+  /* le conteneur qui défile retient ce qui est posé en absolu dedans (`.visually-hidden`) : sans cela la page entière s'étire */
+  position: relative;
   grid-area: main;
   overflow-y: auto;
   padding: 1.5rem 1.75rem 3rem;
