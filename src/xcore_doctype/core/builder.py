@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import math
 import re
+import weakref
 from dataclasses import dataclass
 from dataclasses import field as dataclass_field
 from decimal import Decimal
@@ -31,6 +32,7 @@ from xcore_doctype.core.decimals import canonical
 from xcore_doctype.core.errors import ValidationFailed, said
 from xcore_doctype.core.expr import ExprError, Node, compile_expr, evaluate, referenced_fields
 from xcore_doctype.core.schema import DECIMAL_TYPES, MAX_TABLE_ROWS, PARENT_PREFIX, TODAY, DocTypeDef, FieldDef
+from xcore_doctype.core.schema.fields import _FIELDNAME_RE
 from xcore_doctype.security.sealing import kept
 from xcore_doctype.features.tags import TAG_FILTER, TAG_OPS, normalize_tag
 
@@ -136,9 +138,13 @@ def required_defaults(defn: DocTypeDef) -> dict[str, Any]:
     return out
 
 
-def build_model(defn: DocTypeDef, row_models: Mapping[str, type[BaseModel]] | None = None) -> type[BaseModel]:
-    spec: dict[str, Any] = {}
+def build_model(defn: DocTypeDef, row_models: Mapping[str, type[BaseModel]] | None = None, raw: frozenset[str] = frozenset()) -> type[BaseModel]:
+    """Le modèle d'écriture du type. `raw` : les clés qui passent TELLES QUELLES, sans être jugées (`Carried` : des valeurs recopiées, que
+    l'appelant ne peut pas corriger ici). Une clé de `raw` peut ne plus être un champ : celle d'un champ retiré depuis de la définition."""
+    spec: dict[str, Any] = {name: (Any, None) for name in raw}
     for f in defn.fields:
+        if f.fieldname in raw:
+            continue
         if f.fieldtype == "Table":
             # Chaque ligne est un petit document : mêmes types stricts, `extra="forbid"`, champs obligatoires du DocType enfant.
             tp = Annotated[list[(row_models or {})[str(f.options)]], Field(max_length=MAX_TABLE_ROWS)]
@@ -287,6 +293,53 @@ def same_value(f: FieldDef, new: Any, before: Any, *, secret: bool = False) -> b
 
 
 @dataclass(frozen=True, slots=True)
+class Carried:
+    """Des valeurs RECOPIÉES telles quelles, que l'appelant ne peut pas corriger là où il écrit : elles ne sont pas rejugées.
+
+    Une définition change après coup : un motif devient plus strict, une option quitte une liste, un champ devient obligatoire. L'écriture
+    étant stricte, la valeur d'hier ne passe plus. Sur un brouillon ce n'est rien, on la corrige. Mais trois écritures RECOPIENT une valeur
+    sans que personne puisse y toucher, et la refuser bloquait tout le document, pour toujours :
+
+    - modifier un champ `allow_on_submit` d'un document SOUMIS : ses autres champs sont figés. Un paiement ne pouvait plus mettre à jour le
+      reste dû d'une facture dont l'adresse portait un retour à la ligne, ou dont le type avait gagné un champ obligatoire ;
+    - AMENDER un document annulé, et RESTAURER un document de la corbeille : le serveur copie, personne ne saisit. Le brouillon obtenu
+      se corrige ensuite : son prochain enregistrement et sa soumission sont stricts, comme toujours.
+
+    Et sur TOUTE modification, la clé d'un champ RETIRÉ de la définition (le plugin qui l'ajoutait est parti, `extensions.py`) renvoyée
+    telle qu'elle était enregistrée reste où elle est : qui lit un document puis le réécrit (un hook, un client de l'API) n'a pas à
+    savoir qu'un champ a disparu, et la valeur attend le retour du plugin. Une clé que personne n'avait enregistrée reste une faute.
+
+    `values` : ce qui était enregistré. `editable` : les champs que l'appelant PEUT changer ici (les `allow_on_submit` d'un document
+    soumis, tous ceux d'un brouillon), jugés comme toujours. Une valeur différente de celle enregistrée est jugée aussi : aucune valeur
+    invalide NOUVELLE n'entre par là.
+    """
+
+    values: Mapping[str, Any]
+    editable: frozenset[str] = frozenset()
+
+    @classmethod
+    def beside(cls, defn: DocTypeDef, values: Mapping[str, Any]) -> Carried:
+        """Un brouillon qu'on modifie : tous ses champs se jugent, seules les clés de champs retirés depuis sont recopiées."""
+        return cls(values, frozenset(f.fieldname for f in defn.fields))
+
+    def untouched(self, f: FieldDef | None, name: str, payload: Mapping[str, Any]) -> bool:
+        """Ce champ (ou cette clé d'un champ retiré depuis) porte-t-il exactement ce qui était enregistré, sans que l'appelant puisse le changer ?"""
+        if name in self.editable or not _FIELDNAME_RE.fullmatch(name):
+            return False
+        new, before = payload.get(name), self.values.get(name)
+        return same_value(f, new, before, secret=f.fieldtype == "Password") if f is not None else new == before
+
+
+def _top(error: Mapping[str, str]) -> str:
+    """Le champ du document où se trouve une erreur (`items.0.qty` → `items`)."""
+    return error["field"].split(".", 1)[0]
+
+
+# Les modèles où certaines clés passent telles quelles (`Carried`), par modèle strict : construits au besoin (le cas est rare), oubliés avec lui.
+_RELAXED: "weakref.WeakKeyDictionary[type[BaseModel], dict[frozenset[str], type[BaseModel]]]" = weakref.WeakKeyDictionary()
+
+
+@dataclass(frozen=True, slots=True)
 class WorkflowRules:
     """Ce que l'habillage de workflow d'une ORGANISATION resserre sur l'automate du YAML (`overrides.workflow_rules`, process/programme.md §3.6).
 
@@ -414,26 +467,45 @@ class CompiledDocType:
             if f.fieldtype == "Table" and (child := self.children.get(str(f.options))) is not None
         }
 
-    def validate_data(self, payload: Any, *, old: Mapping[str, Any] | None = None, rules: FormRules | None = None) -> dict[str, Any]:
+    def validate_data(
+        self, payload: Any, *, old: Mapping[str, Any] | None = None, rules: FormRules | None = None, carried: Carried | None = None,
+    ) -> dict[str, Any]:
         """Valide un payload d'écriture et retourne le JSON à stocker (les `None` sont omis).
 
         `old` : le document avant modification. Fourni pour l'entrée d'un CLIENT, il active `read_only_depends_on` ; il ne
         l'est pas pour le résultat d'un hook, qui a le droit de poser un champ que l'interface verrouille. `rules` : ce que l'habillage
-        de l'organisation resserre (`FormRules`), lui aussi pour l'entrée d'un client seulement.
+        de l'organisation resserre (`FormRules`), lui aussi pour l'entrée d'un client seulement. `carried` : des valeurs recopiées
+        telles quelles, qui ne se rejugent pas (`Carried`).
         """
         if not isinstance(payload, dict):
             raise ValidationFailed("`data` doit être un objet")
+        fields = self.definition.field_map
+
+        def excused(error: Mapping[str, str]) -> bool:
+            return carried is not None and carried.untouched(fields.get(_top(error)), _top(error), payload)
+
         try:
             clean = self.model.model_validate(payload).model_dump(mode="json", exclude_none=True)
         except ValidationError as e:
-            raise ValidationFailed(details=_errors(e)) from e
+            errors = _errors(e)
+            left = [error for error in errors if not excused(error)]
+            if left or carried is None:
+                raise ValidationFailed(details=left) from e
+            clean = self._relaxed(frozenset(map(_top, errors))).model_validate(payload).model_dump(mode="json", exclude_none=True)
         for f in self.definition.fields:
             if f.fieldtype == "Table" and clean.get(f.fieldname) == []:
                 del clean[f.fieldname]  # « aucune ligne » et « champ absent » sont la même chose : un seul état stocké
-        errors = self.rule_errors(clean, old, rules or NO_RULES)
+        errors = [error for error in self.rule_errors(clean, old, rules or NO_RULES) if not excused(error)]
         if errors:
             raise ValidationFailed(details=errors)
         return clean
+
+    def _relaxed(self, raw: frozenset[str]) -> type[BaseModel]:
+        """Le modèle du type où les clés `raw` passent telles quelles ; tout le reste se juge comme dans `self.model`."""
+        mine = _RELAXED.setdefault(self.model, {})
+        if raw not in mine:
+            mine[raw] = build_model(self.definition, {name: build_model(child) for name, child in self.children.items()}, raw)
+        return mine[raw]
 
     def rule_errors(self, clean: Mapping[str, Any], old: Mapping[str, Any] | None, rules: FormRules = NO_RULES) -> list[dict[str, str]]:
         """Ce que `validate_data` refuse APRÈS le schéma : conditions, obligations (du YAML et de l'organisation), champs figés, conditions des lignes.

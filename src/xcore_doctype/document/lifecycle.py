@@ -9,7 +9,7 @@ from types import MappingProxyType
 from typing import Any, Mapping
 
 
-from xcore_doctype.core.builder import NO_WORKFLOW_RULES, CompiledDocType, WorkflowRules
+from xcore_doctype.core.builder import Carried, CompiledDocType, NO_WORKFLOW_RULES, WorkflowRules
 from xcore_doctype.core.expr import evaluate
 from xcore_doctype.security.context import RequestContext
 from xcore_doctype.core.errors import (
@@ -287,7 +287,7 @@ class _Lifecycle:
         self._require_hooks(compiled)
         if after == SUBMITTED and before != SUBMITTED:
             try:  # figer, c'est écrire : la définition a pu changer depuis la saisie
-                compiled.validate_data(current.data, rules=await self._form_rules(ctx, compiled))
+                compiled.validate_data(current.data, rules=await self._form_rules(ctx, compiled), carried=Carried.beside(compiled.definition, current.data))
             except ValidationFailed as e:
                 raise ValidationFailed("Ce document ne respecte plus la définition : corrigez-le avant cette transition", details=e.details) from None
 
@@ -356,7 +356,7 @@ class _Lifecycle:
         self._require_hooks(compiled)
         if action == "submit":
             try:  # la définition (ou l'habillage de l'organisation) a pu changer depuis la saisie du brouillon : on ne fige pas ce qu'elle n'accepterait plus
-                compiled.validate_data(current.data, rules=await self._form_rules(ctx, compiled))
+                compiled.validate_data(current.data, rules=await self._form_rules(ctx, compiled), carried=Carried.beside(compiled.definition, current.data))
             except ValidationFailed as e:
                 raise ValidationFailed("Ce brouillon ne respecte plus la définition : corrigez-le avant de le soumettre", details=e.details) from None
         async with self._query(ctx) as q:

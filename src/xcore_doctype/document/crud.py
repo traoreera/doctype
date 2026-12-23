@@ -9,7 +9,7 @@ from typing import Any, Mapping
 
 
 from xcore_doctype.features.error_texts import localize_detail
-from xcore_doctype.core.builder import NO_RULES, CompiledDocType, FormRules
+from xcore_doctype.core.builder import CompiledDocType, FormRules, Carried, NO_RULES
 from xcore_doctype.security.context import RequestContext
 from xcore_doctype.core.errors import (
     AlreadyExists,
@@ -74,7 +74,10 @@ class _Crud:
         if name is None:
             name = self._requested_name(compiled, requested)
         facts = await self._facts(ctx, scope, None)
-        finalize = self._finalizer(compiled, scope, ctx.owner_id, facts)
+        # Un amendement et une restauration RECOPIENT : ce que la définition n'accepterait plus aujourd'hui n'empêche pas d'obtenir le
+        # brouillon, qui se corrige ensuite (son prochain enregistrement et sa soumission restent stricts).
+        source = copied if amended_from is not None else restoring["data"] if restoring is not None else None
+        finalize = self._finalizer(compiled, scope, ctx.owner_id, facts, carried=Carried(source) if source is not None else None)
         # Droits par champ : la SAISIE d'un client. Un amendement et une restauration recopient ce qui était enregistré (le serveur
         # copie, personne ne saisit) : les champs réservés y reviennent tels quels, sans que l'appelant les ait vus.
         access = EVERY_FIELD if amended_from is not None or restoring is not None else self._access(ctx, compiled)
@@ -219,7 +222,10 @@ class _Crud:
             return await self._update_virtual(ctx, compiled, write, current, data, version, source)
         self._require_hooks(compiled)
         compiled, rules = await self._tenant_view(ctx, compiled)
-        finalize = self._finalizer(compiled, write, current.owner, await self._facts(ctx, write, name), name)
+        # Soumis, ses champs figés ne se rejugent pas : personne ne peut plus les corriger, et les refuser bloquerait ce qui reste modifiable.
+        # Brouillon, tout se juge, sauf la clé d'un champ retiré depuis du type, qui reste où elle était (`Carried.beside`).
+        carried = Carried(current.data, frozenset(compiled.definition.editable_after_submit)) if after_submit else Carried.beside(compiled.definition, current.data)
+        finalize = self._finalizer(compiled, write, current.owner, await self._facts(ctx, write, name), name, carried)
         if after_submit:
             # Soumis, seuls ses champs `allow_on_submit` se changent encore : l'obligation de l'habillage ne vaut que pour eux. Un champ figé
             # qu'on a rendu obligatoire après la soumission ne se remplira plus, le document resterait sinon immodifiable.
