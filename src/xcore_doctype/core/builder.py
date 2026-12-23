@@ -327,7 +327,10 @@ class Carried:
         if name in self.editable or not _FIELDNAME_RE.fullmatch(name):
             return False
         new, before = payload.get(name), self.values.get(name)
-        return same_value(f, new, before, secret=f.fieldtype == "Password") if f is not None else new == before
+        if f is None:
+            # Une clé que personne n'avait enregistrée reste une faute, même vide : `{"custmer": null}` est une coquille, pas un champ retiré.
+            return name in self.values and new == before
+        return same_value(f, new, before, secret=f.fieldtype == "Password")
 
 
 def _top(error: Mapping[str, str]) -> str:
@@ -337,6 +340,10 @@ def _top(error: Mapping[str, str]) -> str:
 
 # Les modèles où certaines clés passent telles quelles (`Carried`), par modèle strict : construits au besoin (le cas est rare), oubliés avec lui.
 _RELAXED: "weakref.WeakKeyDictionary[type[BaseModel], dict[frozenset[str], type[BaseModel]]]" = weakref.WeakKeyDictionary()
+_ROWS: "weakref.WeakKeyDictionary[type[BaseModel], dict[str, type[BaseModel]]]" = weakref.WeakKeyDictionary()
+# Un modèle par ENSEMBLE de clés recopiées. L'ensemble vient de ce qu'un client renvoie : sans borne, chaque sous-ensemble des vieilles clés
+# d'un document laisserait un modèle en mémoire pour toujours (12 ms et quelques dizaines de Kio chacun sur une facture de 168 champs).
+MAX_RELAXED = 16
 
 
 @dataclass(frozen=True, slots=True)
@@ -502,10 +509,16 @@ class CompiledDocType:
 
     def _relaxed(self, raw: frozenset[str]) -> type[BaseModel]:
         """Le modèle du type où les clés `raw` passent telles quelles ; tout le reste se juge comme dans `self.model`."""
+        rows = _ROWS.get(self.model)
+        if rows is None:  # les modèles des lignes ne dépendent pas de `raw` : construits une fois (ils font plus de la moitié du coût)
+            rows = _ROWS[self.model] = {name: build_model(child) for name, child in self.children.items()}
         mine = _RELAXED.setdefault(self.model, {})
-        if raw not in mine:
-            mine[raw] = build_model(self.definition, {name: build_model(child) for name, child in self.children.items()}, raw)
-        return mine[raw]
+        found = mine.get(raw)
+        if found is None:
+            if len(mine) >= MAX_RELAXED:
+                del mine[next(iter(mine))]  # le plus ancien ; au pire on le reconstruit
+            found = mine[raw] = build_model(self.definition, rows, raw)
+        return found
 
     def rule_errors(self, clean: Mapping[str, Any], old: Mapping[str, Any] | None, rules: FormRules = NO_RULES) -> list[dict[str, str]]:
         """Ce que `validate_data` refuse APRÈS le schéma : conditions, obligations (du YAML et de l'organisation), champs figés, conditions des lignes.

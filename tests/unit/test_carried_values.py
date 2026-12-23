@@ -14,6 +14,7 @@ import pytest
 from sqlalchemy import select, update
 
 from tests.conftest import make_ctx
+from xcore_doctype.core import builder
 from xcore_doctype.core.errors import DoctypeError, ValidationFailed
 from xcore_doctype.core.registry import DocTypeRegistry
 from xcore_doctype.core.schema import parse_definition
@@ -134,7 +135,7 @@ async def test_nothing_new_and_invalid_enters_a_submitted_document(svc):
     with pytest.raises(ValidationFailed) as refused:  # un champ MODIFIABLE se juge comme toujours
         await send(site="pas une adresse")
     assert fields(refused) == [("site", "value_error")]
-    for changed in ({"mail": "autre@b.fr\n"}, {"mail": "bon@b.fr"}, {"kind": "Facturette"}, {"ancien": "y"}, {"lignes": [{"article": "Vis", "couleur": "rouge"}]}):
+    for changed in ({"mail": "autre@b.fr\n"}, {"mail": "bon@b.fr"}, {"kind": "Facturette"}, {"ancien": "y"}, {"inconnu": None}, {"lignes": [{"article": "Vis", "couleur": "rouge"}]}):
         with pytest.raises(ValidationFailed) as refused:  # une valeur CHANGÉE n'est plus une valeur recopiée
             await send(**changed)
         assert [f.split(".")[0] for f, _ in fields(refused)] == list(changed), changed
@@ -218,7 +219,8 @@ async def test_the_key_of_a_field_removed_since_stays_where_it_was(svc):
     saved = await svc.get(CTX, "Facture", draft["name"])
     assert saved["data"] == {**stored, "reste": 0}
     # Une clé que personne n'avait enregistrée, ou la même avec une autre valeur, reste une faute : `extra="forbid"` protège des coquilles.
-    for wrong in ({"mcf_inconnu": 1}, {"mcf_note": "changée"}, {"Mcf": 1}):
+    # … même vide : `{"custmer": null}` est une coquille, et l'accepter en silence la cacherait.
+    for wrong in ({"mcf_inconnu": 1}, {"mcf_inconnu": None}, {"mcf_note": "changée"}, {"Mcf": 1}):
         with pytest.raises(ValidationFailed) as refused:
             await svc.update(CTX, "Facture", draft["name"], {**saved["data"], **wrong}, saved["version"])
         assert fields(refused) == [(next(iter(wrong)), "extra_forbidden")]
@@ -228,3 +230,17 @@ async def test_the_key_of_a_field_removed_since_stays_where_it_was(svc):
     assert lighter["data"] == without
     # Et un brouillon qui la porte encore se soumet : ce n'est pas une saisie à corriger, le Desk ne la montre même pas.
     assert (await svc.submit(CTX, "Facture", lighter["name"], lighter["version"]))["data"]["mcf_note"] == "à garder"
+
+
+def test_the_models_built_for_carried_keys_stay_few(svc):
+    """Un modèle assoupli par ENSEMBLE de clés recopiées, et l'ensemble vient de ce qu'un client renvoie : sans borne, chaque sous-ensemble
+    des vieilles clés d'un document laisserait un modèle en mémoire pour toujours."""
+    compiled = svc._registry.get("Facture")
+    stored = {**VALID, **{f"vieux_{i}": i for i in range(8)}}
+    carried = builder.Carried.beside(compiled.definition, stored)
+    subsets = [{k: v for k, v in stored.items() if not k.startswith("vieux_") or (n >> int(k[6:])) & 1} for n in range(1, 60)]
+    for _ in range(2):  # deux tours : un ensemble oublié se reconstruit, et répond pareil
+        for payload in subsets:
+            assert compiled.validate_data(dict(payload), carried=carried) == payload
+            assert len(builder._RELAXED[compiled.model]) <= builder.MAX_RELAXED
+    assert len(builder._RELAXED[compiled.model]) == builder.MAX_RELAXED
