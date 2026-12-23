@@ -19,6 +19,8 @@ export interface InstanceBackup {
   last: { date: string; folder: string; size: number } | null
   copy: { to: string; ok: boolean; error?: string } | null
   failure: { date: string; error: string; tries: number } | null
+  /** À qui un échec s'écrit (`alert_email`), et pourquoi l'e-mail ne partirait pas. Absent ou `null` : personne n'est prévenu. */
+  alert?: { to: string[]; unavailable: string | null } | null
 }
 
 export class ApiClient extends AuthenticatedClient {

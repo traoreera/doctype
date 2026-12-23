@@ -266,6 +266,9 @@ onMounted(() => {
         <Message v-if="instance.copy && !instance.copy.ok" severity="error" size="small" data-testid="instance-backup-copy-failure">{{ t.backups.instance.copyFailed(instance.copy.error ?? '') }}</Message>
         <p v-else-if="instance.copy" class="desk-muted">{{ t.backups.instance.copied(instance.copy.to) }}</p>
         <Message v-else severity="warn" size="small" data-testid="instance-backup-same-disk">{{ t.backups.instance.sameDisk }}</Message>
+        <Message v-if="instance.alert?.unavailable" severity="warn" size="small" data-testid="instance-backup-alert-unavailable">{{ t.backups.instance.alertUnavailable(instance.alert.to.join(', '), instance.alert.unavailable) }}</Message>
+        <p v-else-if="instance.alert" class="desk-muted" data-testid="instance-backup-alert">{{ t.backups.instance.alertTo(instance.alert.to.join(', ')) }}</p>
+        <p v-else class="desk-muted" data-testid="instance-backup-no-alert">{{ t.backups.instance.noAlert }}</p>
         <p class="desk-muted">{{ t.backups.instance.folder(instance.folder) }}</p>
       </template>
     </section>

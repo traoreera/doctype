@@ -55,7 +55,8 @@ xcore-doctype upgrade ./app      # serveur arrêté
 `upgrade` sauvegarde toute l'instance dans `sauvegardes/<date>/`, repose les plugins du paquet, ajoute à vos manifestes ce que la version demande
 (vos valeurs et vos commentaires restent), puis vérifie. Si quelque chose ne va pas : `xcore-doctype rollback sauvegardes/<date> --yes`.
 `xcore-doctype backup ./app` fait la sauvegarde seule. Le serveur en fait aussi une chaque nuit (`doctype.nightly_backup`) : son état se lit dans
-« Sauvegardes ». Elle contient vos comptes et vos secrets. Réglez `copy_to` vers un autre disque, sinon une panne emporte tout.
+« Sauvegardes ». Elle contient vos comptes et vos secrets. Réglez `copy_to` vers un autre disque, sinon une panne emporte tout, et
+`alert_email` pour recevoir un e-mail la nuit où elle échoue.
 Le détail : `process/mise-a-jour.md`.
 
 ### 1.3 `integration.yaml` (l'hôte xcore)

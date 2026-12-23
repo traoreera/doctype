@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import socket
 import shutil
 import sqlite3
 import time
@@ -23,6 +24,7 @@ from tests.unit.test_instance import instance  # noqa: F401 - la même instance 
 from xcore_doctype import cli
 from xcore_doctype.core.errors import ConfigurationError
 from xcore_doctype.features.instance import nightly, snapshot
+from xcore_doctype.features.translations import Translations
 from xcore_doctype.features.instance.nightly import Nightly, NightlySettings
 from xcore_doctype.features.translations import Translations
 
@@ -183,8 +185,205 @@ async def test_the_server_makes_it_after_its_start_and_stops_with_it(instance, c
     assert n._task.done()
 
 
+# ── Prévenir quand elle échoue ────────────────────────────────
+OPS = ("ops@exemple.fr", "dsi@exemple.fr")
+
+
+class Post:
+    """Le facteur : ce qu'il a porté, et la raison pour laquelle il ne porterait rien."""
+
+    def __init__(self, unavailable=None, breaks=False):
+        self.unavailable, self.breaks, self.sent = unavailable, breaks, []
+
+    async def send(self, to, subject, body):
+        if self.breaks:
+            raise RuntimeError("le serveur d'e-mail ne répond pas")
+        self.sent.append((to, subject, body))
+        return True
+
+
+class Journal:
+    def __init__(self):
+        self.errors = []
+
+    def error(self, text, **fields):
+        self.errors.append((text, fields))
+
+    def info(self, *a, **k): ...
+
+
+def watched(root, clock, post, to=OPS, say=None, **settings):
+    return Nightly(root, NightlySettings(alert_email=to, **settings), clock=clock, mailer=post, logger=Journal(), say=say)
+
+
+def full_disk(monkeypatch, error="disque plein"):
+    monkeypatch.setattr(snapshot, "take", lambda *a, **k: (_ for _ in ()).throw(OSError(error)))
+
+
+async def a_night(n, clock, post) -> list[int]:
+    """Une nuit d'essais, heure par heure : combien d'e-mails sont partis après chacun."""
+    seen = []
+    for _ in range(20):
+        if n.due():
+            n.make()
+            await n.tell()
+            seen.append(len(post.sent))
+        clock.wait(hours=1)
+    return seen
+
+
+async def test_a_night_given_up_is_written_once_to_each_address(instance, clock, monkeypatch):  # noqa: F811
+    post = Post()
+    n = watched(instance, clock, post)
+    assert n.make() and not await n.tell() and post.sent == []  # une nuit qui se passe bien n'écrit à personne
+    good = n.state()["folder"]
+    take = snapshot.take
+    clock.wait(days=1)
+    full_disk(monkeypatch)
+    # Pas au premier échec, qui se rattrape souvent seul à l'essai suivant : quand la nuit est abandonnée. Et une seule fois.
+    assert await a_night(n, clock, post) == [0] * (nightly.MAX_TRIES - 1) + [len(OPS)]
+    assert [to for to, _, _ in post.sent] == list(OPS)
+    to, subject, body = post.sent[0]
+    assert subject == "Sauvegarde de nuit échouée"
+    for said in ("disque plein", f"{nightly.MAX_TRIES} essais", str(n.home), good, str(instance.resolve()), "02:30"):
+        assert said in body, said  # l'erreur, où, et la dernière bonne : de quoi agir sans ouvrir le serveur
+    shown = n.summary()["alert"]
+    assert (shown["to"], shown["unavailable"]) == (list(OPS), None)
+    assert {k: shown["last"][k] for k in ("what", "sent", "wanted")} == {"what": "backup", "sent": 2, "wanted": 2}
+    # La nuit suivante échoue encore : on l'écrit de nouveau. Puis elle réussit : plus rien.
+    assert (await a_night(n, clock, post))[-1] == 2 * len(OPS)
+    monkeypatch.setattr(snapshot, "take", take)
+    assert (await a_night(n, clock, post)) == [2 * len(OPS)] and n.summary()["failure"] is None
+
+
+async def test_a_failure_caught_up_at_the_next_try_writes_to_nobody(instance, clock, monkeypatch):  # noqa: F811
+    post = Post()
+    n = watched(instance, clock, post)
+    take = snapshot.take
+    full_disk(monkeypatch)
+    assert not n.make() and not await n.tell()
+    monkeypatch.setattr(snapshot, "take", take)
+    assert await a_night(n, clock, post) == [0] and n.state()["folder"]
+
+
+async def test_a_full_disk_that_cannot_even_keep_the_state_is_still_written_about(instance, clock, monkeypatch):  # noqa: F811
+    """La panne la plus courante : le disque est plein, donc l'état de l'échec ne s'écrit pas non plus. Sans mémoire, le compte des essais
+    repartait de un à chaque fois : des essais sans fin, et jamais d'e-mail."""
+    post = Post()
+    n = watched(instance, clock, post)
+    full_disk(monkeypatch, "No space left on device")
+    monkeypatch.setattr(Nightly, "_write", lambda self, state: (_ for _ in ()).throw(OSError(28, "No space left on device")))
+    seen = await a_night(n, clock, post)
+    assert seen == [0] * (nightly.MAX_TRIES - 1) + [len(OPS)]  # cinq essais, pas vingt ; et l'e-mail part
+    assert "No space left on device" in post.sent[0][2] and n.summary()["failure"]["tries"] == nightly.MAX_TRIES
+
+
+async def test_a_backup_made_but_not_copied_elsewhere_is_written_about(instance, clock):  # noqa: F811
+    post = Post()
+    n = watched(instance, clock, post, copy_to="disque-absent")
+    assert n.make() and await n.tell()  # elle est faite : mais sur le seul disque qu'on voulait doubler
+    [(_, subject, body), _] = post.sent
+    assert subject == "Sauvegarde de nuit non recopiée" and "disque-absent" in body and n.state()["folder"] in body
+    assert not await n.tell() and len(post.sent) == 2  # une fois par nuit
+    clock.wait(days=1)
+    assert n.make() and await n.tell() and len(post.sent) == 4  # et chaque nuit tant que ça dure
+
+
+async def test_the_letter_is_written_in_the_language_of_the_installation(instance, clock, monkeypatch):  # noqa: F811
+    """La nuit, personne ne lit : pas de langue de requête. C'est `doctype.language` qui parle, par le catalogue du moteur."""
+    catalog = Translations()
+    catalog.load_dir("xcore-doctype", Path(nightly.__file__).resolve().parents[2] / "translations")
+    post = Post()
+    n = watched(instance, clock, post, to=("ops@example.com",), say=lambda text: catalog.error("en", text), copy_to="disque-absent")
+    assert n.make() and await n.tell()
+    good = n.state()["folder"]
+    clock.wait(days=1)
+    full_disk(monkeypatch)
+    await a_night(n, clock, post)
+    [(_, copy_subject, copy_body), (_, subject, body)] = post.sent
+    assert copy_subject == "Nightly backup not copied elsewhere" and subject == "Nightly backup failed"
+    assert body.splitlines() == [
+        f"The nightly backup of this installation could not be made, after {nightly.MAX_TRIES} tries.",
+        "",
+        "Error: disque plein",
+        f"Installation: {instance.resolve()} on {socket.gethostname()}",
+        f"Backup folder: {n.home}",
+        f"Last successful backup: 2026-12-23 03:00 ({good})",
+        "",
+        "The server keeps running. The next try will be at 02:30.",
+    ]
+    lines = copy_body.splitlines()
+    assert lines[0].startswith("Tonight's backup is made, but it could not be copied to ") and lines[0].endswith("disque-absent.")
+    assert lines[2].startswith("Error: ") and "was not found: is the disk unplugged" in lines[2]  # la raison, elle aussi, dans la langue
+    assert lines[4] == f"Backup made: 2026-12-23 03:00 ({good})" and lines[-1].startswith("As long as the copy fails")
+    french = ("La sauvegarde", "Erreur", "Installation :", "Dossier", "Dernière", "Sauvegarde faite", "Le serveur", "Tant que")
+    assert not any(line.startswith(french) for line in (*lines, *body.splitlines()))  # (un chemin, lui, est une donnée : il reste tel quel)
+
+
+async def test_before_any_backup_the_letter_says_there_is_none(instance, clock, monkeypatch):  # noqa: F811
+    post = Post()
+    n = watched(instance, clock, post)
+    full_disk(monkeypatch)
+    await a_night(n, clock, post)
+    assert "Dernière sauvegarde réussie : aucune" in post.sent[0][2].splitlines()
+
+
+@pytest.mark.parametrize(("post", "reason"), [(None, nightly.NO_MAILER), (Post("Aucun serveur d'e-mail (SMTP) n'est configuré"), "Aucun serveur d'e-mail (SMTP) n'est configuré")])
+async def test_an_alert_that_cannot_leave_says_so_on_screen_before_the_night_it_is_needed(instance, clock, monkeypatch, post, reason):  # noqa: F811
+    n = watched(instance, clock, post)
+    assert n.summary()["alert"] == {"to": list(OPS), "unavailable": reason, "last": None}  # dit AVANT la panne
+    full_disk(monkeypatch)
+    await a_night(n, clock, post or Post())
+    assert (post is None or post.sent == []) and n.summary()["alert"]["last"]["sent"] == 0
+    [(text, fields)] = [e for e in n._log.errors if e[0] == "instance backup alert not sent"]
+    assert fields["reason"] == reason and (fields["sent"], fields["wanted"]) == (0, 2)
+
+
+async def test_a_postman_that_breaks_never_stops_the_night(instance, clock, monkeypatch):  # noqa: F811
+    post = Post(breaks=True)
+    n = watched(instance, clock, post)
+    full_disk(monkeypatch)
+    await a_night(n, clock, post)  # ne lève pas
+    assert n.summary()["alert"]["last"]["sent"] == 0 and n.summary()["failure"]["tries"] == nightly.MAX_TRIES
+    assert [f["reason"] for t, f in n._log.errors if t == "instance backup alert not sent"] == ["le serveur d'e-mail ne répond pas"]
+
+
+async def test_without_an_address_nobody_is_written_to(instance, clock, monkeypatch):  # noqa: F811
+    post = Post()
+    n = watched(instance, clock, post, to=())
+    full_disk(monkeypatch)
+    await a_night(n, clock, post)
+    assert post.sent == [] and n.summary()["alert"] is None and n.summary()["failure"]["tries"] == nightly.MAX_TRIES
+
+
+async def test_the_server_itself_writes_when_its_night_fails(instance, clock, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(nightly, "CALM", 0.01)
+    monkeypatch.setattr(nightly, "MAX_TRIES", 1)
+    full_disk(monkeypatch)
+    post = Post()
+    n = watched(instance, clock, post)
+    n.start()
+    for _ in range(200):
+        await asyncio.sleep(0.02)
+        if post.sent:
+            break
+    await n.close()
+    assert [to for to, _, _ in post.sent] == list(OPS)
+
+
+@pytest.mark.parametrize(("raw", "kept"), [("ops@exemple.fr", ("ops@exemple.fr",)), (["a@b.fr", "c@d.io", "a@b.fr"], ("a@b.fr", "c@d.io")), (None, ()), ([], ())])
+def test_the_alert_goes_to_one_address_or_a_few(raw, kept):
+    assert NightlySettings.read({"alert_email": raw}).alert_email == kept
+
+
+WRONG_ADDRESSES = ["pas une adresse", "a@b", "a@b.fr\nBcc: x@y.fr", "a@b.fr, c@d.io", "Ops <a@b.fr>", 3, ["a@b.fr", 3], [f"a{i}@b.fr" for i in range(6)], {"to": "a@b.fr"}]
+
+
 # ── Le réglage ────────────────────────────────────────────────
-@pytest.mark.parametrize("raw", ["02:30", {"at": "25:00"}, {"at": 150}, {"keep": 0}, {"keep": True}, {"heure": "02:30"}, {"copy_to": 3}])
+@pytest.mark.parametrize(
+    "raw",
+    ["02:30", {"at": "25:00"}, {"at": 150}, {"keep": 0}, {"keep": True}, {"heure": "02:30"}, {"copy_to": 3}, *({"alert_email": a} for a in WRONG_ADDRESSES)],
+)
 def test_a_wrong_setting_stops_the_start(raw):
     with pytest.raises(ConfigurationError):
         NightlySettings.read(raw)

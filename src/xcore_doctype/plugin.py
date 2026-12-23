@@ -365,7 +365,11 @@ class Plugin(_MetaActions, _DocActions, _TagActions, _ShareActions, _ViewActions
         self.index_keeper.request()
         nightly = NightlySettings.read(block.get("nightly_backup"))
         if nightly is not None:  # l'instance entière, chaque nuit (features/instance/nightly.py)
-            self.nightly = Nightly(Path.cwd(), nightly, timezone=_timezone(block.get("timezone", "UTC")), logger=self.logger)
+            self.nightly = Nightly(
+                Path.cwd(), nightly, timezone=_timezone(block.get("timezone", "UTC")), logger=self.logger, mailer=self._alert_mailer(nightly),
+                # La nuit, personne ne lit : l'alerte s'écrit dans la langue de l'installation (`doctype.language`).
+                say=lambda text: self.documents.translations.error(self.documents.default_language, text),
+            )
             self.nightly.start()
         # ...et y apportent leurs propres DocTypes (module == leur nom, voir registry.DocTypeChannel).
         self.ctx.services[REGISTRY_SERVICE] = DocTypeChannel(
@@ -480,6 +484,20 @@ class Plugin(_MetaActions, _DocActions, _TagActions, _ShareActions, _ViewActions
             return bool(registry is not None and registry.has(XPULSE))
         except Exception:  # noqa: BLE001 - un registre illisible : pas de temps réel annoncé, le Desk relit comme avant
             return False
+
+    def _alert_mailer(self, nightly: NightlySettings) -> ExtensionMailer | None:
+        """Le facteur de l'alerte de sauvegarde : l'extension `ext.email` de l'hôte. Il ne dépend PAS de `doctype.notifications.email`, qui
+        coupe les e-mails des règles d'une organisation : prévenir l'opérateur que ses sauvegardes échouent est une autre affaire."""
+        if not nightly.alert_email:
+            return None
+        try:
+            service = self.get_service("ext.email")
+        except Exception:  # noqa: BLE001 - pas d'extension : l'écran des sauvegardes le dit, à côté de l'adresse
+            service = None
+        if service is None or not callable(getattr(service, "send", None)):
+            self.logger.warning("instance backup alerts will not be sent: no ext.email extension", to=list(nightly.alert_email))
+            return None
+        return ExtensionMailer(service, logger=self.logger)
 
     def _nightly_summary(self) -> dict[str, Any] | None:
         return self.nightly.summary() if self.nightly is not None else None

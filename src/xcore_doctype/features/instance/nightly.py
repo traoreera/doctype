@@ -15,11 +15,12 @@ import json
 import os
 import re
 import shutil
+import socket
 import time
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta, tzinfo
 from pathlib import Path
-from typing import Any, Callable, Mapping
+from typing import Any, Callable, Mapping, Protocol
 
 from xcore_doctype.core.errors import ConfigurationError
 
@@ -27,11 +28,24 @@ from . import snapshot
 from .findings import load_yaml
 
 STATE = "etat.json"
+NO_MAILER = "Ce serveur n'a pas d'extension d'e-mail"
 CALM = 120.0  # secondes après le démarrage : ne pas s'ajouter à ce que les plugins font en arrivant
 LOOK = 900.0  # on relit l'heure au plus tard tous les quarts d'heure : une machine mise en veille ne compte pas le temps qui passe
 AGAIN = 3600.0
 MAX_TRIES = 5  # essais par jour : un disque plein ne se vide pas parce qu'on insiste
 STALE = 2 * 3600.0
+MAX_ALERT_ADDRESSES = 5
+# Une adresse sans rien qui casse un en-tête : ni espace, ni retour à la ligne, ni virgule (une seule adresse par entrée).
+_ADDRESS = re.compile(r"[^\s@,;<>\"]+@[^\s@,;<>\"]+\.[^\s@,;<>\"]+")
+
+
+class Mailer(Protocol):
+    """Ce qu'il faut pour prévenir : le facteur des règles de notification (`notification_rules.ExtensionMailer`)."""
+
+    @property
+    def unavailable(self) -> str | None: ...
+
+    async def send(self, to: str, subject: str, body: str) -> bool: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,6 +54,7 @@ class NightlySettings:
     keep: int = 7
     to: str | None = None
     copy_to: str | None = None
+    alert_email: tuple[str, ...] = ()
 
     @classmethod
     def read(cls, raw: Any) -> NightlySettings | None:
@@ -48,9 +63,17 @@ class NightlySettings:
             return None
         if raw is True:
             return cls()
-        if not isinstance(raw, Mapping) or set(raw) - {"at", "keep", "to", "copy_to"}:
-            raise ConfigurationError("doctype.nightly_backup : attendu { at: \"02:30\", keep: 7, to: dossier, copy_to: autre dossier }")
-        found = cls(**raw)
+        if not isinstance(raw, Mapping) or set(raw) - {"at", "keep", "to", "copy_to", "alert_email"}:
+            raise ConfigurationError(
+                "doctype.nightly_backup : attendu { at: \"02:30\", keep: 7, to: dossier, copy_to: autre dossier, alert_email: adresse }"
+            )
+        alert = raw.get("alert_email")
+        alert = [alert] if isinstance(alert, str) else [] if alert is None else alert
+        if not isinstance(alert, list) or len(alert) > MAX_ALERT_ADDRESSES or not all(isinstance(a, str) and _ADDRESS.fullmatch(a) for a in alert):
+            raise ConfigurationError(
+                f"doctype.nightly_backup.alert_email doit être une adresse e-mail, ou une liste d'au plus {MAX_ALERT_ADDRESSES} adresses"
+            )
+        found = cls(**{**raw, "alert_email": tuple(dict.fromkeys(alert))})
         if not isinstance(found.at, str) or not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", found.at):
             raise ConfigurationError("doctype.nightly_backup.at doit être une heure entre guillemets, comme \"02:30\"")
         if not isinstance(found.keep, int) or isinstance(found.keep, bool) or found.keep < 1:
@@ -62,8 +85,13 @@ class NightlySettings:
 
 class Nightly:
     def __init__(self, root: Path, settings: NightlySettings, *, timezone: tzinfo = UTC, logger: Any = None,
-                 clock: Callable[[], datetime] | None = None) -> None:  # fmt: skip
+                 clock: Callable[[], datetime] | None = None, mailer: Mailer | None = None,
+                 say: Callable[[str], str] | None = None) -> None:  # fmt: skip
         self._root, self._settings, self._tz, self._log = root.resolve(), settings, timezone, logger
+        self._mailer = mailer
+        self._say = say or (lambda text: text)
+        self._news: dict[str, Any] | None = None  # ce que CE processus vient de constater et doit dire (un seul fait la sauvegarde)
+        self._unwritten: dict[str, Any] | None = None  # l'échec que le disque n'a pas pu retenir : un disque plein n'écrit pas non plus l'état
         self._clock = clock or (lambda: datetime.now(UTC))
         self.home = (self._root / (settings.to or snapshot.SNAPSHOTS)).resolve()
         self._task: asyncio.Task[None] | None = None
@@ -83,6 +111,7 @@ class Nightly:
             wait = min(LOOK, max(1.0, (self.next() - self._clock()).total_seconds()))
             if self.due():
                 await asyncio.to_thread(self.make)
+                await self.tell()
             await asyncio.sleep(wait)
 
     # ── L'heure ──────────────────────────────────────────────
@@ -131,6 +160,8 @@ class Nightly:
             dest, _ = snapshot.take(plugins, config, self.home, why="nightly")
             state = {"period": period, "date": self._now(), "folder": dest.name, "size": snapshot.size_of(dest), "failure": None, "copy": self._copy(dest)}
             self._write(state)
+            if state["copy"] and not state["copy"]["ok"]:  # elle existe, mais sur le seul disque qu'on voulait doubler : ça se dit aussi
+                self._news = {"what": "copy", "period": period, "error": state["copy"]["error"], "to": state["copy"]["to"]}
             self._prune(self.home)
             if self._log is not None:
                 self._log.info("instance backup done", folder=str(dest), size=state["size"], copy=state["copy"])
@@ -186,8 +217,14 @@ class Nightly:
         try:
             found = json.loads((self.home / STATE).read_text(encoding="utf-8"))
         except (OSError, ValueError):
-            return {}
-        return found if isinstance(found, dict) else {}
+            found = {}
+        found = found if isinstance(found, dict) else {}
+        kept = self._unwritten
+        if kept is not None and found.get("period") != kept["period"]:
+            # L'échec de cette nuit n'a pas pu s'écrire (disque plein, dossier parti) : ce processus s'en souvient, sinon il réessaierait sans
+            # fin et ne préviendrait jamais, puisque le compte des essais repartirait de un à chaque fois.
+            found = {**found, "failure": kept}
+        return found
 
     def summary(self) -> dict[str, Any]:
         """Ce que l'écran montre à l'administrateur de la plateforme."""
@@ -195,8 +232,76 @@ class Nightly:
         return {
             "at": self._settings.at, "keep": self._settings.keep, "folder": str(self.home), "next": self.next().isoformat(),
             "last": {k: state[k] for k in ("date", "folder", "size")} if state.get("date") else None,
-            "copy": state.get("copy"), "failure": state.get("failure"),
+            "copy": state.get("copy"), "failure": state.get("failure"), "alert": self._alert_summary(state),
         }
+
+    # ── Prévenir ─────────────────────────────────────────────
+    def _alert_summary(self, state: Mapping[str, Any]) -> dict[str, Any] | None:
+        """À qui l'échec s'écrit, et pourquoi il ne s'écrirait pas. `None` : personne n'est prévenu (le réglage manque)."""
+        if not self._settings.alert_email:
+            return None
+        return {"to": list(self._settings.alert_email), "unavailable": self._cannot_mail(), "last": state.get("alert")}
+
+    def _cannot_mail(self) -> str | None:
+        return NO_MAILER if self._mailer is None else self._mailer.unavailable
+
+    async def tell(self) -> bool:
+        """Écrit aux adresses de `alert_email` ce que `make` vient de constater : une sauvegarde abandonnée pour cette nuit, ou faite mais
+        pas recopiée ailleurs. Une fois par nuit et par constat. Ne lève jamais : un e-mail qui ne part pas se lit dans le journal et à l'écran."""
+        news, self._news = self._news, None
+        if news is None or not self._settings.alert_email:
+            return False
+        sent = 0
+        why = self._cannot_mail()
+        if why is None:
+            assert self._mailer is not None
+            subject, body = self._letter(news)
+            for to in self._settings.alert_email:
+                try:
+                    sent += bool(await self._mailer.send(to, subject, body))
+                except Exception as error:  # noqa: BLE001 - un facteur qui lève n'arrête pas la boucle de nuit
+                    why = str(error) or type(error).__name__
+        if self._log is not None and sent < len(self._settings.alert_email):
+            self._log.error("instance backup alert not sent", what=news["what"], sent=sent, wanted=len(self._settings.alert_email), reason=why)
+        try:
+            state = self.state()
+            state["alert"] = {"period": news["period"], "date": self._now(), "what": news["what"], "sent": sent, "wanted": len(self._settings.alert_email)}
+            await asyncio.to_thread(self._write, state)
+        except OSError:
+            pass  # le disque qui a fait échouer la sauvegarde ne retient pas non plus cette ligne : l'e-mail, lui, est parti
+        return sent > 0
+
+    def _letter(self, news: Mapping[str, Any]) -> tuple[str, str]:
+        """L'objet et le texte. UNE phrase par ligne, écrite en français : la nuit, personne ne lit, donc la langue est celle de
+        l'installation (`doctype.language`), et le catalogue des messages traduit ligne par ligne (`error_texts`)."""
+        state = self.state()
+        where = f"Installation : {self._root} sur {socket.gethostname()}"
+        # La date s'écrit sans mot (« à », « at ») : c'est une donnée, le catalogue ne la traduit pas.
+        made = f"{datetime.fromisoformat(state['date']).astimezone(self._tz):%Y-%m-%d %H:%M} ({state['folder']})" if state.get("date") else None
+        if news["what"] == "copy":
+            subject = "Sauvegarde de nuit non recopiée"
+            lines = [
+                f"La sauvegarde de cette nuit est faite, mais elle n'a pas pu être recopiée dans {news['to']}.",
+                "",
+                f"Erreur : {news['error']}",
+                where,
+                f"Sauvegarde faite : {made}",
+                "",
+                "Tant que la recopie échoue, la sauvegarde n'existe que sur le disque du serveur : s'il tombe en panne, elle part avec lui.",
+            ]
+        else:
+            subject = "Sauvegarde de nuit échouée"
+            lines = [
+                f"La sauvegarde de nuit de cette installation n'a pas pu se faire, après {news['tries']} essais.",
+                "",
+                f"Erreur : {news['error']}",
+                where,
+                f"Dossier des sauvegardes : {self.home}",
+                f"Dernière sauvegarde réussie : {made}" if made else "Dernière sauvegarde réussie : aucune",
+                "",
+                f"Le serveur continue de fonctionner. Le prochain essai aura lieu à {self._settings.at}.",
+            ]
+        return self._say(subject), "\n".join(self._say(line) if line else "" for line in lines) + "\n"
 
     def _failed(self, period: str, error: Exception) -> None:
         state = self.state()
@@ -205,15 +310,18 @@ class Nightly:
         state["failure"] = {"period": period, "date": self._now(), "error": str(error) or type(error).__name__, "tries": tries}
         if self._log is not None:
             self._log.error("instance backup failed", folder=str(self.home), error=repr(error))
+        if tries == MAX_TRIES:  # on n'écrit qu'une fois la nuit abandonnée : un premier échec se rattrape souvent tout seul à l'essai suivant
+            self._news = {"what": "backup", "period": period, "error": state["failure"]["error"], "tries": tries}
         try:
             self._write(state)
         except OSError:
-            pass  # le dossier même est inaccessible : le journal l'a dit
+            self._unwritten = state["failure"]  # le dossier même est inaccessible : le journal l'a dit, et ce processus s'en souvient
 
     def _write(self, state: dict[str, Any]) -> None:
         beside = self.home / f"{STATE}.nouveau"
         beside.write_text(json.dumps(state, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
         beside.replace(self.home / STATE)
+        self._unwritten = None
 
     def _now(self) -> str:
         return self._clock().astimezone(UTC).isoformat(timespec="seconds")

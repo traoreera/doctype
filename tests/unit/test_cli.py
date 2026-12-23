@@ -104,7 +104,7 @@ class TestInstall:
         manifest = root / "app" / "xcore-doctype" / "plugin.yaml"
         laid, shipped = manifest.read_text().splitlines(), (plugin_dir() / "plugin.yaml").read_text().splitlines()  # tenancy active : le paquet tel quel…
         assert [(a, b) for a, b in zip(laid, shipped, strict=True) if a != b] == [  # …et la sauvegarde de nuit, que le dépôt garde en commentaire
-            ('  nightly_backup: { at: "02:30", keep: 7 }', '  # nightly_backup: { at: "02:30", keep: 7, copy_to: /mnt/sauvegarde }')]
+            ('  nightly_backup: { at: "02:30", keep: 7 }', '  # nightly_backup: { at: "02:30", keep: 7, copy_to: /mnt/sauvegarde, alert_email: ops@exemple.fr }')]
         assert (root / "app" / "xcore-doctype" / "src" / "main.py").read_text() == (plugin_dir() / "src" / "main.py").read_text()
         assert not errors(findings)
 
