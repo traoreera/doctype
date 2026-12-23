@@ -223,6 +223,36 @@ try {
     assert(kept.data.customer_name !== 'Saisie en cours', 'rien n’a été enregistré sans le demander')
   })
 
+  await r.step('partir pendant un enregistrement que le serveur refuse : on reste devant le refus, la saisie intacte', async () => {
+    const here = `${cfg.desk}#/app/Customer/${encodeURIComponent(docName)}`
+    await page.goto(here)
+    await page.getByTestId('form-title').waitFor()
+    await page.waitForFunction(() => document.querySelector('[data-field="customer_name"] input')?.value)
+    // Quelqu'un d'autre modifie la fiche : l'enregistrement d'ici sera refusé. Et le serveur met une seconde à le dire, le temps de partir.
+    const current = (await api(cfg, 'GET', `/doc/Customer/${encodeURIComponent(docName)}`)).json
+    const bump = await api(cfg, 'PUT', `/doc/Customer/${encodeURIComponent(docName)}`, { version: current.version, data: { ...current.data, credit_limit: 20000 } })
+    assert(bump.status === 200, `préparation: ${bump.status}`)
+    const slowly = async (route) => {
+      if (route.request().method() === 'PUT') await new Promise((done) => setTimeout(done, 1000))
+      await route.continue()
+    }
+    await page.route('**/doc/Customer/**', slowly)
+    try {
+      const approver = field('approver').locator('input')
+      await approver.fill('Saisie pendant l’envoi')
+      await page.getByTestId('save').click()
+      await page.evaluate(() => { location.hash = '#/app/Customer' }) // il part avant la réponse
+      // Avant : il était déjà sur la liste, avec un message d'erreur pour toute trace de sa saisie.
+      await page.getByText('Document modifié ailleurs').waitFor()
+      await page.waitForFunction((h) => location.href === h, here).catch(() => { throw new Error(`l’adresse est ${page.url()}, attendue ${here}`) })
+      assert((await approver.inputValue()) === 'Saisie pendant l’envoi', 'la saisie est intacte')
+    } finally {
+      await page.unroute('**/doc/Customer/**', slowly)
+    }
+    await page.getByRole('button', { name: 'Recharger' }).click()
+    await page.waitForFunction(() => document.querySelector('[data-field="credit_limit"] input')?.value === '20000')
+  }, page)
+
   await r.step('conflit de version : proposer de recharger', async () => {
     await page.goto(`${cfg.desk}#/app/Customer/${encodeURIComponent(docName)}`)
     await page.getByTestId('form-title').waitFor()
