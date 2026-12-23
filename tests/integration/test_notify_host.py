@@ -23,7 +23,7 @@ from tests.integration.test_xauth_real import PLUGINS, RITA as RITA_ACCOUNT, add
 from tests.support import XAUTH_DIR
 
 XPULSE = {"xpulse": PLATFORM["xpulse"]}
-needs_xauth = pytest.mark.skipif(not XAUTH_DIR.is_dir(), reason="le vrai xauth (app/auth) est absent de ce poste")
+needs_xauth = pytest.mark.skipif(not XAUTH_DIR.is_dir(), reason="le vrai xauth (app/auth, ou le sous-module vendor/auth) est absent de ce poste")
 
 
 def system_plugin() -> dict:

@@ -14,7 +14,7 @@ import type { FormState } from './useFormState'
 
 /** Enregistrer : créer ou modifier, et ce que chaque refus du serveur demande à l'utilisateur. `onSaved` : un document existant vient d'être modifié. */
 export function useFormSave(page: FormState, { states, writable }: FormRights, { revealFirstError, showRefusal }: FormErrors, { askReload }: FormLoading, onSaved: (rec: DocRecord) => void) {
-  const { meta, record, values, saving, banner, errors, unfinished, newName, isNew, init, anchor, follow } = page
+  const { meta, record, values, saving, banner, errors, unfinished, newName, isNew, departing, init, anchor, follow } = page
   const { api, license } = useServices()
   const host = useHost()
   const confirm = useConfirm()
@@ -51,7 +51,8 @@ export function useFormSave(page: FormState, { states, writable }: FormRights, {
         refreshProfile(target.doctype)
         if (!here()) return // enregistré, mais l'utilisateur est déjà ailleurs : on ne l'y suit pas
         init(m, rec, undefined, true)
-        await follow(rec.name)
+        // Il est en train de partir, et sa navigation n'attendait que cette réponse : le suivre vers la fiche créée l'y ramènerait.
+        if (!departing.value) await follow(rec.name)
       } else {
         const rec = await api.update(target.doctype, current!.name, current!.version, data)
         notify.success(t.form.savedToast)

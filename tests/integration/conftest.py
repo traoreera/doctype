@@ -369,7 +369,7 @@ async def boot_host(
     (clés JWT et compte administrateur jetables ; voir `XAUTH_ADMIN`) : les jetons viennent de `POST /app/auth/login`. Le vrai xauth
     (`app/auth`) n'est PAS dans le dépôt : sans lui sur le poste, `xauth=True` saute avec cette raison."""
     if xauth and not XAUTH_DIR.is_dir():
-        pytest.skip("le vrai xauth (app/auth) est absent de ce poste : test sans objet")
+        pytest.skip("le vrai xauth (app/auth, ou le sous-module vendor/auth) est absent de ce poste : test sans objet")
     root = tmp_path / "host"
     (root / "app").mkdir(parents=True)
     doctypes = root / "doctypes"

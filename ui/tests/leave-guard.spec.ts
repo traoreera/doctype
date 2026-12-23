@@ -6,7 +6,8 @@ import ToastService from 'primevue/toastservice'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { computed, defineComponent, h, ref } from 'vue'
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
-import { useLeaveGuard } from '@/composables/useLeaveGuard'
+import { SEND_PATIENCE, useLeaveGuard } from '@/composables/useLeaveGuard'
+import { ApiError } from '@/lib/api'
 import { SERVICES } from '@/lib/services'
 import type { DocRecord } from '@/lib/types'
 import FormView from '@/views/FormView.vue'
@@ -151,6 +152,66 @@ describe('une fiche en cours de saisie', () => {
     done(rec('Customer', 'a', { customer_name: 'Neuf' }, 2))
     await flushPromises()
     expect(closing()).toBe(false)
+  })
+
+  describe('partir pendant l’envoi', () => {
+    /** Une fiche dont l’enregistrement est en vol : `settle` le fait répondre. */
+    async function sending(at: string, call: 'update' | 'create') {
+      let settle!: { ok: (r: DocRecord) => void; refuse: (e: unknown) => void }
+      const pending = vi.fn(() => new Promise<DocRecord>((ok, refuse) => (settle = { ok, refuse })))
+      const f = await setup(at, { [call]: pending })
+      await f.input().setValue('En cours')
+      await wrapper!.find('[data-testid="save"]').trigger('click')
+      await flushPromises()
+      expect(pending).toHaveBeenCalledTimes(1)
+      return { ...f, settle: () => settle }
+    }
+
+    it('la navigation attend la réponse : acceptée, on part sans question', async () => {
+      const f = await sending('/app/Customer/a', 'update')
+      await f.go('/app/Customer')
+      expect([f.here(), asked.length]).toEqual(['/app/Customer/a', 0]) // ni partie, ni question : elle attend
+      f.settle().ok(rec('Customer', 'a', { customer_name: 'En cours' }, 2))
+      await flushPromises()
+      expect([f.here(), asked.length]).toEqual(['/app/Customer', 0])
+    })
+
+    it('refusée, on reste devant le refus, la saisie intacte', async () => {
+      const f = await sending('/app/Customer/a', 'update')
+      await f.go('/app/Customer/b')
+      f.settle().refuse(new ApiError(422, 'validation_failed', 'Données invalides', [{ field: 'customer_name', message: 'Trop long', type: 'value_error' }]))
+      await flushPromises()
+      // Avant : on était déjà sur l’autre fiche, avec un message d’erreur pour toute trace de ce qu’on avait tapé.
+      expect([f.here(), f.typed(), asked.length]).toEqual(['/app/Customer/a', 'En cours', 0])
+      expect(wrapper!.find('[data-testid="error-customer_name"]').exists()).toBe(true) // le refus est là, sous son champ
+      await f.go('/app/Customer/b') // repartir, cette fois sans envoi en vol : la question ordinaire
+      await answer('accept')
+      expect(f.here()).toBe('/app/Customer/b')
+    })
+
+    it('un document créé pendant qu’on part : il est enregistré, et on arrive où l’on allait', async () => {
+      const f = await sending('/app/Customer/new', 'create')
+      await f.go('/app/Customer')
+      f.settle().ok(rec('Customer', 'c1', { customer_name: 'En cours' }))
+      await flushPromises()
+      expect([f.here(), asked.length]).toEqual(['/app/Customer', 0]) // pas ramené de force sur la fiche créée
+      expect(toasts.summaries()).toContain('Document créé')
+    })
+
+    it('un envoi qui ne répond pas ne retient personne : passé un délai, la question ordinaire', async () => {
+      vi.useFakeTimers()
+      try {
+        const f = await sending('/app/Customer/a', 'update')
+        await f.go('/app/Customer')
+        await vi.advanceTimersByTimeAsync(SEND_PATIENCE - 100)
+        expect([f.here(), asked.length]).toEqual(['/app/Customer/a', 0])
+        await vi.advanceTimersByTimeAsync(200)
+        await answer('accept')
+        expect(f.here()).toBe('/app/Customer')
+      } finally {
+        vi.useRealTimers()
+      }
+    })
   })
 
   it('renommer relirait la fiche : on enregistre d’abord', async () => {

@@ -94,6 +94,9 @@ def build_backups_router(backups: BackupService, settings: ContextSettings, *, i
         for part in (found or {}).get("failure"), (found or {}).get("copy"):  # les raisons sont écrites la nuit, sans lecteur : sa langue se sait ici
             if part and part.get("error"):
                 part["error"] = backups.said(ctx, part["error"])
+        alert = (found or {}).get("alert")
+        if alert and alert.get("unavailable"):
+            alert["unavailable"] = backups.said(ctx, alert["unavailable"])
         return {"nightly": found}
 
     @router.delete("/backups/{name}")

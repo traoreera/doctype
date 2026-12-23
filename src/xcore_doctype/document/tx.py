@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Any, Mapping, overload
 
 
 from xcore_doctype.features import aggregation
-from xcore_doctype.core.builder import CompiledDocType
+from xcore_doctype.core.builder import CompiledDocType, Carried
 from xcore_doctype.core.decimals import MAX_DIGITS
 from xcore_doctype.security.context import RequestContext
 from xcore_doctype.core.errors import (
@@ -269,8 +269,14 @@ class _Transaction(_Readings):
         défaut du HOOK qui écrit, pas une saisie de l'utilisateur : 500, pas 422. Un REFUS d'un hook du type écrit (`DocumentValidationError`)
         reste ce qu'il est : il défait toute la transaction, comme ailleurs. `frozen` : un document soumis, dont seuls les champs `allow_on_submit`
         changent et qui ne relit plus ses liens (`fetch_from`), comme `DocumentService.update`."""
+        # Un document soumis : ses champs figés ne se rejugent pas (`builder.Carried`). Sans cela un paiement ne mettait plus à jour le reste dû
+        # d'une facture dont la définition avait changé depuis sa soumission.
+        # Un brouillon qu'un hook réécrit garde la clé d'un champ retiré depuis du type (`Carried.beside`).
+        carried = Carried(old, frozenset(compiled.definition.editable_after_submit)) if frozen and old is not None else \
+            Carried.beside(compiled.definition, old) if old is not None else None
+
         def schema(d: Any, **_: Any) -> dict[str, Any]:
-            return compiled.validate_data(dict(d))
+            return compiled.validate_data(dict(d), carried=carried)
 
         try:
             clean = schema(data)

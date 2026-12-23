@@ -40,8 +40,15 @@ dépôt n'en fait pas). Le serveur fait lui-même la sauvegarde ci-dessus, en ma
   surtout pas à côté. Sans lui, l'écran prévient que tout est sur le même disque.
 - **Un échec se voit** : l'écran « Sauvegardes » montre à l'administrateur de la plateforme la dernière réussie, la prochaine et la raison d'un échec.
   Cinq essais au plus par jour, à une heure d'écart. Un disque presque plein est refusé AVANT de le remplir.
+- **Et il s'écrit** : `alert_email: ops@exemple.fr` (ou une liste d'au plus cinq adresses) envoie UN e-mail par nuit dans deux cas : la nuit
+  est abandonnée après ses cinq essais (pas au premier échec, qui se rattrape souvent seul une heure plus tard), ou la sauvegarde est faite
+  mais pas recopiée dans `copy_to`. L'e-mail dit l'erreur, l'installation, le dossier et la dernière sauvegarde réussie, dans la langue de
+  l'installation (`doctype.language`). Il part par l'extension `ext.email` de l'hôte, que `notifications.email: false` ne coupe pas :
+  prévenir l'opérateur n'est pas une règle d'organisation. L'écran dit à qui l'on écrit, et surtout pourquoi l'e-mail ne partirait PAS
+  (pas d'extension, pas de serveur SMTP) : à lire un mardi, pas la nuit de la panne. Un disque plein n'écrit pas non plus l'état de
+  l'échec : le processus s'en souvient, sinon il réessaierait sans fin et ne préviendrait jamais.
 
-Ce qui manque encore : une alerte par e-mail en cas d'échec, et l'envoi direct vers un stockage distant (s3).
+Ce qui manque encore : l'envoi direct vers un stockage distant (s3), et un e-mail quand tout est rentré dans l'ordre.
 
 ## 2. La mise à jour
 

@@ -11,6 +11,7 @@ Un DocType `Demande` a un circuit ; sa transition « Approuver » nomme le flux 
 from __future__ import annotations
 
 import asyncio
+import json
 
 import yaml
 
@@ -72,7 +73,7 @@ async def _host(tmp_path, grants):
 async def _suivis(h, token, attempts=150):
     for _ in range(attempts):
         page = (await h.http("GET", "/list/Suivi", token=token)).json()
-        if page["total"]:
+        if page["items"]:  # pas `total` : le compte et la page sont deux lectures, une écriture peut tomber entre les deux
             return page["items"]
         await asyncio.sleep(0.05)
     return []
@@ -168,3 +169,40 @@ async def test_a_waiting_run_is_seen_and_stopped_by_its_own_organisation_only(tm
         assert (await call("GET", f"/executions/{run_id}", alice)).json()["run"]["status"] == "waiting"
         assert (await call("POST", f"/executions/{run_id}/cancel", alice, json={})).json()["success"] is True
         assert (await call("GET", f"/executions/{run_id}", alice)).json()["run"]["status"] == "cancelled"
+
+
+async def test_following_the_runs_shows_their_state_and_never_what_they_read(tmp_path):
+    """`xflow:runs:read` : « consulter les exécutions et leur état ». La route rendait aussi le résultat de chaque étape, donc les documents
+    qu'un flux lit avec les droits de son AUTEUR : qui suivait les exécutions lisait ce que ses propres droits lui cachent."""
+    async with await _host(tmp_path, {"bob": APPROVER, "alice": READ}) as h:
+        doc, alice, bob = await _approve(h)
+        [suivi] = await _suivis(h, bob)
+        watcher = h.token(sub="eve", permissions=["xflow:runs:read"])  # ne lit ni les demandes ni les suivis
+        call = lambda path, token: h.client.get(f"{h.prefix}/xflow{path}", headers=h.headers(token, "acme"))  # noqa: E731
+        for _ in range(150):  # le suivi est écrit par une étape : le run, lui, se clôt juste après
+            listed = (await call("/executions", watcher)).json()
+            if [r["status"] for r in listed["runs"]] == ["success"]:
+                break
+            await asyncio.sleep(0.05)
+        [run] = listed["runs"]
+        assert (run["status"], run["workflow_name"]) == ("success", "suivi")
+        # D'où il vient (ce que le Desk affiche), et rien d'autre de la charge : ni qui a agi, ni ce qu'un lancement à la main y aurait mis.
+        assert set(run["trigger_payload"]) == {"doctype", "name", "action", "from", "to", "version", "docstatus"}
+        assert run["trigger_payload"]["name"] == doc["name"] and run["context"] == {"_triggered_by": "ipc"}
+        assert run["steps"]["ouvrir"]["status"] == "success" and "result" not in run["steps"]["ouvrir"]
+        one = (await call(f"/executions/{run['run_id']}", watcher)).json()["run"]
+        assert one == run
+        seen = json.dumps(listed)
+        assert suivi["name"] not in seen and "_actor_sub" not in seen and "bob" not in seen
+        # Une autre organisation ne le voit pas du tout, même avec le droit d'écrire les flux chez elle.
+        elsewhere = h.token(sub="zoe", tenant="autre", permissions=["xflow:runs:read", "xflow:workflows:write"])
+        other = lambda path: h.client.get(f"{h.prefix}/xflow{path}", headers=h.headers(elsewhere, "autre"))  # noqa: E731
+        assert (await other("/executions")).json()["runs"] == []
+        assert (await other(f"/executions/{run['run_id']}")).json().get("code") == "not_found"
+        # Un plugin, par IPC, voit tout : c'est par là qu'un module suit le run qu'il a lancé.
+        ipc = await h.xcore.plugins.call("xflow", "get_run", {"tenant_id": "acme", "run_id": run["run_id"]})
+        assert ipc["run"]["steps"]["ouvrir"]["result"] and ipc["run"]["trigger_payload"]["user"] == "bob"
+        # Qui écrit les flux voit le détail d'un run, pour le mettre au point ; la liste, elle, ne rend que des états à tout le monde.
+        detail = (await call(f"/executions/{run['run_id']}", alice)).json()["run"]
+        assert detail["steps"]["ouvrir"]["result"] and suivi["name"] in json.dumps(detail)
+        assert "result" not in (await call("/executions", alice)).json()["runs"][0]["steps"]["ouvrir"]

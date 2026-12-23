@@ -49,6 +49,23 @@ describe('la sauvegarde du serveur', () => {
     expect(done.text()).toContain('/mnt/usb')
   })
 
+  it('dit à qui un échec s’écrit, que personne n’est prévenu, ou que l’e-mail ne partirait pas', async () => {
+    const nobody = await open(['admin:*'], async () => state())
+    expect(nobody.has('instance-backup-no-alert')).toBe(true)
+    expect(nobody.text()).toContain('alert_email')
+    unmountAll()
+    const told = await open(['admin:*'], async () => state({ alert: { to: ['ops@exemple.fr', 'dsi@exemple.fr'], unavailable: null } }))
+    expect(told.w.find('[data-testid="instance-backup-alert"]').text()).toContain('ops@exemple.fr, dsi@exemple.fr')
+    expect(told.has('instance-backup-no-alert') || told.has('instance-backup-alert-unavailable')).toBe(false)
+    unmountAll()
+    // Le réglage est là, mais ce serveur n’envoie pas d’e-mail : à lire un mardi, pas la nuit de la panne.
+    const mute = await open(['admin:*'], async () => state({ alert: { to: ['ops@exemple.fr'], unavailable: 'Aucun serveur d’e-mail (SMTP) n’est configuré' } }))
+    const warning = mute.w.find('[data-testid="instance-backup-alert-unavailable"]').text()
+    expect(warning).toContain('ops@exemple.fr')
+    expect(warning).toContain('Aucun serveur d’e-mail (SMTP) n’est configuré')
+    expect(mute.has('instance-backup-alert')).toBe(false)
+  })
+
   it('dit qu’elle est éteinte', async () => {
     const { has } = await open(['admin:*'], async () => null)
     expect(has('instance-backup-off')).toBe(true)

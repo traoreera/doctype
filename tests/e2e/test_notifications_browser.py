@@ -30,7 +30,7 @@ from tests.support import XAUTH_DIR, hermetic_services, host_tenancy
 
 pytestmark = [
     pytest.mark.skipif(os.environ.get("XCORE_DOCTYPE_SKIP_E2E") == "1", reason="XCORE_DOCTYPE_SKIP_E2E=1"),
-    pytest.mark.skipif(not XAUTH_DIR.is_dir(), reason="le vrai xauth (app/auth) est absent de ce poste"),
+    pytest.mark.skipif(not XAUTH_DIR.is_dir(), reason="le vrai xauth (app/auth, ou le sous-module vendor/auth) est absent de ce poste"),
 ]
 
 ADMIN = ("admin@example.com", "Test-Passw0rd!42")

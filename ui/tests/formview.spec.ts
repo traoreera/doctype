@@ -6,9 +6,10 @@ import ToastService from 'primevue/toastservice'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h } from 'vue'
 import Select from 'primevue/select'
-import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
+import { createMemoryHistory, createRouter, RouterView, type Router } from 'vue-router'
 import FormView from '@/views/FormView.vue'
 import { ApiError } from '@/lib/api'
+import { SEND_PATIENCE } from '@/composables/useLeaveGuard'
 import { SERVICES } from '@/lib/services'
 import type { DocRecord, DocTypeMeta } from '@/lib/types'
 import { formatDate, todayIn } from '@/lib/format'
@@ -26,6 +27,26 @@ vi.mock('primevue/useconfirm', async (original) => ({
 }))
 
 const toasts = captureToasts()
+
+/**
+ * Partir pendant l'envoi d'une SAISIE. La navigation attend maintenant la réponse (`useLeaveGuard`) : c'est ce qui garde l'utilisateur devant
+ * un refus. Il reste un chemin vers « ailleurs pendant que l'envoi vole encore », celui que les tests ci-dessous défendent : la réponse ne
+ * vient pas, la patience s'épuise, la question ordinaire tombe, et l'utilisateur choisit de quitter.
+ */
+async function leaveUnanswered(router: Router, path: string): Promise<void> {
+  const before = asked.length
+  vi.useFakeTimers()
+  try {
+    const gone = router.push(path)
+    await vi.advanceTimersByTimeAsync(SEND_PATIENCE)
+    expect(asked.length).toBe(before + 1)
+    asked.at(-1)!.accept!()
+    await gone
+  } finally {
+    vi.useRealTimers()
+  }
+  await flushPromises()
+}
 
 /** Une promesse qu'on résout à la main : pour fixer l'ordre dans lequel les réponses du serveur arrivent. */
 function deferred<T>() {
@@ -120,8 +141,7 @@ describe('FormView : une réponse tardive ne touche pas la page où l’on est',
     await flushPromises()
     expect(api.create).toHaveBeenCalledWith('Customer', expect.objectContaining({ customer_name: 'Alpha' }))
 
-    await router.push('/app/Invoice/new') // l'utilisateur est déjà parti
-    await flushPromises()
+    await leaveUnanswered(router, '/app/Invoice/new') // l'utilisateur est déjà parti
     created.resolve(rec('Customer', 'c9', { customer_name: 'Alpha' }))
     await flushPromises()
 
@@ -144,8 +164,7 @@ describe('FormView : une réponse tardive ne touche pas la page où l’on est',
     await nameInput(w).setValue('Alpha 2')
     await w.find('[data-testid="save"]').trigger('click')
     await flushPromises()
-    await router.push('/app/Customer/b')
-    await flushPromises()
+    await leaveUnanswered(router, '/app/Customer/b')
     saved.resolve(rec('Customer', 'a', { customer_name: 'Alpha 2' }, 2))
     await flushPromises()
     expect(title(w)).toBe('Bravo')
@@ -163,8 +182,7 @@ describe('FormView : une réponse tardive ne touche pas la page où l’on est',
     await nameInput(w).setValue('A2')
     await w.find('[data-testid="save"]').trigger('click')
     await flushPromises()
-    await router.push('/app/Customer/b')
-    await flushPromises()
+    await leaveUnanswered(router, '/app/Customer/b')
     saved.reject(new ApiError(422, 'validation_failed', 'x', [{ field: 'customer_name', msg: 'Champ obligatoire', type: 'missing' }]))
     await flushPromises()
     expect(w.find('[data-testid="form-banner"]').exists()).toBe(false)
@@ -593,7 +611,12 @@ describe('FormView : une réponse ne vaut que pour la visite qui l’a demandée
       transitions: vi.fn(async () => ({ state: 'Brouillon', docstatus: 0, version: 1, transitions: [{ action: 'Soumettre', to: 'À approuver', docstatus: 0 }] })),
       [g.api]: call,
     })
+    let typing = false // une SAISIE en vol retient la navigation (`leaveUnanswered`) ; soumettre, annuler ou jouer une transition n'ont rien tapé
     const go = async (path: string) => {
+      if (typing) {
+        typing = false
+        return leaveUnanswered(ctx.router, path)
+      }
       await ctx.router.push(path)
       await flushPromises()
     }
@@ -601,6 +624,7 @@ describe('FormView : une réponse ne vaut que pour la visite qui l’a demandée
     await g.start(ctx.w)
     await flushPromises()
     expect(call).toHaveBeenCalledTimes(1)
+    typing = name === 'enregistrer'
     return { ...ctx, g, call, replies, of, go }
   }
   const refusal = () => new ApiError(422, 'hook_rejected', 'Stock insuffisant')
@@ -676,7 +700,8 @@ describe('FormView : une réponse ne vaut que pour la visite qui l’a demandée
       await gesture(w)
       await flushPromises()
       expect(call).toHaveBeenCalledTimes(1)
-      await router.push('/app/Autre') // une liste : la fiche est démontée
+      if (method === 'create') await leaveUnanswered(router, '/app/Autre') // une liste : la fiche est démontée
+      else await router.push('/app/Autre')
       await flushPromises()
       reply.resolve(rec('Move', 'a-1', { customer_name: 'Alpha' }))
       await flushPromises()

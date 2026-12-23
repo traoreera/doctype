@@ -31,6 +31,8 @@ export function useFormState(props: FormProps) {
   const saved = ref<Values | null>(null)
   const loading = ref(true)
   const saving = ref(false)
+  /** L'utilisateur part pendant un envoi, et sa navigation en attend la réponse (`useLeaveGuard`). */
+  const departing = ref(false)
   const loadError = ref<{ title: string; detail: string } | null>(null)
   const banner = ref<string | null>(null)
   /** Quelqu'un d'autre a enregistré ce document pendant que j'y tapais (temps réel) : je garde ma saisie et je choisis de relire. */
@@ -127,7 +129,7 @@ export function useFormState(props: FormProps) {
 
   return {
     props, meta, record, values, saved, loading, saving, loadError, banner, changedElsewhere, errors, unfinished, collapsed, pickedTab, newName, copiedFrom, mappedFrom,
-    isNew, original, touched, init, anchor, follow, arrive,
+    isNew, original, touched, departing, init, anchor, follow, arrive,
   }
 }
 

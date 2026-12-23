@@ -17,7 +17,7 @@ from tests.integration.conftest import XAUTH_ADMIN, boot_host
 from tests.support import XAUTH_DIR
 from xcore_doctype import system_plugin_dir
 
-pytestmark = pytest.mark.skipif(not XAUTH_DIR.is_dir(), reason="le vrai xauth (app/auth) est absent de ce poste")
+pytestmark = pytest.mark.skipif(not XAUTH_DIR.is_dir(), reason="le vrai xauth (app/auth, ou le sous-module vendor/auth) est absent de ce poste")
 
 MAIN = '''
 from pathlib import Path

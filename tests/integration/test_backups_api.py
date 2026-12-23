@@ -10,6 +10,8 @@ import pytest
 
 from tests.integration.conftest import boot_host
 from xcore_doctype import system_plugin_dir
+from xcore_doctype.features.instance import nightly
+from xcore_doctype.features.notifications.notification_rules import NO_SMTP
 
 
 def _system_plugin() -> tuple[str, dict[str, str]]:
@@ -91,6 +93,22 @@ async def test_the_state_of_the_nightly_backup_is_for_the_platform_administrator
         nightly = seen.json()["nightly"]
         assert (nightly["at"], nightly["keep"], nightly["last"], nightly["failure"]) == ("02:30", 3, None, None)
         assert (await host.http("GET", "/instance/backup", token=None)).status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_the_screen_says_who_is_written_to_and_why_the_e_mail_would_not_leave(tmp_path: Path):
+    """Un réglage `alert_email` sur un serveur qui ne peut pas envoyer d'e-mail : mieux vaut le lire un mardi que le découvrir la nuit de la panne."""
+    config = {"nightly_backup": {"at": "02:30", "keep": 3, "alert_email": "ops@exemple.fr"}}
+    async with boot_host(tmp_path, inline_plugins={"system": _system_plugin()}, doctype_config=config) as host:
+        admin = host.token(permissions=["admin:*"])
+        alert = (await host.http("GET", "/instance/backup", token=admin)).json()["nightly"]["alert"]
+        assert alert["to"] == ["ops@exemple.fr"] and alert["last"] is None
+        assert alert["unavailable"] in (nightly.NO_MAILER, NO_SMTP)  # ce serveur de test n'a pas de quoi envoyer
+        asked = {**host.headers(admin, "acme"), "Accept-Language": "en"}
+        english = (await host.client.get(host.base + "/instance/backup", headers=asked)).json()["nightly"]["alert"]
+        assert english["unavailable"] != alert["unavailable"] and "mail" in english["unavailable"].lower()
+    async with boot_host(tmp_path / "sans", inline_plugins={"system": _system_plugin()}, doctype_config={"nightly_backup": {"at": "02:30"}}) as host:
+        assert (await host.http("GET", "/instance/backup", token=host.token(permissions=["admin:*"]))).json()["nightly"]["alert"] is None
 
 
 @pytest.mark.asyncio

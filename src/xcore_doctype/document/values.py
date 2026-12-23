@@ -8,7 +8,7 @@ from typing import Any, Mapping, Sequence
 
 from xcore_doctype.core import compute, fieldtypes, integrity
 
-from xcore_doctype.core.builder import CompiledDocType, FormRules, required_defaults, same_value
+from xcore_doctype.core.builder import CompiledDocType, FormRules, Carried, required_defaults, same_value
 from xcore_doctype.security.context import RequestContext
 from xcore_doctype.store.rls import bind_tenant
 from xcore_doctype.core.errors import (
@@ -427,11 +427,14 @@ class _Values:
         async with self._query(ctx) as q:
             return await q.purge_versions_before(before, doctype=doctype)
 
-    def _finalizer(self, compiled: CompiledDocType, scope: Scope, owner: str, facts: Facts | None = None, name: str | None = None) -> Finalize:
+    def _finalizer(
+        self, compiled: CompiledDocType, scope: Scope, owner: str, facts: Facts | None = None, name: str | None = None, carried: Carried | None = None,
+    ) -> Finalize:
         # `rules` : l'habillage de l'organisation (`_form_rules`), passé pour l'entrée d'un CLIENT seulement ; le résultat d'un hook en est exempt.
         # `facts` : restrictions et partage de l'appelant (`_facts`), chargés une fois avant l'écriture.
+        # `carried` : ce qui est recopié tel quel dans cette écriture (`builder.Carried`), pour CHAQUE passage : la sortie d'un hook se revalide aussi.
         def finalize(data: Any, *, old: Mapping[str, Any] | None = None, rules: FormRules | None = None) -> dict[str, Any]:
-            clean = compiled.validate_data(data, old=old, rules=rules)
+            clean = compiled.validate_data(data, old=old, rules=rules, carried=carried)
             self._check_written(scope, owner, clean, facts, name)
             return clean
 
