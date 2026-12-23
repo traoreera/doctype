@@ -413,7 +413,7 @@ class Plugin(_MetaActions, _DocActions, _TagActions, _ShareActions, _ViewActions
         root.include_router(build_jobs_router(self.jobs, self._settings), dependencies=spoken)
         # Clés d'API (apikeys.py) : la gestion en routes `/api-keys`, et le résolveur qui fait d'un `Bearer xdtk_…` un principal
         # sur TOUTES les routes HTTP (le `http_context` de chaque routeur passe par lui).
-        self.api_keys = ApiKeyService(db, self._tables, caller=self.ctx.caller, plugin_name=self.ctx.name)
+        self.api_keys = ApiKeyService(db, self._tables, caller=self.ctx.caller, plugin_name=self.ctx.name, logger=self.logger)
         register_api_key_resolver(self.api_keys.principal)
         # xcore 2.11 résout le principal au middleware, avant les routes : sans ce relais une clé serait refusée en 401.
         self._api_key_auth = install_api_key_auth_backend(self.api_keys.principal_by_token)

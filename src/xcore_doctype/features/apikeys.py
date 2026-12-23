@@ -4,6 +4,13 @@ Une clé n'est JAMAIS stockée : la table `xdt_api_key` garde son empreinte SHA-
 droits de son propriétaire AU MOMENT de l'appel — les grants sont redemandés à xauth (`xauth.user.permissions`, le même appel
 que xflow fait pour ses runs) : révoquer un rôle ferme aussi la clé, et une clé volée ne survit pas à la perte des droits.
 
+Ce que coûte l'identité d'un appel par clé. xcore la demande DEUX fois par requête (son middleware, puis la route) : la clé est
+donc relue deux fois — une révocation vaut dès la requête suivante, sans rien retenir d'une requête à l'autre —, mais rien
+n'est ÉCRIT à chaque fois. « Dernière utilisation » est une indication pour qui gère ses clés, pas un journal : elle est posée
+au plus une fois par `LAST_USED_EVERY` et par clé (mesuré sur un fichier SQLite : deux écritures validées par requête faisaient
+22 ms d'identité, et prenaient deux fois le verrou d'écriture de la base pour une simple lecture), et une écriture manquée
+— base occupée — ne refuse jamais l'appel : avant, elle faisait répondre 401 à une clé valable.
+
 - La gestion passe par l'API ordinaire (`/api-keys`, une session) : chacun gère SES clés, le secret n'est rendu qu'à la création ;
 - l'usage est `Authorization: Bearer xdtk_…` sur les routes HTTP — `context.http_context` aiguille ce préfixe vers
   `ApiKeyService.principal`, qui rend un `AuthPayload` comme celui d'un jeton. Le chemin IPC (actions xcore) n'accepte que les
@@ -28,6 +35,10 @@ Clock = Callable[[], datetime]
 GRANTS_ACTION = "xauth.user.permissions"  # l'action d'xauth (et de dev-auth) qui rend les grants d'un membre, comme xflow
 GRANTS_PLUGIN = "auth"
 GRANTS_TTL = 60.0  # les droits d'une clé sont redemandés au plus une fois par minute et par membre
+# Sans réponse d'xauth la clé n'a AUCUN droit (échec fermé) — mais ce « rien » n'est pas une réponse : il se redemande vite,
+# sinon un redémarrage d'xauth d'une seconde refusait une intégration pendant une minute entière.
+GRANTS_RETRY = 5.0
+LAST_USED_EVERY = 60.0  # secondes : « dernière utilisation » est écrite au plus une fois par période, par clé et par processus
 MAX_LABEL = 140
 
 
@@ -51,12 +62,19 @@ class ApiKeyService:
         plugin_name: str = "",
         grants: Callable[[str, str], Awaitable[list[str]]] | None = None,
         grants_ttl: float = GRANTS_TTL,
+        last_used_every: float = LAST_USED_EVERY,
         clock: Clock = _now,
+        logger: Any = None,
     ) -> None:
         self._db, self._t, self._clock = db, tables.api_keys, clock
-        self._caller, self._me = caller, plugin_name
+        self._caller, self._me, self._log = caller, plugin_name, logger
         self._grants_fn = grants  # injectable en test ; sinon l'action `xauth.user.permissions` via `caller`
-        self._ttl, self._cache = grants_ttl, {}
+        self._ttl = grants_ttl
+        self._cache: dict[tuple[str, str], tuple[float, list[str]]] = {}  # (tenant, membre) -> (échéance, grants)
+        # (tenant, clé) -> l'instant de la dernière écriture de `last_used`. Seule une clé VALABLE y entre (après `_find`) :
+        # sa taille est celle de la table, jamais celle de ce qu'un inconnu envoie.
+        self._stamp_every = last_used_every
+        self._stamped: dict[tuple[str, str], float] = {}
 
     # ── Gestion (une session, routes `/api-keys`) ─────────────
     async def create(self, ctx: RequestContext, label: Any) -> dict[str, Any]:
@@ -135,11 +153,25 @@ class ApiKeyService:
             tenant = row["tenant_id"]
         if row is None or row["revoked_at"] is not None or tenant is None:
             raise ContextError("invalid_api_key", 401, "Clé d'API invalide")
-        async with self._db.session() as session:  # dernier usage : une écriture, jamais dans la lecture du droit
-            await session.execute(update(self._t).where(self._t.c.tenant_id == tenant, self._t.c.id == row["id"]).values(last_used=self._clock()))
-            await session.commit()
+        await self._stamp(tenant, row["id"])
         permissions = await self._permissions(tenant, row["owner"])
         return {"sub": row["owner"], "permissions": permissions, "user": {"id": row["owner"], "tenant_id": tenant}}
+
+    async def _stamp(self, tenant: str, key_id: str) -> None:
+        """Pose `last_used`, au plus une fois par période et par clé. Jamais dans la lecture du droit, et jamais un refus."""
+        now = time.monotonic()
+        last = self._stamped.get((tenant, key_id))
+        if last is not None and now - last < self._stamp_every:
+            return
+        # Marqué AVANT d'écrire : les deux portes d'une requête et les appels simultanés d'une même clé n'écrivent qu'une
+        # fois. Et gardé si l'écriture échoue : une base occupée n'est pas sollicitée de nouveau à chaque appel.
+        self._stamped[(tenant, key_id)] = now
+        try:
+            async with self._db.session() as session:
+                await session.execute(update(self._t).where(self._t.c.tenant_id == tenant, self._t.c.id == key_id).values(last_used=self._clock()))
+                await session.commit()
+        except Exception as e:  # noqa: BLE001 - une indication qu'on n'a pas pu écrire ne refuse pas une clé valable
+            self._warn("api key last use not recorded", key_id=key_id, error=repr(e)[:300])
 
     async def _find(self, tenant: str | None, key_hash: str) -> dict[str, Any] | None:
         t = self._t
@@ -154,23 +186,41 @@ class ApiKeyService:
         """Les grants du propriétaire, redemandés à xauth (cache `grants_ttl`) : une clé vaut les droits du moment, pas ceux de sa création."""
         key = (tenant, owner)
         hit = self._cache.get(key)
-        if hit is not None and time.monotonic() - hit[0] < self._ttl:
+        if hit is not None and time.monotonic() < hit[0]:
             return hit[1]
-        perms = await self._resolve_grants(tenant, owner)
-        self._cache[key] = (time.monotonic(), perms)
+        answered = await self._resolve_grants(tenant, owner)
+        perms = answered or []
+        # Une réponse vaut `grants_ttl` ; une absence de réponse ne vaut que le temps de ne pas marteler xauth.
+        keep = self._ttl if answered is not None else min(self._ttl, GRANTS_RETRY)
+        self._cache[key] = (time.monotonic() + keep, perms)
         return perms
 
-    async def _resolve_grants(self, tenant: str, owner: str) -> list[str]:
+    async def _resolve_grants(self, tenant: str, owner: str) -> list[str] | None:
+        """Les grants du membre ; `None` quand xauth n'a PAS répondu (injoignable, en erreur, refus de l'appel) : aucun droit, à redemander."""
         if self._grants_fn is not None:
             return list(await self._grants_fn(tenant, owner))
         if self._caller is None:
-            return []  # pas d'appel de plugin (hôte minimal) : aucune clé ne donne de droit
+            return []  # pas d'appel de plugin (hôte minimal) : aucune clé ne donne de droit, et cela ne changera pas
         try:
             answer = await self._caller(
                 GRANTS_PLUGIN, GRANTS_ACTION, {"user_id": owner, "tenant_id": tenant},
                 caller=self._me, tenant_id=tenant, principal=None,
             )
-        except Exception:  # noqa: BLE001 - xauth injoignable : la clé n'a aucun droit (échec fermé)
-            return []
-        perms = (answer or {}).get("permissions") if isinstance(answer, dict) else None
-        return [str(p) for p in perms] if isinstance(perms, list) else []
+        except Exception as e:  # noqa: BLE001 - xauth injoignable : la clé n'a aucun droit (échec fermé)
+            self._warn("api key rights unavailable", owner=owner, error=repr(e)[:300])
+            return None
+        perms = answer.get("permissions") if isinstance(answer, dict) and answer.get("status", "ok") == "ok" else None
+        if not isinstance(perms, list):
+            # Le refus le plus probable : `allowed_callers` d'xauth ne nomme pas ce plugin (le message d'xcore dit quoi ajouter).
+            said = answer.get("msg") if isinstance(answer, dict) else None
+            self._warn("api key rights answered something unexpected", owner=owner, answer=str(said)[:300] if said else None)
+            return None
+        return [str(p) for p in perms]
+
+    def _warn(self, message: str, **fields: Any) -> None:
+        if self._log is None:
+            return
+        try:
+            self._log.warning(message, **fields)  # pas de champ `plugin` ni `msg` : le logger d'xcore les réserve
+        except Exception:  # noqa: BLE001 - une ligne de journal ne doit jamais faire échouer une requête
+            pass
