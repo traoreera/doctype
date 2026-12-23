@@ -105,11 +105,35 @@ ORPHAN_AFTER = 600.0  # avec Redis : un run qui n'écrit plus depuis ce délai n
 STOP_WAIT = 5.0  # à l'arrêt, le temps laissé à l'étape en cours
 
 
-def _shown(run: Any) -> Dict[str, Any]:
-    """Un run tel qu'on le rend : sans la mémoire de reprise du moteur (les éléments d'une boucle, l'échéance d'une attente)."""
+# Ce que dit l'ÉTAT d'un run, sans rien de ce qu'il a lu ou écrit. `xflow:runs:read` s'intitule « consulter les exécutions et leur état » ;
+# or la route rendait aussi le résultat de chaque étape, donc les documents qu'un flux lit avec les droits de SON auteur : qui suivait les
+# exécutions lisait ce que ses propres droits lui cachent. Le détail est pour qui écrit les flux (`AUTHOR`), et pour les plugins (IPC).
+AUTHOR = "xflow:workflows:write"
+_RUN_STATE = ("run_id", "tenant_id", "workflow_name", "workflow_version", "status", "current_step_id", "started_at", "finished_at", "resume_at", "error")
+_STEP_STATE = ("step_id", "status", "attempt", "started_at", "finished_at", "error")
+# D'où il vient : le document de la transition qui l'a lancé, jamais son contenu (`flows.py`). Une charge envoyée à la main peut porter n'importe quoi.
+_TRIGGER_KEYS = ("doctype", "name", "action", "from", "to", "version", "docstatus")
+
+
+def _shown(run: Any, *, detail: bool = True) -> Dict[str, Any]:
+    """Un run tel qu'on le rend : sans la mémoire de reprise du moteur (les éléments d'une boucle, l'échéance d'une attente). Sans `detail`,
+    seulement son état : ni le résultat des étapes, ni le contexte, ni la charge qui l'a déclenché."""
     out = run.model_dump(mode="json")
     out["context"] = {k: v for k, v in (out.get("context") or {}).items() if k != PROGRESS}
-    return out
+    if detail:
+        return out
+    trigger = out.get("trigger_payload") or {}
+    return {
+        **{key: out.get(key) for key in _RUN_STATE},
+        "trigger_payload": {key: trigger[key] for key in _TRIGGER_KEYS if isinstance(trigger.get(key), (str, int))},
+        "context": {"_triggered_by": out["context"].get("_triggered_by")},
+        "steps": {sid: {key: step.get(key) for key in _STEP_STATE} for sid, step in (out.get("steps") or {}).items()},
+    }
+
+
+def _writes_flows(user: Any) -> bool:
+    """Le même test que `require_permission` d'xcore : le droit figure parmi les rôles ou les permissions de l'appelant."""
+    return AUTHOR in {*((user or {}).get("permissions") or ()), *((user or {}).get("roles") or ())}
 
 
 # ---------------------------------------------------------------------------
@@ -538,12 +562,19 @@ class Plugin(RoutedPlugin, AutoDispatchMixin, TrustedBase):
         unset=False,
     )
     async def ipc_get_run(self, payload: Dict[str, Any]) -> dict:
-        run = await self._store.get_run(payload["run_id"])
-        if not run:
+        return await self._one_run(payload["tenant_id"], payload["run_id"], detail=True)
+
+    async def _one_run(self, tenant_id: str, run_id: str, *, detail: bool) -> dict:
+        """Un run de CETTE organisation. `detail` ne vient jamais de la charge d'un appel : c'est la porte qui le décide (un plugin par
+        IPC voit tout, la route HTTP juge l'appelant)."""
+        run = await self._store.get_run(run_id)
+        if not run or run.tenant_id != tenant_id:
             return self._error("Run introuvable.", code="not_found")
-        if run.tenant_id != payload["tenant_id"]:
-            return self._error("Run introuvable.", code="not_found")
-        return self._ok(run=_shown(run))
+        return self._ok(run=_shown(run, detail=detail))
+
+    async def _some_runs(self, tenant_id: str, workflow_name: Optional[str], limit: Any, *, detail: bool) -> dict:
+        runs = await self._store.list_runs(tenant_id=tenant_id, workflow_name=workflow_name, limit=int(limit))
+        return self._ok(runs=[_shown(r, detail=detail) for r in runs])
 
     @action("executions")
     @schema(
@@ -554,13 +585,7 @@ class Plugin(RoutedPlugin, AutoDispatchMixin, TrustedBase):
         unset=False,
     )
     async def ipc_list_runs(self, payload: Dict[str, Any]) -> dict:
-        tenant_id = payload["tenant_id"]
-        runs = await self._store.list_runs(
-            tenant_id=tenant_id,
-            workflow_name=payload.get("workflow_name"),
-            limit=int(payload.get("limit", 50)),
-        )
-        return self._ok(runs=[_shown(r) for r in runs])
+        return await self._some_runs(payload["tenant_id"], payload.get("workflow_name"), payload.get("limit", 50), detail=True)
 
     @action("cancel_run")
     @schema(
@@ -726,11 +751,12 @@ class Plugin(RoutedPlugin, AutoDispatchMixin, TrustedBase):
 
     @route("/executions", method="GET", tags=["xflow"])
     async def http_executions(self, workflow_name: Optional[str] = None, limit: int = 50, users:AuthPayload=Depends(require_permission("xflow:runs:read"))) -> dict:
-        return await self.ipc_list_runs({"tenant_id": _tenant_of(users), "workflow_name": workflow_name, "limit": limit})
+        # La liste ne rend que des ÉTATS, à tout le monde : le détail d'un run se demande run par run, et seulement par qui écrit les flux.
+        return await self._some_runs(_tenant_of(users), workflow_name, limit, detail=False)
 
     @route("/executions/{run_id}", method="GET", tags=["xflow"])
     async def http_get_execution(self, run_id: str, users:AuthPayload=Depends(require_permission("xflow:runs:read"))) -> dict:
-        return await self.ipc_get_run({"tenant_id": _tenant_of(users), "run_id": run_id})
+        return await self._one_run(_tenant_of(users), run_id, detail=_writes_flows(users))
 
     @route("/executions/{run_id}/cancel", method="POST", tags=["xflow"])
     async def http_cancel(self, run_id: str, users:AuthPayload=Depends(require_permission("xflow:runs:write"))) -> dict:

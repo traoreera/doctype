@@ -947,8 +947,13 @@ flux « à la demande », en supprime un, et ouvre l'éditeur pleine page pour e
 ailleurs.
 
 **Ce qu'il faut côté xauth** : l'action IPC `xauth.user.permissions` (les grants d'un membre), avec `xflow` dans ses
-`allowed_callers`. **Limites connues** : `wait_for_event` n'est pas implémenté (l'étape `wait`, elle, survit à un redémarrage : `process/automatisations.md`) ; la liste des exécutions renvoie le résultat de chaque étape à qui a
-`xflow:runs:read` (l'écran ne l'affiche pas).
+`allowed_callers`. **Limites connues** : `wait_for_event` n'est pas implémenté (l'étape `wait`, elle, survit à un redémarrage : `process/automatisations.md`).
+
+**Qui voit quoi d'une exécution.** `xflow:runs:read` donne l'ÉTAT des exécutions : quel flux, quand, où il en est, l'erreur, et le
+document de la transition qui l'a lancé. Il ne donne ni le résultat des étapes ni la charge du déclenchement : un flux lit avec les
+droits de son auteur, et qui suit les exécutions lirait sinon des documents que ses propres droits lui cachent. Le détail d'une
+exécution (`GET …/xflow/executions/<id>`) est rendu à qui écrit les flux (`xflow:workflows:write`), pour les mettre au point ; un
+plugin, par IPC (`get_run`, `executions`), voit tout.
 
 
 **Adapter le circuit à son organisation (« ⋯ › Circuit d'approbation »).** Le circuit vient de l'application, et une organisation peut
