@@ -34,6 +34,7 @@ src/xcore_doctype/
 │
 ├── store/                       # PERSISTANCE — le seul SQL du moteur
 │   ├── access.py · rls.py       # (aujourd'hui db/access.py, db/rls.py)
+│   ├── indexes.py               # les index déclarés par les DocTypes, posés en tâche de fond
 │   ├── tables.py                # les 19 tables système (xdt_document, xdt_api_key, xdt_job…)
 │   └── query/                   # query.py (1717) découpé : builder.py (SQL) + filters.py
 │                                #   + aggregates.py + scope.py (permissions en ligne) — chacun ≤ 600

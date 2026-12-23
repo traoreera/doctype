@@ -147,6 +147,20 @@ class TestFreshInstance:
         main.write_text(main.read_text().replace('@app.get("/health")', 'xcore.setup(app)\n\n\n@app.get("/health")'))
         assert run([tool, "doctor"], cwd=instance, env=env).returncode == 0
 
+    def test_an_older_instance_upgrades_and_comes_back_with_one_command_each(self, venv, instance):
+        """Ce que fait un opérateur après `pip install -U` : rien à ajouter à la main, et un retour possible (process/mise-a-jour.md)."""
+        py, env = venv
+        tool, pulse = py.parent / "xcore-doctype", instance / "app" / "xpulse" / "plugin.yaml"
+        old = "".join(line for line in pulse.read_text().splitlines(True) if not line.startswith("allowed_callers"))  # comme une version passée
+        pulse.write_text(old)
+        out = ok(run([tool, "upgrade"], cwd=instance, env=env))
+        assert "allowed_callers" in out and "allowed_callers:" in pulse.read_text()
+        saved = out.split("rollback ")[1].split(" --yes")[0]
+        ok(run([tool, "rollback", saved, "--yes"], cwd=instance, env=env))
+        assert pulse.read_text() == old
+        ok(run([tool, "upgrade", "--no-backup"], cwd=instance, env=env))
+        assert run([tool, "doctor"], cwd=instance, env=env).returncode == 0
+
     def test_the_sample_business_plugin_passes_check_from_the_installed_package(self, venv, instance):
         py, env = venv
         tool = py.parent / "xcore-doctype"
@@ -209,7 +223,7 @@ def running(venv, instance, request):
 
 
 class TestRunningInstance:
-    def test_the_desk_is_served_from_the_installed_wheel(self, running):
+    def test_the_desk_is_served_from_the_installed_wheel(self, running, instance):
         index = httpx.get(f"{running}/desk/")
         assert index.status_code == 200 and "<title>Desk</title>" in index.text
         assert "script-src 'self'" in index.headers["content-security-policy"]
@@ -219,8 +233,9 @@ class TestRunningInstance:
         conf = httpx.get(f"{running}/desk/config.json").json()
         # xauth est l'authentification par défaut ; les extensions du Desk sont servies d'office (la liste, c'est le code des plugins).
         # `install` pose xflow à côté du moteur (plugin de plateforme) : l'instance neuve a donc les automatisations. Le temps réel, lui,
-        # demande aussi `ext.pubsub`, qu'une instance `xcli init` ne configure pas.
-        assert {k: v for k, v in conf.items() if k != "extensions"} == {"api_base": "/app/xcore-doctype", "login_url": "/app/auth/login", "developer": False, "realtime": False, "automations": True, "language": "fr"}
+        # demande aussi `ext.pubsub`, qu'une instance `xcli init` ne configure pas, et que `upgrade` (testé avant, dans ce module) ajoute.
+        live = "pubsub" in (instance / "integration.yaml").read_text()
+        assert {k: v for k, v in conf.items() if k != "extensions"} == {"api_base": "/app/xcore-doctype", "login_url": "/app/auth/login", "developer": False, "realtime": live, "automations": True, "language": "fr"}
         assert all(e["url"].startswith(f"ext/{e['name']}/index.js?v=") for e in conf["extensions"])
 
     def test_the_api_needs_an_identity(self, running):

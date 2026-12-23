@@ -114,6 +114,7 @@ class DocumentService(_Meta, _Virtual, _Crud, _Trash, _Lifecycle, _Values, _Link
         self.flow_catalog = FlowCatalog()  # les nœuds et événements xflow que les plugins ouvrent à l'éditeur (`flownodes.py`)
         self.translations = Translations()  # les catalogues des plugins (translations.py) : libellés dans la langue de la requête
         self.default_language = DESK_LANGUAGES[0]  # `doctype.language` : pour une organisation qui n'a pas choisi la sienne
+        self.on_types: Callable[[], None] = lambda: None  # un type d'organisation a changé : le plugin y pose l'accord des index (indexes.py)
         self._rls = rls  # PostgreSQL : le tenant du contexte est posé dans chaque transaction (db/rls.py)
         # Quelles organisations ont des documents de quels types : noté après chaque écriture validée (`_query`), lu par les tâches
         # récurrentes pour savoir pour qui tourner (presence.py).

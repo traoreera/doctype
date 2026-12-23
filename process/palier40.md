@@ -56,6 +56,9 @@ Plus tard : bon de réception et bon de livraison, qui génèrent des mouvements
 
 ### 4.3 Exigences pour le moteur
 
+> **Tranché le 22 décembre 2026 : pas de table dédiée.** La mesure donne tout le gain à des index déclarés sur la table commune, sans le risque
+> d'un aiguillage par type. Voir `process/index-declares.md`.
+
 - Soumission et tables enfants : la soumission d'un Mouvement écrit dans le journal.
 - Table dédiée pour le journal : les filtres, sommes et tris sur un journal volumineux seraient trop lents sur la table générique JSON. C'est le premier cas concret de promotion.
 - Précision numérique : Decimal pour les quantités et les valeurs, jamais float (colonne NUMERIC sur PostgreSQL ; attention au stockage sur SQLite, qui n'a pas de vrai type décimal).

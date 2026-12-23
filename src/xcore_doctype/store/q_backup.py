@@ -17,10 +17,15 @@ par la base. Les colonnes JSON traversent intactes.
 
 from __future__ import annotations
 
+from contextlib import nullcontext
 from datetime import datetime
-from typing import Any
+from typing import Any, Iterable
 
-from sqlalchemy import DateTime, func, insert, select
+from sqlalchemy import DateTime, case, func, insert, select
+from sqlalchemy.dialects import postgresql, sqlite
+from sqlalchemy.exc import DBAPIError
+
+from xcore_doctype.store.indexes import drop_declared
 
 
 # Tables système sauvegardées, par nom logique. `documents` est traitée à part (une ligne par document, groupée par type).
@@ -40,7 +45,12 @@ BACKUP_TABLES = (
     "jobs",
     "presence",
     "schedules",
+    "api_keys",
 )
+
+# Une organisation où l'on restaure n'est jamais tout à fait nue : son administrateur a choisi sa langue, une tâche de nuit a pris sa période.
+# Pour ces réglages, l'archive l'emporte ; un compteur garde le plus grand des deux ; ailleurs, la ligne déjà là reste.
+_ARCHIVE_WINS = {"overrides", "saved_views"}
 
 # La seule clé que la base se réattribue : un identifiant d'historique n'est cité nulle part.
 _AUTOINCREMENT = {"versions": "id"}
@@ -63,6 +73,7 @@ _ORDER = {
     "jobs": ("name", "creation"),
     "presence": ("doctype",),
     "schedules": ("name",),
+    "api_keys": ("id",),
 }
 
 
@@ -91,6 +102,7 @@ class _BackupStore:
             "jobs": self._tables.jobs,
             "presence": self._tables.presence,
             "schedules": self._tables.schedules,
+            "api_keys": self._tables.api_keys,
         }
 
     # ── Dump ─────────────────────────────────────────────────
@@ -144,8 +156,37 @@ class _BackupStore:
                 if isinstance(value, str):
                     row[column] = datetime.fromisoformat(value)
             prepared.append(row)
-        await self._session.execute(insert(table), prepared)
+        undoable = name == "documents" and self._session.get_bind().dialect.name == "postgresql"
+        try:
+            async with self._session.begin_nested() if undoable else nullcontext():
+                await self._session.execute(self._merging_insert(name, table), prepared)
+        except DBAPIError as error:
+            # Une archive garde des valeurs d'AVANT la définition actuelle, sans les rejuger : trop longues pour un index déclaré depuis, elles
+            # feraient échouer toute la reprise. L'index s'efface (54000 : limite de PostgreSQL dépassée), le gardien le reposera s'il le peut.
+            if not undoable or getattr(error.orig, "sqlstate", None) != "54000":
+                raise
+            await drop_declared(self._session, (row["doctype"] for row in prepared))
+            await self._session.execute(insert(table), prepared)
         return len(prepared)
+
+    def _merging_insert(self, name: str, table: Any) -> Any:
+        """L'insertion d'une reprise : simple pour les documents et l'historique, conciliante pour ce que l'organisation a pu déjà poser."""
+        if name in ("documents", "versions"):
+            return insert(table)
+        dialect = postgresql if self._session.get_bind().dialect.name == "postgresql" else sqlite
+        stmt = dialect.insert(table)
+        keys = [column.name for column in table.primary_key.columns]
+        if name == "naming":  # jamais un numéro déjà donné
+            mine, theirs = table.c.last_number, stmt.excluded.last_number
+            return stmt.on_conflict_do_update(index_elements=keys, set_={"last_number": case((theirs > mine, theirs), else_=mine)})
+        if name in _ARCHIVE_WINS:
+            return stmt.on_conflict_do_update(index_elements=keys, set_={c.name: stmt.excluded[c.name] for c in table.columns if c.name not in keys})
+        return stmt.on_conflict_do_nothing()
+
+    async def documents_besides(self, doctypes: Iterable[str]) -> int:
+        """Combien de documents l'organisation a, ceux de `doctypes` mis à part."""
+        stmt = select(func.count()).select_from(self._t).where(self._scope(self._t.c.doctype.not_in(sorted(doctypes))))
+        return int((await self._session.execute(stmt)).scalar_one())
 
     async def table_count(self, name: str) -> int:
         """Le nombre de lignes du tenant dans une table logique (ce que le manifeste annonce)."""

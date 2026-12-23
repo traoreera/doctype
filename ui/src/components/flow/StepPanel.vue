@@ -4,6 +4,7 @@ import Checkbox from 'primevue/checkbox'
 import InputText from 'primevue/inputtext'
 import Message from 'primevue/message'
 import Select from 'primevue/select'
+import DelayField from './DelayField.vue'
 import Textarea from 'primevue/textarea'
 import { computed, provide, ref, watch } from 'vue'
 import { t } from '@/i18n'
@@ -536,19 +537,11 @@ function addCase(): void {
 
     <!-- Attente : un délai. -->
     <template v-else-if="props.step.kind === 'wait'">
-      <label class="wf-field" for="fl-delay">
-        <span>{{ t.flowBuilder.fields.delay }}</span>
-        <InputText
-          id="fl-delay"
-          :model-value="num('delay_seconds') === null ? '' : String(num('delay_seconds'))"
-          :disabled="disabled"
-          size="small"
-          inputmode="numeric"
-          data-testid="fl-delay"
-          @update:model-value="emit('patch', { delay_seconds: String($event ?? '').trim() && Number.isFinite(Number($event)) ? Number($event) : undefined })"
-        />
+      <div class="wf-field">
+        <label for="fl-delay">{{ t.flowBuilder.fields.delay }}</label>
+        <DelayField :key="props.step.id" :seconds="num('delay_seconds')" :disabled="disabled" @update="emit('patch', { delay_seconds: $event })" />
         <span class="desk-muted wf-help">{{ t.flowBuilder.fields.delayHint }}</span>
-      </label>
+      </div>
     </template>
 
     <!-- IA : le service et la consigne, en langage ordinaire. -->

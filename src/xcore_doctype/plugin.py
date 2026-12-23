@@ -40,6 +40,7 @@ from xcore_doctype.security.context import (
     unregister_api_key_resolver,
 )
 from xcore_doctype.store.access import create_system_tables, ensure_async_database
+from xcore_doctype.store.indexes import IndexKeeper
 from xcore_doctype.store.rls import ensure_rls
 from xcore_doctype.store.tables import SystemTables, build_system_tables
 from .document import TenantDocumentProxy, TenantServiceProxy
@@ -48,6 +49,7 @@ from xcore_doctype.document.writer import DocumentWriters
 from xcore_doctype.features.files.file_library import FileLibrary
 from xcore_doctype.features.files.file_service import FileService
 from xcore_doctype.features.backups.service import BackupService
+from xcore_doctype.features.instance.nightly import Nightly, NightlySettings
 from xcore_doctype.features.jobs import JobService
 from xcore_doctype.features.printing.print_service import DataPrinters, PrintService
 from xcore_doctype.features.files.files import BlobStore, LocalBlobStore, UrlSigner
@@ -106,6 +108,9 @@ from xcore_doctype.api.actions._base import (
 )
 
 
+BOOTED = "xcore.plugins.booted"  # l'hôte a chargé tous ses plugins
+
+
 class Plugin(_MetaActions, _DocActions, _TagActions, _ShareActions, _ViewActions, _TrashActions, _PrintActions, _OverrideActions, _FlowNodeActions, _BackupActions, _NotificationRuleActions, _MiscActions, AutoDispatchMixin, TrustedBase):
     registry: DocTypeRegistry | None = None
     hook_registry: HookRegistry | None = None
@@ -115,6 +120,9 @@ class Plugin(_MetaActions, _DocActions, _TagActions, _ShareActions, _ViewActions
     file_library: FileLibrary | None = None
     printer: PrintService | None = None
     jobs: JobService | None = None
+    index_keeper: IndexKeeper | None = None
+    nightly: Nightly | None = None
+    _booted: Any = None
     backups: BackupService | None = None
     api_keys: ApiKeyService | None = None
     channels: ChannelRegistry | None = None
@@ -331,7 +339,7 @@ class Plugin(_MetaActions, _DocActions, _TagActions, _ShareActions, _ViewActions
         self.printer = PrintService(self.documents, file_service)
         # Les sauvegardes (process/sauvegarde.md) : les archives vivent dans le MÊME stockage que les fichiers, sous `backups/<tenant>`.
         self.backups = BackupService(self.documents, store, version=__version__, timezone=_timezone(block.get("timezone", "UTC")), logger=self.logger)
-        api.include_router(build_backups_router(self.backups, self._settings))
+        api.include_router(build_backups_router(self.backups, self._settings, instance=_weakly(self._nightly_summary)))
         self.request_printer = TenantServiceProxy(self.printer, self.documents)
         api.include_router(build_print_router(self.request_printer, self._settings))  # imprimer : aperçu HTML et PDF (process/impression.md)
         root.include_router(api)
@@ -349,10 +357,20 @@ class Plugin(_MetaActions, _DocActions, _TagActions, _ShareActions, _ViewActions
         catalog = GrantCatalog(registry)
         self.grant_catalog = catalog
         self.ctx.services[GRANTS_SERVICE] = catalog
+        # Les index que les DocTypes déclarent (`indexes:`) : posés en tâche de fond après chaque chargement, jamais pendant (indexes.py).
+        self.index_keeper = IndexKeeper(db, dialect, lambda: [registry.get(n).definition for n in registry.names()], self.logger, rls=rls, hold=30.0)
+        self._booted = self.index_keeper.booted  # une seule référence : `unsubscribe` compare par identité, et chaque accès à une méthode en crée une
+        self.ctx.events.subscribe(BOOTED, self._booted)
+        self.documents.on_types = self.index_keeper.request
+        self.index_keeper.request()
+        nightly = NightlySettings.read(block.get("nightly_backup"))
+        if nightly is not None:  # l'instance entière, chaque nuit (features/instance/nightly.py)
+            self.nightly = Nightly(Path.cwd(), nightly, timezone=_timezone(block.get("timezone", "UTC")), logger=self.logger)
+            self.nightly.start()
         # ...et y apportent leurs propres DocTypes (module == leur nom, voir registry.DocTypeChannel).
         self.ctx.services[REGISTRY_SERVICE] = DocTypeChannel(
             registry, self.logger, unique_check=self.documents.ensure_unique_clean, desk=desk_extensions,
-            translations=self.documents.translations, flows=self.documents.flow_catalog,
+            translations=self.documents.translations, flows=self.documents.flow_catalog, on_types=self.index_keeper.request,
         )
         self.documents.translations.load_dir(self.ctx.name, Path(__file__).resolve().parent / "translations")  # les messages du moteur
         for i, d in enumerate(translation_dirs):
@@ -463,6 +481,9 @@ class Plugin(_MetaActions, _DocActions, _TagActions, _ShareActions, _ViewActions
         except Exception:  # noqa: BLE001 - un registre illisible : pas de temps réel annoncé, le Desk relit comme avant
             return False
 
+    def _nightly_summary(self) -> dict[str, Any] | None:
+        return self.nightly.summary() if self.nightly is not None else None
+
     def _automations_served(self) -> bool:
         """Le Desk peut montrer les automatisations : le plugin `xflow` est chargé (jugé à chaque `config.json`, comme xpulse)."""
         registry = getattr(self.ctx, "registry", None)
@@ -507,6 +528,14 @@ class Plugin(_MetaActions, _DocActions, _TagActions, _ShareActions, _ViewActions
         self._api_key_auth = None
         unregister_api_key_resolver()
         self.api_keys = None
+        if self.nightly is not None:
+            await self.nightly.close()
+            self.nightly = None
+        if self.index_keeper is not None:
+            self.ctx.events.unsubscribe(BOOTED, self._booted)
+            self._booted = None
+            await self.index_keeper.close()
+            self.index_keeper = None
         if self.jobs is not None:
             await self.jobs.close()  # AVANT le reste : une tâche en cours est rendue tant que ses services existent encore
             self.ctx.services.pop(JOBS_SERVICE, None)
@@ -582,13 +611,13 @@ def _timezone(name: Any) -> ZoneInfo:
         raise ConfigurationError(f"doctype.timezone: fuseau inconnu {name!r} (attendu : nom IANA, ex. Europe/Paris)") from None
 
 
-def _weakly(method: Callable[[], bool]) -> Callable[[], bool]:
-    """Une méthode du plugin appelable sans retenir le plugin : une fois l'instance libérée, elle répond `False`."""
+def _weakly(method: Callable[[], Any]) -> Callable[[], Any]:
+    """Une méthode du plugin appelable sans retenir le plugin : une fois l'instance libérée, elle répond `None`."""
     ref = weakref.WeakMethod(method)  # type: ignore[arg-type]
 
-    def call() -> bool:
+    def call() -> Any:
         bound = ref()
-        return bool(bound is not None and bound())
+        return bound() if bound is not None else None
 
     return call
 

@@ -8,7 +8,7 @@ import type { FormState } from './useFormState'
 
 /** Renommer le document ouvert (`allow_rename`) : l'état du dialogue et l'envoi. */
 export function useRename(page: FormState) {
-  const { props, record, values, saved, anchor } = page
+  const { props, record, values, saved, touched, anchor } = page
   const { api } = useServices()
   const router = useRouter()
   const notify = useNotify()
@@ -19,6 +19,8 @@ export function useRename(page: FormState) {
   const error = ref<string | null>(null)
 
   function open(): void {
+    // Renommer relit le document sous son nouveau nom : une saisie en cours partirait avec l'ancien.
+    if (touched.value) return void notify.warn(t.form.renameSaveFirst)
     draft.value = record.value?.name ?? ''
     error.value = null
     visible.value = true

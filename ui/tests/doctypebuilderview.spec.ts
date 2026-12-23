@@ -2,6 +2,7 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import Checkbox from 'primevue/checkbox'
 import PrimeVue from 'primevue/config'
+import ConfirmationService from 'primevue/confirmationservice'
 import ToastService from 'primevue/toastservice'
 import Select from 'primevue/select'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -41,7 +42,7 @@ async function open(path: string, api: Record<string, unknown> = {}) {
   await router.isReady()
   wrapper = mount({ template: '<RouterView />' }, {
     attachTo: document.body,
-    global: { plugins: [PrimeVue, ToastService, createPinia(), router], provide: { [SERVICES as symbol]: { transport: {}, config: { baseUrl: '', loginUrl: null, developer: true }, api: services } } },
+    global: { plugins: [PrimeVue, ConfirmationService, ToastService, createPinia(), router], provide: { [SERVICES as symbol]: { transport: {}, config: { baseUrl: '', loginUrl: null, developer: true }, api: services } } },
   })
   await flushPromises()
   return { w: wrapper, api: services }

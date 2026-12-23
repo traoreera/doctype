@@ -22,7 +22,7 @@ from tests.conftest import make_ctx
 from xcore_doctype.features.notifications import presence as presence_module
 from xcore_doctype.store.access import create_system_tables
 from xcore_doctype.store.rls import RLS_EXEMPT, ensure_rls
-from xcore_doctype.store.tables import DOCUMENT_TABLE, JOB_TABLE, PRESENCE_TABLE, SCHEDULE_TABLE, build_system_tables
+from xcore_doctype.store.tables import API_KEY_TABLE, DOCUMENT_TABLE, JOB_TABLE, PRESENCE_TABLE, SCHEDULE_TABLE, build_system_tables
 from xcore_doctype.document import DocumentService
 from xcore_doctype.core.errors import DocumentValidationError
 from xcore_doctype.document.hooks import HookRegistry
@@ -515,7 +515,8 @@ class TestNothingIsReadThatShouldNotBe:
         assert {s.lstrip().split()[0].upper() for s in crossing} == {"SELECT", "DELETE"}
 
     def test_the_scheduler_tables_are_outside_the_optional_rls_on_purpose(self):
-        assert RLS_EXEMPT == {JOB_TABLE, PRESENCE_TABLE, SCHEDULE_TABLE}
+        # Les clés d'API en sont aussi : on cherche une empreinte avant de connaître l'organisation (test_rls.py, `an_api_key_still_opens`).
+        assert RLS_EXEMPT == {JOB_TABLE, PRESENCE_TABLE, SCHEDULE_TABLE, API_KEY_TABLE}
 
     async def test_every_scheduler_table_carries_the_tenant_in_its_key(self, tables):
         for table in (tables.presence, tables.schedules):

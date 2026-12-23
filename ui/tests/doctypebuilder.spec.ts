@@ -67,6 +67,14 @@ describe('le constructeur de DocTypes (mode développeur)', () => {
     expect(renameField(DEF, boardOf(DEF), 'ref', 'ref')).toBeNull()
   })
 
+  it('les index déclarés suivent un champ renommé, et partent avec un champ supprimé', () => {
+    const def = { ...DEF, indexes: [['ref', 'kind'], ['kind']] }
+    expect(renameField(def, boardOf(def), 'ref', 'code')!.def.indexes).toEqual([['code', 'kind'], ['kind']])
+    expect(removeField(def, boardOf(def), 'ref').def.indexes).toEqual([['kind']])
+    expect('indexes' in removeField(def, boardOf(def), 'kind').def).toBe(false)
+    expect('indexes' in renameField(DEF, boardOf(DEF), 'ref', 'code')!.def).toBe(false)
+  })
+
   it('supprimer un champ retire ce qui le citait', () => {
     const got = removeField(DEF, boardOf(DEF), 'ref')
     expect(got.def.fields.map((f) => f.fieldname)).not.toContain('ref')

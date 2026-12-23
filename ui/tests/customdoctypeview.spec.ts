@@ -2,6 +2,7 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import PrimeVue from 'primevue/config'
 import Select from 'primevue/select'
+import ConfirmationService from 'primevue/confirmationservice'
 import ToastService from 'primevue/toastservice'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
@@ -45,7 +46,7 @@ async function open(api: Record<string, unknown> = {}, auth: Record<string, unkn
   wrapper = mount({ template: '<RouterView />' }, {
     attachTo: document.body,
     global: {
-      plugins: [PrimeVue, ToastService, createPinia(), router],
+      plugins: [PrimeVue, ConfirmationService, ToastService, createPinia(), router],
       provide: { [SERVICES as symbol]: { transport: {}, config: { baseUrl: '', loginUrl: null }, api: services, auth } },
     },
   })
@@ -119,7 +120,7 @@ describe('le constructeur de DocTypes (mode organisation)', () => {
     await router.isReady()
     wrapper = mount({ template: '<RouterView />' }, {
       attachTo: document.body,
-      global: { plugins: [PrimeVue, ToastService, createPinia(), router], provide: { [SERVICES as symbol]: { transport: {}, config: { baseUrl: '', loginUrl: null, developer: true }, api: services } } },
+      global: { plugins: [PrimeVue, ConfirmationService, ToastService, createPinia(), router], provide: { [SERVICES as symbol]: { transport: {}, config: { baseUrl: '', loginUrl: null, developer: true }, api: services } } },
     })
     await flushPromises()
     expect(q('dev-perm-read')).toBeNull()

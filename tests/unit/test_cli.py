@@ -27,7 +27,8 @@ def instance(tmp_path, *, db="sqlite+aio", main_py=GOOD_MAIN, tenancy=None, stri
     config = {
         "app": {"plugin_prefix": "/app"},
         "plugins": {"directory": directory, "strict_trusted": strict},
-        "services": {"databases": {"default": {"type": db, "url": "sqlite+aiosqlite:///./xcore.db"}}},
+        "services": {"databases": {"default": {"type": db, "url": "sqlite+aiosqlite:///./xcore.db"}},
+                     "extensions": {"pubsub": {"module": "xcore_doctype.ext.pubsub.service:PubSubClient", "config": {"provider": "memory"}}}},
     }
     if tenancy is not None:
         config["tenancy"] = {"enabled": tenancy, **({"isolate_db": isolate} if isolate is not None else {})}
@@ -101,7 +102,9 @@ class TestInstall:
         root = instance(tmp_path, tenancy=True)
         findings = install(root / "app")
         manifest = root / "app" / "xcore-doctype" / "plugin.yaml"
-        assert manifest.read_text() == (plugin_dir() / "plugin.yaml").read_text()  # tenancy active : manifeste du paquet tel quel
+        laid, shipped = manifest.read_text().splitlines(), (plugin_dir() / "plugin.yaml").read_text().splitlines()  # tenancy active : le paquet tel quel…
+        assert [(a, b) for a, b in zip(laid, shipped, strict=True) if a != b] == [  # …et la sauvegarde de nuit, que le dépôt garde en commentaire
+            ('  nightly_backup: { at: "02:30", keep: 7 }', '  # nightly_backup: { at: "02:30", keep: 7, copy_to: /mnt/sauvegarde }')]
         assert (root / "app" / "xcore-doctype" / "src" / "main.py").read_text() == (plugin_dir() / "src" / "main.py").read_text()
         assert not errors(findings)
 
@@ -135,6 +138,18 @@ class TestInstall:
         assert "adaptateur SYNCHRONE" in text and "sqlite+aio" in text
         assert "xcore.setup(app)" in text and "tenant_middleware_missing" in text
         assert len(errors(findings)) == 2
+
+    def test_the_database_xcore_really_uses_is_the_one_judged(self, tmp_path):
+        """Une vraie installation : la base s'appelle `db`, de type `sqlasync`. Elle marche, et le diagnostic la disait « absente »."""
+        root = instance(tmp_path)
+        config = yaml.safe_load((root / "integration.yaml").read_text())
+        url = "sqlite+aiosqlite:///db.sqlite3"
+        for bases, wrong in (({"db": {"type": "sqlasync", "url": url}}, None), ({"autre": {"type": "sqlite"}, "db": {"type": "sqlite+aio", "url": url}}, None),
+                             ({"principale": {"type": "sqlite"}, "default": {"type": "sqlite+aio"}}, "principale")):
+            config["services"]["databases"] = bases  # l'ordre compte : sans `db`, xcore prend la première
+            (root / "integration.yaml").write_text(yaml.safe_dump(config, sort_keys=False))
+            said = [m for m in errors(install(root / "app")) if "adaptateur" in m]
+            assert ([f"databases.{wrong}.type" in m for m in said] == [True]) if wrong else not said
 
     def test_a_disabled_tenancy_turns_the_binding_off_in_the_installed_manifest(self, tmp_path):
         root = instance(tmp_path, tenancy=None)
@@ -574,7 +589,7 @@ def test_diagnose_warns_when_auth_does_not_let_xpulse_read_the_directory(tmp_pat
     shipped = (platform_plugins_dir() / "xpulse" / "plugin.yaml").read_text(encoding="utf-8")
 
     def said(auth: str) -> bool:
-        return any("Ajoutez xpulse" in m and "503" in m for m in _host_with_xpulse(tmp_path, shipped, auth))
+        return any("upgrade" in m and "503" in m for m in _host_with_xpulse(tmp_path, shipped, auth))
 
     assert said("name: auth\n") and said('allowed_callers: ["xcore-doctype", "iam"]\n')
     assert not said('allowed_callers: ["xcore-doctype", "xpulse"]\n') and not said('allowed_callers: ["*"]\n')

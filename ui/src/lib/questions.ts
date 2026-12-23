@@ -29,8 +29,10 @@ export function closeQuestionOnNavigation(confirm: ConfirmationServiceMethods, r
       if (decline === mine) decline = null
       return reply?.()
     }
+    const replaced = decline
     decline = mine
     ask({ ...options, accept: answered(options.accept), reject: answered(options.reject), onHide: answered(options.onHide) })
+    replaced?.() // il n'y a qu'une boîte : la question d'avant n'est plus à l'écran, personne n'y répondra
   }
 
   router.afterEach((_to, _from, failure) => {

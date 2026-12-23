@@ -76,8 +76,8 @@ try {
   }, page)
 
   await r.step('un type existant s’ouvre depuis sa liste et garde ce que le constructeur n’édite pas', async () => {
-    page.once('dialog', (d) => d.accept()) // « quitter sans télécharger ? »
     await page.goto(`${cfg.desk}#/app/Customer`)
+    await page.locator('.p-confirmdialog').getByRole('button', { name: 'Quitter', exact: true }).click() // la définition n'a pas été téléchargée
     await page.getByTestId('more-actions').focus()
     await page.keyboard.press('Enter')
     await page.getByTestId('list-dev-doctype').click()

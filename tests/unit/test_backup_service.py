@@ -20,7 +20,7 @@ from xcore_doctype.core.errors import PermissionDenied
 from xcore_doctype.core.registry import DocTypeRegistry
 from xcore_doctype.core.schema import parse_definition
 from xcore_doctype.document import DocumentService
-from xcore_doctype.features.backups import crypto, service as backup
+from xcore_doctype.features.backups import crypto, service as backup, service
 from xcore_doctype.features.files.files import LocalBlobStore
 from xcore_doctype.security.context import RequestContext
 from xcore_doctype.security.sealing import Sealer
@@ -277,3 +277,72 @@ async def test_deposer_une_sauvegarde_demande_le_droit_d_en_creer_une(world):
         await svc.run_later(make_ctx(ACME, "bob", permissions=[]), passphrase="phrase-de-test")
     assert jobs.deposited == []  # rien n'est déposé, et aucune phrase n'est retenue
     assert svc._pending == {}
+
+
+class Strict:
+    """Le stockage livré, tel qu'une vraie installation le règle : ni `.xdtbk`, ni fichier de plus de 10 Mo (ici, 1 Ko)."""
+
+    def __init__(self, inner, limit=1024):
+        self.inner, self.limit, self.kept, self.refuse_after = inner, limit, {}, None
+
+    async def save(self, content, filename, namespace):
+        if not filename.endswith((".zip", ".pdf")):
+            raise ValueError(f"extension not allowed: {filename}")
+        if len(content) > self.limit:
+            raise ValueError("file too large")
+        if self.refuse_after is not None and len(self.kept) >= self.refuse_after:
+            raise OSError("disque plein")
+        blob = await self.inner.save(content, filename, namespace)
+        self.kept[blob.stored_name] = filename
+        return blob
+
+    async def read(self, blob_id, namespace, stored_name=None):
+        return await self.inner.read(blob_id, namespace, stored_name)
+
+    async def delete(self, blob_id, namespace, stored_name=None):
+        self.kept.pop(stored_name, None)
+        return await self.inner.delete(blob_id, namespace, stored_name)
+
+
+async def test_a_backup_fits_a_storage_that_refuses_its_extension_and_its_size(world, monkeypatch):
+    """Vu sur une vraie installation : aucune sauvegarde n'aboutissait, le stockage refusait le fichier."""
+    monkeypatch.setattr(service, "PART_BYTES", 700)
+    docs, store = world
+    strict = Strict(store)
+    system = RequestContext.system(ACME, "test")
+    names = [(await docs.create(system, "Note", {"title": f"note {i} " + "xyz"[i % 3] * i}))["name"] for i in range(30)]
+    svc = _service(docs, strict, Clock(datetime(2026, 12, 10, 8, 0, tzinfo=UTC)))
+    created = await svc.run(system, passphrase="phrase-de-test")
+    assert len(created["data"]["parts"]) == len(strict.kept) > 2
+    assert sorted(strict.kept.values())[0].endswith(".xdtbk.001.zip")
+    _, sealed = await svc.download(system, created["name"])
+    assert len(sealed) == created["data"]["size_bytes"]
+    await svc.restore(RequestContext.system(GLOBEX, "test"), content=sealed, passphrase="phrase-de-test", allow_foreign=True)
+    assert {d["name"] for d in await docs.find(RequestContext.system(GLOBEX, "test"), "Note", None)} == set(names)
+    await svc.purge(system, created["name"])
+    assert not strict.kept  # tous les morceaux partent, pas seulement le premier
+
+
+async def test_a_backup_cut_short_leaves_nothing_behind(world, monkeypatch):
+    monkeypatch.setattr(service, "PART_BYTES", 700)
+    docs, store = world
+    strict = Strict(store)
+    system = RequestContext.system(ACME, "test")
+    for i in range(30):
+        await docs.create(system, "Note", {"title": f"note {i} " + "xyz"[i % 3] * i})
+    strict.refuse_after = 2
+    svc = _service(docs, strict, Clock(datetime(2026, 12, 10, 8, 0, tzinfo=UTC)))
+    with pytest.raises(OSError):
+        await svc.run(system, passphrase="phrase-de-test")
+    assert not strict.kept
+    (failed,) = await docs.find(system, "Backup", None)
+    assert failed["data"]["status"] == "Échec" and "disque plein" in failed["data"]["error"]
+
+
+async def test_a_backup_made_before_the_parts_still_downloads(world):
+    docs, store = world
+    system = RequestContext.system(ACME, "test")
+    sealed = crypto.seal(b"ancienne", "phrase-de-test")
+    blob = await store.save(sealed, "backup.xdtbk", f"backups/{ACME}")
+    old = await docs.create(system, "Backup", {"status": "Succès", "blob_id": blob.file_id, "stored_name": blob.stored_name, "namespace": f"backups/{ACME}"})
+    assert (await _service(docs, store, Clock(datetime(2026, 12, 10, tzinfo=UTC))).download(system, old["name"]))[1] == sealed

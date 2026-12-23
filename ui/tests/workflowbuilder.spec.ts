@@ -1,6 +1,7 @@
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import PrimeVue from 'primevue/config'
+import ConfirmationService from 'primevue/confirmationservice'
 import ToastService from 'primevue/toastservice'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
@@ -59,7 +60,7 @@ async function open(m: DocTypeMeta, config: WorkflowOverride = {}, automations: 
   await router.isReady()
   wrapper = mount({ template: '<RouterView />' }, {
     attachTo: document.body,
-    global: { plugins: [PrimeVue, ToastService, createPinia(), router], provide: { [SERVICES as symbol]: { transport: {}, config: { baseUrl: '', loginUrl: null }, api, automations } } },
+    global: { plugins: [PrimeVue, ConfirmationService, ToastService, createPinia(), router], provide: { [SERVICES as symbol]: { transport: {}, config: { baseUrl: '', loginUrl: null }, api, automations } } },
   })
   await flushPromises()
   return { w: wrapper, api }

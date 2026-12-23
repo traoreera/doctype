@@ -1,5 +1,5 @@
-# CI d'xcore-doctype : tests Python sur SQLite ET PostgreSQL, tests du Desk, scénario navigateur, et installation du wheel dans un
-# environnement vierge. Chaque étape correspond à une cible du `makefile` : on les rejoue à l'identique en local (`make help`).
+# CI d'xcore-doctype : tests Python sur SQLite ET PostgreSQL (en quatre parts parallèles), tests du Desk, scénarios navigateur, et
+# installation du wheel dans un environnement vierge. Chaque étape correspond à une cible du `makefile` : on les rejoue à l'identique en local (`make help`).
 name: CI
 
 on:
@@ -18,11 +18,18 @@ env:
   POETRY_VERSION: "2.4.1"
 
 jobs:
-  # ── Python + Desk + navigateur, sur les deux bases ─────────────────────────────────────────────
+  # ── Les tests Python, en QUATRE parts parallèles, chacune sur les deux bases ───────────────────
+  # D'affilée, la suite prenait 41 minutes pour une limite de 45 (23 déc. 2026) : la série de tests suivante l'aurait coupée.
+  # `--part I/4` (tests/conftest.py) répartit les FICHIERS de test ; chaque part a son propre PostgreSQL. Le navigateur et le wheel,
+  # que les parts sautent, ont leurs jobs plus bas (`tests/unit/test_ci_parts.py` vérifie que rien ne tombe entre les deux).
   test:
-    name: Tests (SQLite + PostgreSQL 18, Desk, navigateur)
+    name: Tests Python ${{ matrix.part }}/4 (SQLite + PostgreSQL 18)
     runs-on: ubuntu-latest
-    timeout-minutes: 45 # la suite a dépassé les 30 min à v0.7.0 (pytest encore en cours à la coupure)
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false # une part rouge n'empêche pas de lire les autres
+      matrix:
+        part: [1, 2, 3, 4]
     services:
       postgres:
         image: postgres:18
@@ -42,8 +49,9 @@ jobs:
     env:
       # Superutilisateur : indispensable aux tests de RLS, qui créent eux-mêmes un rôle ordinaire (tests/conftest.py, rls_app_url).
       PG_URL: postgresql+asyncpg://postgres:postgres@127.0.0.1:5432/xdt
-      # Le test d'installation du wheel a son propre job, avec les dépendances résolues sur l'index.
+      # Le test d'installation du wheel a son propre job, avec les dépendances résolues sur l'index ; le navigateur aussi.
       XCORE_DOCTYPE_SKIP_DELIVERY: "1"
+      XCORE_DOCTYPE_SKIP_E2E: "1"
     steps:
       - uses: actions/checkout@v4
         with:
@@ -65,6 +73,7 @@ jobs:
           key: poetry-${{ runner.os }}-${{ env.PYTHON_VERSION }}-${{ hashFiles('poetry.lock') }}
 
       - name: Métadonnées du projet (pyproject.toml valide, verrou à jour)
+        if: matrix.part == 1
         run: poetry check --lock
 
       # `--extras pdf` apporte plutoprint et pypdf, OPTIONNELS pour un opérateur mais exigés ici : sinon le test
@@ -75,7 +84,33 @@ jobs:
         run: poetry install --extras pdf
 
       - name: Défauts sûrs du Python (ruff)
+        if: matrix.part == 1
         run: make lint
+
+      - uses: pnpm/action-setup@v4 # la version vient du champ packageManager de ui/package.json
+        with:
+          package_json_file: ui/package.json
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+          cache-dependency-path: ui/pnpm-lock.yaml
+
+      # Des tests lisent le Desk construit (ce que le paquet embarque, ce que le plugin sert) : chaque part le construit.
+      - name: Desk construit dans le paquet
+        run: make build-ui
+
+      - name: Tests Python sur SQLite et PostgreSQL, part ${{ matrix.part }} sur 4
+        run: make test-pg PG_URL="$PG_URL" PART=${{ matrix.part }}/4
+
+  # ── Le Desk : types, build, tests ───────────────────────────────────────────────────────────────
+  desk:
+    name: Desk (types, build, vitest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
 
       - uses: pnpm/action-setup@v4 # la version vient du champ packageManager de ui/package.json
         with:
@@ -93,11 +128,52 @@ jobs:
       - name: Tests du Desk (vitest)
         run: make test-ui
 
+  # ── Le navigateur : un vrai Chromium contre un vrai hôte ───────────────────────────────────────
+  browser:
+    name: Navigateur (Chromium contre un vrai hôte)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Modules embarqués (vendor/)
+        run: make vendor-sync
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Poetry
+        run: pip install "poetry==${POETRY_VERSION}"
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/pypoetry
+          key: poetry-${{ runner.os }}-${{ env.PYTHON_VERSION }}-${{ hashFiles('poetry.lock') }}
+
+      - name: Dépendances Python (avec l'extra d'impression PDF)
+        run: poetry install --extras pdf
+
+      - uses: pnpm/action-setup@v4 # la version vient du champ packageManager de ui/package.json
+        with:
+          package_json_file: ui/package.json
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+          cache-dependency-path: ui/pnpm-lock.yaml
+
+      - name: Desk construit dans le paquet
+        run: make build-ui
+
       - name: Chromium pour le scénario navigateur
         run: pnpm -C ui exec playwright-core install --with-deps chromium
 
-      - name: Tests Python sur SQLite et PostgreSQL (scénario navigateur compris)
-        run: make test-pg PG_URL="$PG_URL"
+      - name: Scénarios navigateur
+        run: poetry run pytest tests/e2e -v
 
   # ── Le wheel, installé comme un utilisateur le ferait ──────────────────────────────────────────
   wheel:

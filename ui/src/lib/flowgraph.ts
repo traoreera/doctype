@@ -369,7 +369,7 @@ export function newStep(kind: StepKind, id: string, position?: { x: number; y: n
       Object.assign(raw, { items: '', steps: [], parallel: false })
       break
     case 'wait':
-      Object.assign(raw, { delay_seconds: 60 })
+      Object.assign(raw, { delay_seconds: 86_400 })
       break
     case 'transform':
       Object.assign(raw, { query: '' })

@@ -920,6 +920,13 @@ async def scenario_table_count(env: Env):
         assert await q.table_count("versions") == 0
 
 
+async def scenario_documents_besides(env: Env):
+    """Ce qui empêche une restauration, ce sont les documents de l'organisation, jamais ceux d'une autre."""
+    async with env.q(B) as q:
+        assert await q.documents_besides(["Customer"]) == 0
+        assert await q.documents_besides(["Backup"]) == 2
+
+
 async def scenario_restore_table(env: Env):
     """La restauration réécrit `tenant_id` avec celui de l'appelant : le tenant de l'archive (A) n'est jamais écrit."""
     row = {
@@ -961,6 +968,7 @@ SCENARIOS = {
     "dump_table": scenario_dump_table,
     "dump_documents_by_doctype": scenario_dump_documents_by_doctype,
     "table_count": scenario_table_count,
+    "documents_besides": scenario_documents_besides,
     "restore_table": scenario_restore_table,
     "tags_of": scenario_tags,
     "add_tag": scenario_tags,

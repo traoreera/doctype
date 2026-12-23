@@ -144,6 +144,8 @@ EXPECTED_ROUTES = sorted(
         ("GET", "/backups/download/{name}"),
         ("POST", "/backups/run"),
         ("POST", "/backups/restore"),
+        # La sauvegarde de nuit de l'instance : son état, pour l'administrateur de la plateforme seulement (test_backups_api.py).
+        ("GET", "/instance/backup"),
         # Tâches de fond (traoreera/doctype#71) : lire leur état, relancer un échec. Rien ne se dépose par HTTP.
         ("GET", "/jobs"),
         ("GET", "/jobs/{job_id}"),
@@ -454,8 +456,11 @@ async def test_c7_repeated_reloads_do_not_accumulate_routes(host):
 
 async def test_c7_unload_removes_routes(host):
     assert host.plugin_routes() == EXPECTED_ROUTES
+    keeper = host.xcore.plugins._loader.get("xcore-doctype")._instance.index_keeper
     assert (await host.ipc("DELETE", "/xcore-doctype/unload")).status_code == 200
     assert host.plugin_routes() == []
+    assert keeper._closed  # sinon une passe se poursuivrait pour une instance partie
+    assert not host.xcore.events._handlers.get("xcore.plugins.booted")  # ni un abonné pour la retenir
     assert (await host.http("GET", "/meta", token=host.token())).status_code == 404
 
 

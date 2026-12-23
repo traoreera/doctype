@@ -29,6 +29,8 @@ export interface DevDefinition {
   icon?: string
   naming?: Naming
   title_field?: string
+  /** Les lectures fréquentes, que la base indexe : aucun panneau ne les édite, elles suivent les champs renommés ou supprimés. */
+  indexes?: string[][]
   istable?: boolean
   submittable?: boolean
   single?: boolean
@@ -146,16 +148,18 @@ export function renameField(def: DevDefinition, board: Board, from: string, to: 
     return out
   })
   const naming = def.naming && typeof def.naming === 'object' && 'field' in def.naming ? { field: swap(def.naming.field) as string } : def.naming
-  const next: DevDefinition = { ...def, fields, ...(def.title_field ? { title_field: swap(def.title_field) as string } : {}), ...(naming ? { naming } : {}) }
+  const next: DevDefinition = { ...def, fields, ...(def.title_field ? { title_field: swap(def.title_field) as string } : {}), ...(naming ? { naming } : {}), ...(def.indexes ? { indexes: def.indexes.map((names) => names.map((n) => swap(n) as string)) } : {}) }
   const renamed: Board = { tabs: board.tabs.map((t) => ({ ...t, sections: t.sections.map((s) => ({ ...s, columns: s.columns.map((c) => c.map((n) => (n === from ? to : n))) })) })) }
   return { def: next, board: renamed }
 }
 
-/** Supprime un champ, et ce qui le citait (disposition, champ titre, champ qui nomme). */
+/** Supprime un champ, et ce qui le citait (disposition, champ titre, champ qui nomme, index). */
 export function removeField(def: DevDefinition, board: Board, name: string): { def: DevDefinition; board: Board } {
   const next: DevDefinition = { ...def, fields: def.fields.filter((f) => f.fieldname !== name) }
   if (next.title_field === name) delete next.title_field
   if (next.naming && typeof next.naming === 'object' && 'field' in next.naming && next.naming.field === name) delete next.naming
+  if (next.indexes) next.indexes = next.indexes.filter((names) => !names.includes(name))
+  if (!next.indexes?.length) delete next.indexes
   return { def: next, board: unplace(board, name) }
 }
 

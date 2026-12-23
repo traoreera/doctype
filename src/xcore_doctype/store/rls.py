@@ -24,7 +24,7 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from xcore_doctype.core.errors import ConfigurationError
-from xcore_doctype.store.tables import JOB_TABLE, PRESENCE_TABLE, SCHEDULE_TABLE, SystemTables
+from xcore_doctype.store.tables import API_KEY_TABLE, JOB_TABLE, PRESENCE_TABLE, SCHEDULE_TABLE, SystemTables
 
 POLICY = "xdt_tenant_isolation"
 SETTING = "xdt.tenant_id"
@@ -33,8 +33,9 @@ _PREDICATE = f"tenant_id = current_setting('{SETTING}', true)"
 
 # Les tables que le moteur lit TOUS TENANTS CONFONDUS, parce qu'il n'y agit pour personne : les tâches de fond (l'exécuteur découvre
 # ce qui est prêt), et ce qui dit aux tâches récurrentes pour quelles organisations tourner (la présence) et lesquelles ont déjà eu
-# leur période (l'échéancier). Aucune ne porte le contenu d'un document.
-RLS_EXEMPT = frozenset({JOB_TABLE, PRESENCE_TABLE, SCHEDULE_TABLE})
+# leur période (l'échéancier). Les clés d'API aussi : on cherche l'empreinte d'un jeton AVANT de savoir de quelle organisation il est, et sous
+# une politique aucune clé n'ouvrait rien. Aucune ne porte le contenu d'un document.
+RLS_EXEMPT = frozenset({JOB_TABLE, PRESENCE_TABLE, SCHEDULE_TABLE, API_KEY_TABLE})
 
 
 async def ensure_rls(db: Any, tables: SystemTables, dialect: str) -> list[str]:
@@ -62,6 +63,10 @@ async def ensure_rls(db: Any, tables: SystemTables, dialect: str) -> list[str]:
                     f"{'superutilisateur' if role.rolsuper else 'BYPASSRLS'} : PostgreSQL ne lui applique aucune politique, la RLS "
                     "ne protégerait rien. Connectez xcore avec un rôle ordinaire, propriétaire des tables xdt_*"
                 )
+            for name in sorted(RLS_EXEMPT):  # une table exemptée APRÈS coup garde sinon la politique d'une version passée
+                await session.execute(text(f"DROP POLICY IF EXISTS {POLICY} ON {name}"))
+                await session.execute(text(f"ALTER TABLE {name} NO FORCE ROW LEVEL SECURITY"))
+                await session.execute(text(f"ALTER TABLE {name} DISABLE ROW LEVEL SECURITY"))
             for name in names:  # noms issus de nos propres métadonnées, jamais d'une entrée
                 await session.execute(text(f"ALTER TABLE {name} ENABLE ROW LEVEL SECURITY"))
                 await session.execute(text(f"ALTER TABLE {name} FORCE ROW LEVEL SECURITY"))

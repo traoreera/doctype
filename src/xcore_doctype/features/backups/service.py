@@ -19,6 +19,8 @@ pas créer une tâche à l'exécution.
 
 from __future__ import annotations
 
+import io
+import zipfile
 from datetime import UTC, datetime, timedelta, tzinfo
 from secrets import token_urlsafe  # la bibliothèque standard : le `secrets.py` de cette feature n'est atteignable qu'en `.secrets`
 from typing import Any, Callable, Mapping
@@ -43,6 +45,29 @@ MANUAL_TASK = "system.backup_now"
 # Les phrases en attente d'une tâche, en MÉMOIRE DE PROCESSUS (voir `run_later`). Bornées : une phrase dont la tâche n'a jamais
 # tourné n'a pas à s'accumuler. On jette la plus ancienne, jamais la plus récente — c'est celle qu'on vient de promettre.
 MAX_PENDING_SECRETS = 32
+
+
+# Sous les 10 Mo que le stockage livré accepte par défaut, en-tête du zip compris.
+PART_BYTES = 8 * 1024 * 1024
+
+
+def _wrap(entry: str, content: bytes) -> bytes:
+    """Un zip d'UNE entrée, sans compression : le contenu est chiffré, il ne se réduit pas."""
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_STORED) as zf:
+        zf.writestr(entry, content)
+    return buffer.getvalue()
+
+
+def _unwrap(content: bytes) -> bytes:
+    with zipfile.ZipFile(io.BytesIO(content)) as zf:
+        return zf.read(zf.namelist()[0])
+
+
+def _parts_of(data: Mapping[str, Any]) -> list[dict[str, str]]:
+    """Les objets d'une archive, dans l'ordre. Une ligne d'avant les morceaux n'en désigne qu'un, l'archive elle-même."""
+    listed = data.get("parts") or [{"blob_id": data.get("blob_id"), "stored_name": data.get("stored_name")}]
+    return [{"blob_id": str(p.get("blob_id") or ""), "stored_name": str(p.get("stored_name") or "")} for p in listed]
 
 
 def _namespace(tenant: str) -> str:
@@ -96,14 +121,14 @@ class BackupService:
             phrase = passphrase if passphrase is not None else ""
         BackupSecrets.check(phrase)
 
-        blob = None
+        namespace = _namespace(tenant)
+        parts: list[dict[str, str]] = []
         try:
             async with self._documents._query(system) as q:
                 plain = await build_archive(q, self._store, tenant, engine_version=self._version, now=started)
             sealed = await crypto.seal_async(plain, phrase)
             filename = f"backup-{started.astimezone(UTC):%Y%m%d-%H%M%S}.xdtbk"
-            namespace = _namespace(tenant)
-            blob = await self._store.save(sealed, filename, namespace)
+            await self._put(sealed, filename, namespace, parts)
             created = await self._documents.create(
                 system,
                 BACKUP,
@@ -112,13 +137,13 @@ class BackupService:
                     "created_at": format_instant(started),
                     "status": "Succès",
                     "size_bytes": len(sealed),
-                    "blob_id": str(blob.file_id),
-                    "stored_name": str(blob.stored_name),
+                    **parts[0],
                     "namespace": namespace,
+                    **({"parts": parts} if self._knows_parts() else {}),
                 },
             )
         except Exception as e:
-            await self._forget(saved=blob, namespace=_namespace(tenant))
+            await self._drop(parts, namespace)
             await self._record_failure(system, policy, started, e)
             raise
         if keep_last > 0:
@@ -238,6 +263,10 @@ class BackupService:
             candidate += timedelta(days=1)
         return local >= candidate
 
+    def said(self, ctx: RequestContext, message: str) -> str:
+        """Un message écrit en français, dans la langue de qui le lit."""
+        return self._documents.translations.error(ctx.language, message)
+
     # ── Relire, restaurer, purger ────────────────────────────
     async def download(self, ctx: RequestContext, name: str) -> tuple[str, bytes]:
         """Le contenu scellé d'une archive, et son nom de fichier. Lire l'archive demande de lire la ligne `Backup`."""
@@ -249,10 +278,13 @@ class BackupService:
         if namespace != _namespace(ctx.tenant_id):
             # Une ligne forgée qui pointerait vers les archives d'une AUTRE organisation : on ne la sert pas.
             raise ValidationFailed(f"La sauvegarde {name!r} ne désigne pas le stockage de cette organisation", code="backup_foreign")
-        content = await self._store.read(str(data["blob_id"]), namespace, str(data.get("stored_name") or "") or None)
-        if content is None:
-            raise ValidationFailed(f"Le fichier de la sauvegarde {name!r} est absent du stockage", code="backup_missing")
-        return f"{name}.xdtbk", content
+        pieces = []
+        for part in _parts_of(data):
+            content = await self._store.read(part["blob_id"], namespace, part["stored_name"] or None)
+            if content is None:
+                raise ValidationFailed(f"Le fichier de la sauvegarde {name!r} est absent du stockage", code="backup_missing")
+            pieces.append(_unwrap(content) if part["stored_name"].endswith(".zip") else content)
+        return f"{name}.xdtbk", b"".join(pieces)
 
     async def restore(
         self, ctx: RequestContext, *, content: bytes, passphrase: str, allow_foreign: bool = False
@@ -270,14 +302,20 @@ class BackupService:
         except crypto.BackupCryptoError as e:
             raise ValidationFailed(str(e), code="backup_unreadable") from None
         system = RequestContext.system(ctx.tenant_id, "restore")
+        saved: list[tuple[str, str, str]] = []
         try:
             async with self._documents._query(system) as q:
-                report = await restore_archive(q, self._store, ctx.tenant_id, plain, allow_foreign=allow_foreign)
+                report = await restore_archive(q, self._store, ctx.tenant_id, plain, allow_foreign=allow_foreign, saved=saved)
         except ForeignArchive as e:
             # Un code à part : ce n'est pas une archive abîmée, et l'écran doit pouvoir proposer de confirmer.
             raise ValidationFailed(str(e), code="backup_foreign_tenant") from None
         except ArchiveError as e:
+            await self._undo(saved)
             raise ValidationFailed(str(e), code="backup_unreadable") from None
+        except Exception:
+            await self._undo(saved)
+            raise
+        self._documents.on_types()  # la reprise a pu écarter un index que d'anciennes valeurs dépassaient
         if allow_foreign and self._log is not None:
             self._log.info("backup restored from another organisation", tenant=ctx.tenant_id, actor=ctx.owner_id)
         return report.as_dict()
@@ -300,24 +338,40 @@ class BackupService:
         # ne doit pas revenir hanter l'écran. Le blob d'abord absent est sans conséquence (on tolère un objet déjà parti).
         async with self._documents._query(system) as q:
             await q.delete(BACKUP, name, scope=Scope.everything("delete"))
-        blob_id = str(data.get("blob_id") or "")
-        namespace = str(data.get("namespace") or "")
-        if blob_id and namespace:
-            try:
-                await self._store.delete(blob_id, namespace, str(data.get("stored_name") or "") or None)
-            except Exception as e:  # noqa: BLE001 - un blob orphelin vaut mieux qu'une ligne qui pointe dans le vide
-                if self._log is not None:
-                    self._log.error("backup blob delete failed", name=name, error=repr(e))
+        if data.get("blob_id") and data.get("namespace"):
+            await self._drop(_parts_of(data), str(data["namespace"]))
 
-    async def _forget(self, *, saved: Any, namespace: str) -> None:
-        """Défait un blob déjà rangé quand la ligne `Backup` n'a pas pu l'être : pas de fichier sans trace."""
-        if saved is None:
-            return
-        try:
-            await self._store.delete(str(saved.file_id), namespace, str(saved.stored_name))
-        except Exception as e:  # noqa: BLE001
-            if self._log is not None:
-                self._log.error("backup blob rollback failed", error=repr(e))
+    def _knows_parts(self) -> bool:
+        """Le DocType `Backup` INSTALLÉ connaît-il `parts` ? Un moteur mis à jour sans relancer l'installation garde l'ancien."""
+        return "parts" in self._documents._doctype(BACKUP).definition.field_map
+
+    async def _put(self, sealed: bytes, filename: str, namespace: str, parts: list[dict[str, str]]) -> None:
+        """Range l'archive scellée, en morceaux de `PART_BYTES`, chacun dans un vrai `.zip` ; `parts` reçoit chacun dès qu'il est écrit.
+
+        Le stockage est celui de l'hôte, avec SES règles : l'extension livrée refuse par défaut `.xdtbk` et tout fichier de plus de 10 Mo. Vu sur une
+        vraie installation : aucune sauvegarde ne se faisait. Un `.zip` de 8 Mo passe partout, et s'ouvre sans nous."""
+        total = max(1, -(-len(sealed) // PART_BYTES))
+        if total > 1 and not self._knows_parts():
+            raise ValidationFailed(
+                "Cette sauvegarde demande la dernière version du plugin `system` : relancez `xcore-doctype upgrade`", code="backup_upgrade_needed"
+            )
+        for n in range(total):
+            piece = sealed[n * PART_BYTES : (n + 1) * PART_BYTES]
+            entry = filename if total == 1 else f"{filename}.{n + 1:03}"
+            blob = await self._store.save(_wrap(entry, piece), f"{entry}.zip", namespace)
+            parts.append({"blob_id": str(blob.file_id), "stored_name": str(blob.stored_name)})
+
+    async def _drop(self, parts: list[dict[str, str]], namespace: str) -> None:
+        """Retire les morceaux d'une archive. Un objet orphelin vaut mieux qu'une ligne qui pointe dans le vide : un échec se journalise."""
+        await self._undo([(part["blob_id"], namespace, part["stored_name"]) for part in parts])
+
+    async def _undo(self, saved: list[tuple[str, str, str]]) -> None:
+        for blob_id, namespace, stored_name in saved:
+            try:
+                await self._store.delete(blob_id, namespace, stored_name or None)
+            except Exception as e:  # noqa: BLE001
+                if self._log is not None:
+                    self._log.error("backup blob delete failed", blob=blob_id, error=repr(e))
 
     async def _record_failure(self, system: RequestContext, policy: str | None, started: datetime, error: Exception) -> None:
         """La trace d'un échec — au mieux : si même elle échoue, le run a déjà échoué, on ne masque pas l'erreur d'origine."""

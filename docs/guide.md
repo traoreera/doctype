@@ -45,6 +45,19 @@ Elle écrit :
 Puis elle affiche un diagnostic (`xcore-doctype doctor` le refait à tout moment) : base synchrone, `xcore.setup(app)` manquant,
 tenancy incohérente, plugin `auth` absent, manifeste qui ferme encore les extensions…
 
+#### Mettre à jour
+
+```bash
+pip install -U xcore-doctype
+xcore-doctype upgrade ./app      # serveur arrêté
+```
+
+`upgrade` sauvegarde toute l'instance dans `sauvegardes/<date>/`, repose les plugins du paquet, ajoute à vos manifestes ce que la version demande
+(vos valeurs et vos commentaires restent), puis vérifie. Si quelque chose ne va pas : `xcore-doctype rollback sauvegardes/<date> --yes`.
+`xcore-doctype backup ./app` fait la sauvegarde seule. Le serveur en fait aussi une chaque nuit (`doctype.nightly_backup`) : son état se lit dans
+« Sauvegardes ». Elle contient vos comptes et vos secrets. Réglez `copy_to` vers un autre disque, sinon une panne emporte tout.
+Le détail : `process/mise-a-jour.md`.
+
 ### 1.3 `integration.yaml` (l'hôte xcore)
 
 Les points qui comptent pour xcore-doctype :
@@ -71,6 +84,7 @@ services:
     default:
       type: sqlite+aio           # ou postgresql+aio ; « sqlite » seul est l'adaptateur SYNCHRONE : refusé
       url: sqlite+aiosqlite:///./xcore.db
+      connect_args: { timeout: 60 }   # SQLite seulement : attendre son tour 60 s pour écrire, au lieu d'échouer après 5
 ```
 
 Un déploiement PostgreSQL qui a déjà tourné avec `isolate_db: true` a ses tables `xdt_*` dans le schéma `default`, pas dans `public`.
@@ -228,6 +242,7 @@ Un montant est un `Decimal`/`Currency` (avec `decimals:`), jamais un `Number` : 
 | Droits autres que la convention | `permissions: { read: [...], write: [...], create: [...], delete: [...] }` |
 | Restaurer de la corbeille sans pouvoir créer | `permissions: { create: [], restore: ["mon_module:mon_type:restore"] }` (sans `restore`, ce sont les règles de `create`) |
 | Documents d'un périmètre (boîte, entrepôt, agence) | `match: { field: mailbox, provider: mail.mailboxes }` sur CHAQUE action à borner (`read`, `write`, `create`, `delete`…) ; le plugin fait `self.get_service("doctype_scopes").register(self.ctx.name, "mail.mailboxes", fonction)`, `async def fonction(ctx) -> list[str]`, et `unregister_owner` au déchargement. Liste vide ou fonction en échec : aucun accès |
+| Lectures fréquentes d'un type qui grossit (un journal) | `indexes: [[compte, date], [piece]]` : voir 2.9 |
 | Champ réservé à certains (un salaire, une marge) | `permissions: { read: [...], write: [...] }` sur le CHAMP : voir 2.8 |
 
 **Droits par convention** (sans bloc `permissions`) : `<module>:<doctype>:read`, `…:write` (créer et modifier), `…:delete`, et pour un
@@ -495,6 +510,28 @@ fields:
   par `doctype_writer.as_request(request)` pour que ces droits s'appliquent ; `writer.system` et `doctype_documents` voient tout.
 
 Le contrat complet, porte par porte, et ses limites : `process/champs-reserves.md`.
+
+### 2.9 Garder un gros type rapide (`indexes:`)
+
+Tous les documents vivent dans une table commune. Un type qui grossit sans fin (un journal, des écritures, des mouvements) déclare ce
+qu'on y cherche le plus ; le moteur pose les index en base, tout seul, peu après le chargement :
+
+```yaml
+name: Ecriture
+indexes:
+  - [compte, date]     # « ce compte », et « ce compte en mars » ; pas « mars » tout seul
+  - [piece]            # les écritures d'une pièce
+```
+
+- L'ORDRE compte : d'abord les champs qu'on fixe, puis celui qu'on borne. Au plus 6 index de 4 champs : chacun se paie à chaque écriture.
+- Champs admis : liens, `Select`, dates et heures, un `Text` avec `format` (sauf `url`), et `docstatus`, `workflow_state`, `creation`,
+  `modified`, `owner`. Un texte libre, un nombre ou un montant est refusé au chargement, avec la raison.
+- Un index ne change jamais une réponse. S'il manque ou que la base le refuse (`document index not updated` au journal), on lit lentement.
+- Pendant qu'un index se construit sur une grosse table, les enregistrements attendent (sous SQLite, 5 s au plus sans le
+  réglage `connect_args` de 1.3) : faites la première mise à jour hors des heures de saisie.
+- Mettez le moteur à jour AVANT le plugin : une version qui ne connaît pas `indexes:` refuse le YAML.
+
+La mesure, les pièges et les limites : `process/index-declares.md`.
 
 ---
 
@@ -781,7 +818,7 @@ await self.call_plugin("xpulse", "xpulse.broadcast", {       # à toute l'organi
 ```
 
 L'appel exige que le manifeste d'xpulse autorise le module (`allowed_callers: ["*"]`, livré depuis le 5 nov.) ; un xpulse installé
-avant garde son manifeste et répond `ipc_denied` : `xcore-doctype install` le signale, ajoutez la ligne à votre copie.
+avant garde son manifeste et répond `ipc_denied` : `xcore-doctype upgrade` l'ajoute à votre copie.
 
 `event_type` : `[a-z0-9_.:-]`, 64 caractères, préfixé du nom du plugin par convention (`doc.changed` et `bell.changed` sont refusés :
 ils appartiennent au moteur). `data` : un objet JSON de 8 Ko au plus, sans les clés d'enveloppe (`user_id`, `tenant_id`, `event_type`,
@@ -794,7 +831,7 @@ Par HTTP, qui administre une organisation (grants `xpulse:tenant:publish|broadca
 (`POST <prefix>/xpulse/tenant/publish` `{user_id, text}`, jamais sur un canal de diffusion) ou à tous (`/tenant/broadcast`). Le premier lit
 l'annuaire d'xauth : `xpulse` doit figurer dans les `allowed_callers` d'`auth`, sinon 503. Un xpulse déjà installé garde son `plugin.yaml` :
 ajoutez-y `default_roles: [tenant_admin]` sous ces deux grants pour que les propriétaires d'organisation les reçoivent
-(`xcore-doctype install` et `doctor` signalent les deux oublis, sans toucher à vos fichiers).
+(`xcore-doctype upgrade` les ajoute ; `install` et `doctor` les signalent).
 
 **Sans `event_type`, le Desk affiche le texte lui-même** : une alerte à l'écran (« Message pour vous », « Message à toute
 l'organisation »), sans extension à écrire. Elle n'est gardée nulle part : pour ce qui doit rester, faites sonner la cloche. Avec un
@@ -910,7 +947,7 @@ flux « à la demande », en supprime un, et ouvre l'éditeur pleine page pour e
 ailleurs.
 
 **Ce qu'il faut côté xauth** : l'action IPC `xauth.user.permissions` (les grants d'un membre), avec `xflow` dans ses
-`allowed_callers`. **Limites connues** : l'étape `wait` d'xflow attend en mémoire (un redémarrage l'interrompt) et `wait_for_event` n'est pas implémenté ; la liste des exécutions renvoie le résultat de chaque étape à qui a
+`allowed_callers`. **Limites connues** : `wait_for_event` n'est pas implémenté (l'étape `wait`, elle, survit à un redémarrage : `process/automatisations.md`) ; la liste des exécutions renvoie le résultat de chaque étape à qui a
 `xflow:runs:read` (l'écran ne l'affiche pas).
 
 

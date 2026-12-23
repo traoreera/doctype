@@ -6,7 +6,8 @@ import Message from 'primevue/message'
 import Select from 'primevue/select'
 import Textarea from 'primevue/textarea'
 import { computed, onMounted, ref } from 'vue'
-import { RouterLink, onBeforeRouteLeave } from 'vue-router'
+import { RouterLink } from 'vue-router'
+import { useLeaveGuard } from '@/composables/useLeaveGuard'
 import { describeError, useNotify } from '@/composables/useNotify'
 import { t } from '@/i18n'
 import { ApiError } from '@/lib/api'
@@ -129,7 +130,7 @@ async function remove(): Promise<void> {
 }
 
 onMounted(load)
-onBeforeRouteLeave(() => !dirty.value || window.confirm(t.flowNodes.leave))
+useLeaveGuard(() => dirty.value, t.flowNodes.leave)
 </script>
 
 <template>

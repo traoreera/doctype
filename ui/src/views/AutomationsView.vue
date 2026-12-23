@@ -10,7 +10,7 @@ import { describeError, useNotify } from '@/composables/useNotify'
 import { t } from '@/i18n'
 import { ApiError } from '@/lib/api'
 import LinkField from '@/components/LinkField.vue'
-import { DOCUMENT_KEYS, fixedDoctypeOf, readFlows, readRuns, statusTone, triggerKeysUsed, type FlowSummary, type RunSummary } from '@/lib/automations'
+import { DOCUMENT_KEYS, fixedDoctypeOf, readFlows, over, readRuns, statusTone, triggerKeysUsed, type FlowSummary, type RunSummary } from '@/lib/automations'
 import { formatTimestamp } from '@/lib/format'
 import { useServices } from '@/lib/services'
 import type { DocTypeSummary } from '@/lib/types'
@@ -124,6 +124,32 @@ async function launch(flow: FlowSummary, payload: Record<string, unknown>): Prom
   } finally {
     running.value = null
   }
+}
+
+/** Une attente dure des jours : on doit pouvoir y renoncer. Ce qui est fait ne se défait pas. */
+function askStop(run: RunSummary): void {
+  confirm.require({
+    header: t.automations.stopTitle,
+    message: t.automations.stopAsk(run.flow),
+    icon: 'pi pi-exclamation-triangle',
+    acceptLabel: t.automations.stop,
+    rejectLabel: t.automations.cancel,
+    acceptProps: { severity: 'danger' },
+    rejectProps: { severity: 'secondary', text: true },
+    accept: async () => {
+      if (!automations) return
+      try {
+        const answer = await automations.post(`/executions/${encodeURIComponent(run.id)}/cancel`, {})
+        const problem = refused(answer)
+        if (problem) throw new Refused(problem)
+        notify.success(t.automations.stopped)
+        await load()
+      } catch (e) {
+        if (e instanceof Refused) notify.warn(e.message)
+        else notify.error(e)
+      }
+    },
+  })
 }
 
 function remove(flow: FlowSummary): void {
@@ -241,7 +267,7 @@ const empty = computed(() => loaded.value && !failure.value && !reserved.value)
           <tbody>
             <tr v-for="r in runs" :key="r.id" :data-testid="`run-${r.id}`">
               <td :data-label="t.automations.name"><code>{{ r.flow }}</code></td>
-              <td :data-label="t.automations.status"><span class="status-pill" :class="statusTone(r.status)">{{ label(t.automations.statuses, r.status) }}</span></td>
+              <td :data-label="t.automations.status"><span class="status-pill" :class="statusTone(r.status)">{{ label(t.automations.statuses, r.status) }}</span><span v-if="r.resumeAt" class="desk-muted auto-resume" :data-testid="`run-resume-${r.id}`">{{ t.automations.resumes(formatTimestamp(r.resumeAt)) }}</span></td>
               <td :data-label="t.automations.started">{{ r.startedAt ? formatTimestamp(r.startedAt) : '—' }}</td>
               <td :data-label="t.automations.origin">
                 <RouterLink v-if="r.document" :to="{ name: 'form', params: { doctype: r.document.doctype, name: r.document.name } }">
@@ -249,7 +275,10 @@ const empty = computed(() => loaded.value && !failure.value && !reserved.value)
                 </RouterLink>
                 <template v-else>{{ label(t.automations.origins, r.via) }}</template>
               </td>
-              <td :data-label="t.automations.error" class="auto-error">{{ r.error || '—' }}</td>
+              <td :data-label="t.automations.error" class="auto-error">
+                {{ r.error || (over(r.status) ? '—' : '') }}
+                <Button v-if="!over(r.status)" :label="t.automations.stop" icon="pi pi-stop-circle" size="small" text severity="danger" :data-testid="`run-stop-${r.id}`" @click="askStop(r)" />
+              </td>
             </tr>
           </tbody>
         </table>
@@ -293,6 +322,12 @@ const empty = computed(() => loaded.value && !failure.value && !reserved.value)
 </template>
 
 <style scoped>
+.auto-resume {
+  display: block;
+  margin-top: 0.2rem;
+  font-size: 0.85em;
+}
+
 .automations {
   display: grid;
   gap: 1.25rem;

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Mapping
 
-from sqlalchemy import JSON, and_, cast, column, exists, false, func, literal, literal_column, or_, select, true
+from sqlalchemy import JSON, BigInteger, and_, cast, column, exists, false, func, literal, literal_column, or_, select, true
 from sqlalchemy.dialects.postgresql import JSONB
 
 from xcore_doctype.features.aggregation import BUCKET_WIDTH, SYSTEM_CATEGORIES, SYSTEM_TIMES, Group, Metric
@@ -15,6 +15,7 @@ from xcore_doctype.security.permissions import USER_PERMISSION, Scope
 from xcore_doctype.core.schema import DocTypeDef
 from xcore_doctype.features.tags import TAG_FILTER
 
+from xcore_doctype.store.indexes import field_node, is_doctype
 from xcore_doctype.store.qbase import SYSTEM_SORTABLE, StoredDoc
 from .qbase import _typed, _utc, UNION_CHUNK  # noqa: F401
 
@@ -172,7 +173,7 @@ class _Sql:
 
     def _filter_conds(self, defn: DocTypeDef, filters: Mapping[str, Any]) -> list[Any]:
         """Les conditions du DocType et de ses filtres (déjà validés par type). Partagées par la liste et les agrégats."""
-        conds = [self._t.c.doctype == defn.name]
+        conds = [is_doctype(self._t, defn)]
         fields = defn.field_map
         for fieldname, value in filters.items():
             if fieldname == TAG_FILTER:
@@ -207,7 +208,7 @@ class _Sql:
                 fmt = literal_column({"year": "'YYYY'", "month": "'YYYY-MM'", "day": "'YYYY-MM-DD'"}[bucket or "month"])
                 return func.to_char(func.timezone(literal_column("'UTC'"), column), fmt)
             return func.strftime(literal_column({"year": "'%Y'", "month": "'%Y-%m'", "day": "'%Y-%m-%d'"}[bucket or "month"]), column)
-        node = self._t.c.data[group.field]
+        node = field_node(self._t, defn, group.field)
         match defn.field_map[group.field].fieldtype:
             case "Date" | "Datetime":
                 # Les dates (et les instants UTC, `AAAA-MM-JJThh…`) sont stockées en `AAAA-MM-JJ` (forme canonique imposée à l'écriture) : le début de la chaîne EST le découpage.
@@ -225,7 +226,7 @@ class _Sql:
 
     def _json_expr(self, defn: DocTypeDef, fieldname: str) -> Any:
         # Le nom de champ a été validé contre la définition avant d'arriver ici.
-        return self._typed_node(self._t.c.data[fieldname], defn.field_map[fieldname])
+        return self._typed_node(field_node(self._t, defn, fieldname), defn.field_map[fieldname])
 
     @staticmethod
     def _typed_node(node: Any, field: Any) -> Any:
@@ -236,7 +237,9 @@ class _Sql:
             case "Number" | "Rating" | "Percent":
                 return node.as_float()
             case "Int" | "Duration":
-                return node.as_integer()
+                # Le moteur accepte un entier jusqu'à 2^53 : en INTEGER (32 bits sous PostgreSQL), un seul au-delà de 2^31 faisait échouer
+                # tout filtre, tout tri et tout total de ce champ.
+                return cast(node.as_string(), BigInteger)
             case "Decimal" | "Currency":
                 # Exact sur PostgreSQL (NUMERIC). SQLite n'a pas de décimal : il compare en double, exact jusqu'à 15 chiffres.
                 return node.as_numeric(MAX_DIGITS, field.decimals)
@@ -296,12 +299,18 @@ class _Sql:
                 return expr.in_(v) if v else false()
         raise ValidationFailed(f"opérateur inconnu {f.op!r}")  # pragma: no cover
 
-    def _sort_expr(self, defn: DocTypeDef, order_by: str) -> Any:
+    def _sort_expr(self, defn: DocTypeDef, order_by: str, *, descending: bool) -> Any:
+        """Un document sans valeur vient en dernier dans les deux sens. Une colonne toujours remplie ne le dit pas : la clause ne changerait
+        rien à l'ordre, et empêcherait PostgreSQL de lire la liste dans celui de son index."""
         if order_by in SYSTEM_SORTABLE:
-            return self._t.c[order_by]
-        if order_by in defn.field_map:
-            return self._json_expr(defn, order_by)
-        raise ValidationFailed(f"tri impossible sur {order_by!r}")
+            expr = self._t.c[order_by]
+            if not expr.nullable:
+                return expr.desc() if descending else expr.asc()
+        elif order_by in defn.field_map:
+            expr = self._json_expr(defn, order_by)
+        else:
+            raise ValidationFailed(f"tri impossible sur {order_by!r}")
+        return expr.desc().nulls_last() if descending else expr.asc().nulls_last()
 
     @staticmethod
     def _doc(row: Mapping[str, Any]) -> StoredDoc:

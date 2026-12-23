@@ -1,3 +1,4 @@
+import { formatDuration } from '@/lib/duration'
 /** The interface texts in English. Same SHAPE as `fr.ts` (the `Messages` type): a missing key or a different signature is a type error. */
 import type { Messages } from './fr'
 
@@ -1434,6 +1435,7 @@ export const en: Messages = {
     cancelDocument: 'Cancel the document',
     amend: 'Amend',
     saveFirst: 'Save your changes before submitting',
+    renameSaveFirst: 'Save your changes before renaming',
     confirmSubmit: 'Submit this document? It can no longer be edited.',
     // Workflow : le libellé du bouton EST le nom de la transition, tel que le YAML le dit. On n'ajoute que la confirmation,
     // qui annonce où le document va — et, quand la transition le fige, qu'il n'en reviendra pas.
@@ -1634,10 +1636,16 @@ export const en: Messages = {
     deploy: 'Deploy',
     cancel: 'Cancel',
     secret: 'Webhook signing secret (shown once)',
-    statuses: { pending: 'Queued', running: 'Running', success: 'Succeeded', failed: 'Failed', cancelled: 'Cancelled', paused: 'Paused', timeout: 'Timed out' } as Record<string, string>,
+    resumes: (at: string) => `resumes ${at}`,
+    stop: 'Stop',
+    stopTitle: 'Stop this run?',
+    stopAsk: (name: string) => `“${name}” will not do the following steps. What is already done stays done.`,
+    stopped: 'Run stopped',
+    statuses: { pending: 'Queued', waiting: 'Waiting', running: 'Running', success: 'Succeeded', failed: 'Failed', cancelled: 'Cancelled', paused: 'Paused', timeout: 'Timed out' } as Record<string, string>,
     origins: { manual: 'By hand', event: 'Event', ipc: 'Transition or plugin', scheduler: 'Scheduled', webhook: 'Incoming call' } as Record<string, string>,
   },
   flowBuilder: {
+    units: { seconds: 'seconds', minutes: 'minutes', hours: 'hours', days: 'days' },
     toList: 'Automations',
     graph: 'Graph',
     canvas: 'The flow: its trigger, its steps and how they follow one another',
@@ -1775,7 +1783,7 @@ export const en: Messages = {
       noDelay: 'Set a delay',
       unknown: 'Unrecognised step',
       branches: (n: number) => (n > 1 ? `${n} branches` : `${n} branch`),
-      delay: (s: number) => `${s} s`,
+      delay: (s: number) => formatDuration(s),
     },
     fields: {
       id: 'Identifier',
@@ -1821,8 +1829,9 @@ export const en: Messages = {
       items: 'List to walk',
       itemsHint: 'What the step repeats: every item of this list.',
       loopParallel: 'Process the items in parallel',
-      delay: 'Delay (seconds)',
-      delayHint: 'The wait is not durable: a server restart interrupts it.',
+      delay: 'Wait',
+      delayUnit: 'Unit of the delay',
+      delayHint: 'The rest resumes at the planned time, even if the server restarted meanwhile. It follows the automation as it was at the start.',
       service: 'What to do',
       prompt: 'Prompt',
     },
@@ -1916,6 +1925,18 @@ export const en: Messages = {
     attempts: (n: number, max: number) => `attempt ${n}/${max}`,
   },
   backups: {
+    instance: {
+      title: 'Server backup',
+      off: 'The nightly backup is off: neither accounts nor settings are backed up. Run “xcore-doctype upgrade” to turn it on.',
+      none: 'None yet.',
+      last: (date: string, size: string) => `Last: ${date} (${size}).`,
+      next: (date: string, keep: number) => `Next: ${date}. The last ${keep} nights are kept.`,
+      failed: (date: string, why: string) => `The backup of ${date} failed: ${why}`,
+      copied: (to: string) => `Copied to ${to}.`,
+      copyFailed: (why: string) => `Copying to the other disk failed: ${why}`,
+      sameDisk: 'It sits on the same disk as the server: if that disk fails, everything is lost. Set “copy_to” to another disk.',
+      folder: (path: string) => `Every organisation, the accounts, the files and the settings. On the server: ${path}`,
+    },
     title: 'Backups',
     keywords: 'backup archive restore encrypt policy download',
     intro: 'The backup points of this organisation. Each archive is encrypted with a passphrase: without it, nobody can read it.',
@@ -1952,6 +1973,8 @@ export const en: Messages = {
     restoreRun: 'Restore',
     restoring: 'Restoring…',
     restored: (documents: number, files: number) => `${documents} document(s) and ${files} file(s) restored`,
+    leftOut: (keys: number, jobs: number) =>
+      [keys ? `${keys} API key(s)` : '', jobs ? `${jobs} pending job(s)` : ''].filter(Boolean).join(' and ').replace(/^(.+)$/, 'Left out, because the archive comes from another organisation: $1.'),
     restoreConfirm: 'I understand the current content is replaced.',
     cancel: 'Cancel',
     emptyArchive: 'This backup has no file (the backup failed).',

@@ -6,7 +6,7 @@ import type { FormState } from './useFormState'
 
 /** Extensions du Desk (D28) : actions et panneaux que des plugins ajoutent à cette fiche. */
 export function useFormExtensions(page: FormState, { reloadRecord }: FormLoading) {
-  const { props, meta, record, values, loading } = page
+  const { props, meta, record, values, loading, touched, changedElsewhere } = page
   const extensions = useExtensions()
 
   /** Le contexte d'une extension : seulement quand la fiche montre CE document (pendant un changement de page, meta et record sont encore
@@ -21,9 +21,15 @@ export function useFormExtensions(page: FormState, { reloadRecord }: FormLoading
   /** Un panneau parle d'un document ENREGISTRÉ (il le lit par l'API) : pas sur un brouillon jamais sauvé ni sur un réglage. */
   const extPanels = computed(() => (extContext.value && record.value && record.value.version > 0 && !props.embedded && !meta.value?.single ? extensions.formPanels(extContext.value) : []))
 
+  /** Une extension vient d'écrire et demande de relire. Si l'on tape au même moment, la saisie reste et le bandeau propose de relire, comme en temps réel. */
+  async function reload(): Promise<void> {
+    if (touched.value) changedElsewhere.value = true
+    else await reloadRecord()
+  }
+
   function runExtension(action: Owned<FormAction>): void {
     const ctx = extContext.value
-    if (ctx) void extensions.run(action.extension, (tools) => action.run({ ...ctx, ...tools, reload: reloadRecord }))
+    if (ctx) void extensions.run(action.extension, (tools) => action.run({ ...ctx, ...tools, reload }))
   }
 
   return { extActions, extPrimary, extPanels, runExtension }
