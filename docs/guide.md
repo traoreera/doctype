@@ -56,7 +56,7 @@ xcore-doctype upgrade ./app      # serveur arrêté
 (vos valeurs et vos commentaires restent), puis vérifie. Si quelque chose ne va pas : `xcore-doctype rollback sauvegardes/<date> --yes`.
 `xcore-doctype backup ./app` fait la sauvegarde seule. Le serveur en fait aussi une chaque nuit (`doctype.nightly_backup`) : son état se lit dans
 « Sauvegardes ». Elle contient vos comptes et vos secrets. Réglez `copy_to` vers un autre disque, sinon une panne emporte tout, et
-`alert_email` pour recevoir un e-mail la nuit où elle échoue.
+`alert_email` pour recevoir un e-mail la nuit où elle échoue, puis un autre la première nuit où elle remarche.
 Le détail : `process/mise-a-jour.md`.
 
 ### 1.3 `integration.yaml` (l'hôte xcore)

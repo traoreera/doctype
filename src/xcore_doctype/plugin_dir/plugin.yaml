@@ -73,8 +73,9 @@ doctype:
   #   max_parallel: 2
   # Chaque nuit, l'instance ENTIÈRE (bases, comptes, fichiers, réglages, plugins) dans ./sauvegardes, serveur en marche ; rattrapée au démarrage
   # si la machine était éteinte. `keep` : combien de nuits. `copy_to` : un dossier qui existe déjà, sur un AUTRE disque (monté) : sans lui, un
-  # disque perdu emporte tout. `alert_email` : à qui écrire quand la nuit échoue ou n'est pas recopiée (une adresse, ou une liste ; par
-  # l'extension d'e-mail de l'hôte). `install` et `upgrade` ajoutent ce réglage ; `nightly_backup: false` l'arrête. Voir process/mise-a-jour.md.
+  # disque perdu emporte tout. `alert_email` : à qui écrire quand la nuit échoue ou n'est pas recopiée, puis quand tout est rentré dans
+  # l'ordre (une adresse, ou une liste ; par l'extension d'e-mail de l'hôte). `install` et `upgrade` ajoutent ce réglage ;
+  # `nightly_backup: false` l'arrête. Voir process/mise-a-jour.md.
   # nightly_backup: { at: "02:30", keep: 7, copy_to: /mnt/sauvegarde, alert_email: ops@exemple.fr }
   # Le Desk (interface Vue, voir ui/) est servi sous <préfixe du plugin>/desk/. Routes publiques : fichiers statiques seulement.
   desk:
