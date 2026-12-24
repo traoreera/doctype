@@ -1,0 +1,8 @@
+# Une ligne de prime d'un salarié. La table entière est réservée sur le parent (une cellule ne porte pas de droit à elle).
+schema_version: 1
+name: Prime
+label: Prime
+istable: true
+fields:
+  - { fieldname: label, label: Motif, fieldtype: Text, in_list_view: true }
+  - { fieldname: amount, label: Montant, fieldtype: Currency, in_list_view: true }

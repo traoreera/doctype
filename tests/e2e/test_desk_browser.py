@@ -174,7 +174,9 @@ def host(tmp_path, request):
         log.close()
 
 
-def _scenario(host: str, script: str, *, permissions: list[str] | None = None, desk: str | None = None, **extra_env: str) -> subprocess.CompletedProcess:
+def _scenario(
+    host: str, script: str, *, permissions: list[str] | None = None, desk: str | None = None, others: dict[str, list[str]] | None = None, **extra_env: str
+) -> subprocess.CompletedProcess:
     missing = _chromium_missing()
     if missing:
         pytest.skip(missing)
@@ -184,6 +186,11 @@ def _scenario(host: str, script: str, *, permissions: list[str] | None = None, d
         {"sub": "alice", "tenant_id": tenant, "permissions": GRANTS + (permissions or []), "user": {"email": "alice@example.com", "tenant_id": tenant}},
         ttl=3600,
     )
+    # D'autres personnes de la MÊME organisation (identifiant -> ses grants, et eux seuls) : le jeton de chacune arrive au scénario
+    # dans `DESK_TOKEN_<IDENTIFIANT>`.
+    for who, grants in (others or {}).items():
+        claims = {"sub": who, "tenant_id": tenant, "permissions": grants, "user": {"email": f"{who}@example.com", "tenant_id": tenant}}
+        extra_env[f"DESK_TOKEN_{who.upper()}"] = mint_token(SECRET, claims, ttl=3600)
     env = {
         **os.environ,
         "DESK_URL": desk or f"{host}/desk/",
@@ -309,3 +316,17 @@ def test_a_plugin_s_own_nodes_and_events_are_used_in_the_automation_editor(host,
     du plugin fait tourner le flux : le client existe et les deux e-mails sont partis."""
     run = _scenario(host, "e2e/plugin-nodes.e2e.mjs", permissions=XFLOW_GRANTS, MAILER_OUTBOX=str(tmp_path / "app" / "mailer" / "outbox.jsonl"))
     assert run.returncode == 0, f"scénario des nœuds de plugin en échec :\n{run.stdout}\n{run.stderr}"
+
+
+PAIE = [f"paie:salarie:{a}" for a in ("read", "write", "delete")]
+
+
+@pytest.mark.skipif(os.environ.get("XCORE_DOCTYPE_SKIP_E2E") == "1", reason="XCORE_DOCTYPE_SKIP_E2E=1")
+@pytest.mark.parametrize("host", [{"plugins": ["paie"]}], indirect=True)
+def test_a_reserved_field_is_absent_from_the_desk_of_who_may_not_read_it(host):
+    """Les champs réservés dans Chromium (fixture `paie`) : la même fiche pour la responsable, qui a les droits du salaire, et pour le
+    commis, qui lit et écrit la fiche sans eux. Pour lui ni champ, ni colonne, ni valeur ; l'échelon se lit sans se saisir ; et quand il
+    enregistre depuis le Desk, le salaire et les primes qu'il ne voit pas restent en base."""
+    reserved = ["paie:salarie:salary_read", "paie:salarie:salary_write", "paie:salarie:grade_write"]
+    run = _scenario(host, "e2e/field-access.e2e.mjs", permissions=PAIE + reserved, others={"carl": PAIE})
+    assert run.returncode == 0, f"scénario des champs réservés en échec :\n{run.stdout}\n{run.stderr}"

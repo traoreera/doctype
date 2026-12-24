@@ -1,0 +1,14 @@
+# Les trois cas d'un champ réservé : le SALAIRE se lit et s'écrit par deux droits à part ; l'ÉCHELON se lit par tous ceux qui lisent
+# la fiche mais ne s'écrit que par un droit ; la table des PRIMES est réservée entière. Le reste suit les droits du document.
+schema_version: 1
+name: Salarie
+label: Salarié
+module: paie
+naming: prompt
+title_field: full_name
+fields:
+  - { fieldname: full_name, label: Nom complet, fieldtype: Text, required: true, in_list_view: true }
+  - { fieldname: service, label: Service, fieldtype: Select, options: [Ventes, Atelier], in_list_view: true }
+  - { fieldname: grade, label: Échelon, fieldtype: Text, in_list_view: true, permissions: { write: ["paie:salarie:grade_write"] } }
+  - { fieldname: salary, label: Salaire, fieldtype: Currency, in_list_view: true, permissions: { read: ["paie:salarie:salary_read"], write: ["paie:salarie:salary_write"] } }
+  - { fieldname: primes, label: Primes, fieldtype: Table, options: Prime, permissions: { read: ["paie:salarie:salary_read"] } }
