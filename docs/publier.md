@@ -46,6 +46,9 @@ La construction (`make build`) génère les modules embarqués depuis `vendor/`,
    git push origin v0.2.0
    ```
 
+   Créer la release à la main sur GitHub (« Draft a new release », avec un tag `v0.2.0` nouveau sur `master`) pose le même tag et
+   déclenche la même publication : le workflow joint alors le wheel et l'archive source à cette release au lieu d'en créer une.
+
 5. Suivez l'onglet Actions : CI, construction, approbation de l'environnement `pypi`, publication, release.
 
 Pour essayer avant : lancez « Publier sur PyPI » à la main depuis l'onglet Actions (TestPyPI), puis installez la version de test :
