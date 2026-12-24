@@ -462,5 +462,12 @@ class _Values:
         await q.add_version(
             compiled.definition.name, doc.name, version=doc.version, action=action, user=who, doc_owner=doc.owner, changes=changes
         )
+        # Une CRÉATION ouvre sa génération : elle n'y trouve que l'entrée qu'elle vient d'écrire, et `max_versions` vaut au moins 1. Il n'y
+        # a rien à purger, donc ni la lecture des bornes de la génération ni le DELETE — deux instructions de moins par création
+        # (mesuré : 8 672 → 7 428 à l'installation d'un plan comptable de 600 comptes). Une RESTAURATION, elle, retrouve une génération entière.
+        # Seule création qui trouve autre chose : celle d'un nom supprimé pendant que `track_changes` était coupé (aucune entrée `delete`
+        # n'a clos sa génération) ; elle dépasse alors la limite d'UNE entrée, jusqu'à l'écriture suivante, qui purge.
+        if action == "create":
+            return
         # Rétention (D24) : les `max_versions` entrées les plus récentes de la génération du document survivent, dans la MÊME transaction.
         await q.purge_versions(compiled.definition.name, doc.name, keep=compiled.definition.max_versions, ended=action == "delete")

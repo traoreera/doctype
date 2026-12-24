@@ -11,7 +11,7 @@ import asyncio
 from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
-from sqlalchemy import update
+from sqlalchemy import event, update
 
 from tests.conftest import CUSTOMER, CUSTOMER_GRANTS, make_ctx
 from xcore_doctype.security.context import RequestContext
@@ -277,11 +277,87 @@ async def all_entries(s, doc, ctx=ALICE):
     return (await s.history(ctx, "Customer", doc["name"], limit=200))["items"]
 
 
+class Statements:
+    """Les instructions SQL émises pendant le bloc, en minuscules."""
+
+    def __init__(self, db) -> None:
+        self.db, self.all = db, []
+
+    def _on(self, conn, cursor, statement, parameters, context, executemany):
+        self.all.append(" ".join(statement.lower().split()))
+
+    def __enter__(self):
+        event.listen(self.db.engine.sync_engine, "before_cursor_execute", self._on)
+        return self
+
+    def __exit__(self, *exc):
+        event.remove(self.db.engine.sync_engine, "before_cursor_execute", self._on)
+
+    @property
+    def on_history(self) -> list[str]:
+        return [st for st in self.all if "xdt_version" in st]
+
+
 class TestRetention:
     async def test_only_the_most_recent_entries_survive(self, db, tables):
         s = service(db, tables, {**PLAIN, "max_versions": 3})
         doc = await updates(s, await create(s), 5)  # 6 entrées écrites : create puis 5 updates
         assert [e["version"] for e in await all_entries(s, doc)] == [6, 5, 4]  # les plus récentes, la création est partie
+
+    async def test_a_creation_writes_its_entry_and_asks_the_history_nothing_else(self, db, tables):
+        """Une création ouvre sa génération : seule son entrée s'y trouve, et `max_versions` vaut au moins 1. Le moteur écrit donc
+        l'entrée et n'interroge plus l'historique — ni les bornes de la génération, ni la purge : deux instructions de moins par
+        création. Une modification, elle, purge toujours : c'est aussi le témoin que la capture voit ce qu'elle prétend voir."""
+        s = service(db, tables, {**PLAIN, "max_versions": 3})
+        with Statements(db) as made:
+            doc = await create(s)
+        assert len(made.on_history) == 1 and made.on_history[0].startswith("insert into xdt_version"), made.on_history
+        with Statements(db) as made:
+            doc = await updates(s, doc, 1)
+        assert [st.split(" ")[0] for st in made.on_history] == ["insert", "select", "delete"], made.on_history
+
+    async def test_the_smallest_limit_still_keeps_the_creation_until_the_next_write(self, db, tables):
+        """`max_versions: 1`, la plus petite valeur admise : la création garde son entrée (rien à purger), la modification la remplace."""
+        s = service(db, tables, {**PLAIN, "max_versions": 1})
+        doc = await create(s)
+        assert [e["action"] for e in await all_entries(s, doc)] == ["create"]
+        doc = await updates(s, doc, 1)
+        assert [(e["action"], e["version"]) for e in await all_entries(s, doc)] == [("update", 2)]
+
+    async def test_a_name_created_again_after_a_deletion_is_purged_like_any_other(self, db, tables):
+        """Un nom réutilisé : la création ouvre une génération d'UNE entrée (celle de l'homonyme supprimé est close), et la rétention
+        de cette génération reprend dès la première modification."""
+        s = service(db, tables, {**PLAIN, "naming": "prompt", "max_versions": 2})
+        first = await updates(s, await s.create(ALICE, "Customer", {"customer_name": "ACME"}, name="durand"), 3)
+        await s.delete(ALICE, "Customer", "durand")
+        again = await s.create(ALICE, "Customer", {"customer_name": "ACME"}, name="durand")
+        assert [e["action"] for e in await all_entries(s, again)] == ["create"]
+        again = await updates(s, again, 3)
+        assert [(e["action"], e["version"]) for e in await all_entries(s, again)] == [("update", 4), ("update", 3)]
+        assert first["version"] == 4
+
+    async def test_a_name_whose_deletion_left_no_entry_is_purged_at_its_next_write(self, db, tables):
+        """La seule création qui trouve autre chose qu'elle-même : celle d'un nom supprimé pendant que le suivi était coupé (aucune
+        entrée `delete` n'a clos la génération). La création ne lit rien, donc ne purge pas : la génération dépasse la limite d'UNE
+        entrée, et l'écriture suivante la ramène dessous."""
+        named = {**PLAIN, "naming": "prompt"}
+        s = service(db, tables, {**named, "max_versions": 2})
+        await updates(s, await s.create(ALICE, "Customer", {"customer_name": "ACME"}, name="durand"), 3)
+        await service(db, tables, {**named, "track_changes": False}).delete(ALICE, "Customer", "durand")
+        again = await s.create(ALICE, "Customer", {"customer_name": "ACME"}, name="durand")
+        assert [e["action"] for e in await all_entries(s, again)] == ["create", "update", "update"]
+        again = await updates(s, again, 1)
+        assert [(e["action"], e["version"]) for e in await all_entries(s, again)] == [("update", 2), ("create", 1)]
+
+    async def test_a_restoration_still_purges_the_generation_it_finds_again(self, db, tables):
+        """Défaire une suppression rend au document sa génération ENTIÈRE (la suppression ne borne plus rien) : contrairement à une
+        création, une restauration a de quoi purger, et le fait dans la même transaction."""
+        s = service(db, tables, {**PLAIN, "naming": "prompt", "max_versions": 2})
+        await updates(s, await s.create(ALICE, "Customer", {"customer_name": "ACME"}, name="durand"), 2)
+        await s.delete(ALICE, "Customer", "durand")
+        (item,) = (await s.trash(ALICE, "Customer"))["items"]
+        back = await s.restore(ALICE, "Customer", item["id"])
+        assert [e["action"] for e in await all_entries(s, back)] == ["restore", "delete"]  # l'ancienne modification est partie
 
     async def test_the_default_keeps_twenty_five(self, db, tables):
         s = service(db, tables)
@@ -356,6 +432,18 @@ class TestRetention:
         entries = (await s.history(ctx, "Deal", doc["name"]))["items"]
         assert [(e["action"], e["user"]) for e in entries] == [("cancel", "bob"), ("submit", "alice")]
 
+
+    async def test_a_submission_purges_like_any_other_write(self, db, tables):
+        """La soumission est une écriture : sa propre purge retire l'ancienne modification, sans attendre l'écriture suivante."""
+        deal = {"schema_version": 1, "name": "Deal", "module": "sales", "submittable": True, "max_versions": 1,
+                "fields": [{"fieldname": "title", "fieldtype": "Text"}]}
+        s = service(db, tables, deal)
+        ctx = make_ctx(permissions=["sales:deal:read", "sales:deal:write", "sales:deal:submit"])
+        doc = await s.create(ctx, "Deal", {"title": "D"})
+        doc = await s.update(ctx, "Deal", doc["name"], {"title": "D2"}, doc["version"])
+        doc = await s.submit(ctx, "Deal", doc["name"], doc["version"])
+        entries = (await s.history(ctx, "Deal", doc["name"]))["items"]
+        assert [e["action"] for e in entries] == ["submit"]
 
     async def test_the_cancel_entry_survives_a_later_rewrite_of_a_cancelled_document(self, db, tables):
         """Un document ANNULÉ reçoit encore des entrées (le renommage d'un document qu'il cite le réécrit) : la rétention garde la sienne."""
