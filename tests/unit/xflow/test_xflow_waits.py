@@ -152,7 +152,9 @@ async def test_a_two_day_wait_does_not_stop_the_other_automations(db, servers):
     first = await s.trigger("relance")
     run = await s.until(first, "waiting")
     assert timedelta(days=1.9) < run.resume_at.replace(tzinfo=UTC) - datetime.now(UTC) < timedelta(days=2.1)
-    await s.until(await s.trigger("autre", tenant="globex"), "success", within=2)
+    # L'autre automatisation n'attend pas les deux jours : c'est ce qu'on prouve. La borne est large exprès — 2 s échouaient sur une
+    # machine chargée sans que rien ne soit cassé, et trente secondes distinguent toujours « tout de suite » de « après-demain ».
+    await s.until(await s.trigger("autre", tenant="globex"), "success", within=30)
     assert s.calls == ["avant", "vite"]
 
 

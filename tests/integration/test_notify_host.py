@@ -153,10 +153,23 @@ async def served(app):
         await task
 
 
+def _listeners(h, channels: list[str]) -> list[int] | None:
+    """Combien d'abonnés le bus de l'hôte compte sur chacun de ces canaux ; `None` s'il ne sait pas le dire (un autre bus que celui,
+    en mémoire, des tests)."""
+    queues = getattr(getattr(h.xcore.services.get("ext.pubsub"), "provider", None), "_queues", None)
+    return None if queues is None else [len(queues.get(c, ())) for c in channels]
+
+
 @asynccontextmanager
-async def stream(url: str, token: str, tenant: str):
-    """Le flux que le Desk ouvre ; rend la liste des messages, remplie au fil de l'eau."""
+async def stream(h, url: str, token: str, tenant: str):
+    """Le flux que le Desk ouvre ; rend la liste des messages, remplie au fil de l'eau.
+
+    Il ne rend la main qu'une fois le serveur ABONNÉ aux deux canaux. Le serveur répond 200 PUIS s'abonne, et le bus ne rejoue rien :
+    un message publié dans l'intervalle est perdu. Une attente fixe de 0,2 s suffisait sur une machine au repos, pas sur une machine
+    chargée — le test échouait alors sans que rien ne soit cassé."""
     got: list[dict] = []
+    channels = ["notification", f"tenant-{tenant}"]
+    before = _listeners(h, channels)
 
     async def read(response):
         async for line in response.aiter_lines():
@@ -164,18 +177,24 @@ async def stream(url: str, token: str, tenant: str):
                 got.append(message)
 
     async with httpx.AsyncClient(timeout=30) as client:
-        async with client.stream("GET", f"{url}/app/xpulse/stream", params={"channels": ["notification", f"tenant-{tenant}"]},
+        async with client.stream("GET", f"{url}/app/xpulse/stream", params={"channels": channels},
                                  headers={"Authorization": f"Bearer {token}", "X-Tenant-ID": tenant}) as response:
             assert response.status_code == 200, await response.aread()
             task = asyncio.create_task(read(response))
-            await asyncio.sleep(0.2)
+            if before is None:
+                await asyncio.sleep(0.2)
+            else:
+                subscribed = lambda: all(now > was for now, was in zip(_listeners(h, channels), before))  # noqa: E731
+                assert await until(subscribed, seconds=30), f"le serveur ne s'est pas abonné à {channels}"
             try:
                 yield got
             finally:
                 task.cancel()
 
 
-async def until(check, seconds=5.0) -> bool:
+async def until(check, seconds=30.0) -> bool:
+    """Attend que ce soit vrai. La borne est large exprès : elle ne coûte rien quand tout va bien, et 5 s ne suffisaient pas toujours
+    à une notification qui traverse le vrai xauth sur une machine chargée."""
     for _ in range(int(seconds / 0.05)):
         if check():
             return True
@@ -197,7 +216,7 @@ async def test_with_the_real_xauth_the_addressee_gets_the_notification_and_the_l
         tenant, boss = adm["tenant_id"], adm["access_token"]
         rita = await add_member(h, adm, *RITA_ACCOUNT, "shop:order:read")
         order = (await h.http("POST", "/doc/Order", token=boss, tenant=tenant, json={"data": {"title": "o1"}})).json()["name"]
-        async with stream(url, rita["access_token"], tenant) as hers, stream(url, boss, tenant) as his:
+        async with stream(h, url, rita["access_token"], tenant) as hers, stream(h, url, boss, tenant) as his:
             r = await h.http("POST", "/notify", token=boss, tenant=tenant,
                              json={"users": [RITA_ACCOUNT[0]], "message": "Tu peux relire ?", "doctype": "Order", "name": order})
             assert r.status_code == 200 and r.json() == {"sent": 1}, r.text
@@ -230,7 +249,7 @@ async def test_with_the_real_xauth_who_owns_an_organisation_writes_live_to_its_m
         olga = await login(h, "olga@example.com", "Olga-Passw0rd!7")
         rita = await add_member(h, olga, *RITA_ACCOUNT)
         tenant, headers = olga["tenant_id"], {"Authorization": f"Bearer {olga['access_token']}", "X-Tenant-ID": olga["tenant_id"]}
-        async with stream(url, rita["access_token"], tenant) as hers:
+        async with stream(h, url, rita["access_token"], tenant) as hers:
             r = await h.client.post("/app/xpulse/tenant/publish", json={"user_id": rita["user_id"], "text": "coucou"}, headers=headers)
             assert r.status_code == 200, r.text
             r = await h.client.post("/app/xpulse/tenant/broadcast", json={"text": "Bonjour à tous"}, headers=headers)
