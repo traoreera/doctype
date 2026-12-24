@@ -56,6 +56,8 @@ describe('la sauvegarde du serveur', () => {
     unmountAll()
     const told = await open(['admin:*'], async () => state({ alert: { to: ['ops@exemple.fr', 'dsi@exemple.fr'], unavailable: null } }))
     expect(told.w.find('[data-testid="instance-backup-alert"]').text()).toContain('ops@exemple.fr, dsi@exemple.fr')
+    // L’écran annonce aussi la suite : sans cela, qui a reçu l’alerte attendrait la bonne nouvelle sans savoir qu’elle vient.
+    expect(told.w.find('[data-testid="instance-backup-alert"]').text()).toContain('quand elle remarche')
     expect(told.has('instance-backup-no-alert') || told.has('instance-backup-alert-unavailable')).toBe(false)
     unmountAll()
     // Le réglage est là, mais ce serveur n’envoie pas d’e-mail : à lire un mardi, pas la nuit de la panne.

@@ -1941,7 +1941,7 @@ export const fr = {
       copied: (to: string) => `Recopiée dans ${to}.`,
       copyFailed: (why: string) => `La recopie sur l’autre disque a échoué : ${why}`,
       sameDisk: 'Elle est sur le même disque que le serveur : s’il tombe en panne, tout est perdu. Réglez « copy_to » vers un autre disque.',
-      alertTo: (to: string) => `Si elle échoue, un e-mail part à ${to}.`,
+      alertTo: (to: string) => `Si elle échoue, un e-mail part à ${to} ; un autre quand elle remarche.`,
       alertUnavailable: (to: string, why: string) => `Si elle échoue, personne ne sera prévenu : l’e-mail prévu pour ${to} ne partira pas. ${why}`,
       noAlert: 'Si elle échoue, personne n’est prévenu par e-mail. Réglez « alert_email » à côté de « copy_to ».',
       folder: (path: string) => `Toutes les organisations, les comptes, les fichiers et les réglages. Sur le serveur : ${path}`,

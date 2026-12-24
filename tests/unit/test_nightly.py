@@ -250,10 +250,11 @@ async def test_a_night_given_up_is_written_once_to_each_address(instance, clock,
     shown = n.summary()["alert"]
     assert (shown["to"], shown["unavailable"]) == (list(OPS), None)
     assert {k: shown["last"][k] for k in ("what", "sent", "wanted")} == {"what": "backup", "sent": 2, "wanted": 2}
-    # La nuit suivante échoue encore : on l'écrit de nouveau. Puis elle réussit : plus rien.
+    # La nuit suivante échoue encore : on l'écrit de nouveau. Puis elle réussit : cela s'écrit aussi (les tests plus bas), et plus rien ensuite.
     assert (await a_night(n, clock, post))[-1] == 2 * len(OPS)
     monkeypatch.setattr(snapshot, "take", take)
-    assert (await a_night(n, clock, post)) == [2 * len(OPS)] and n.summary()["failure"] is None
+    assert (await a_night(n, clock, post)) == [3 * len(OPS)] and n.summary()["failure"] is None
+    assert (await a_night(n, clock, post)) == [3 * len(OPS)]
 
 
 async def test_a_failure_caught_up_at_the_next_try_writes_to_nobody(instance, clock, monkeypatch):  # noqa: F811
@@ -287,6 +288,168 @@ async def test_a_backup_made_but_not_copied_elsewhere_is_written_about(instance,
     assert not await n.tell() and len(post.sent) == 2  # une fois par nuit
     clock.wait(days=1)
     assert n.make() and await n.tell() and len(post.sent) == 4  # et chaque nuit tant que ça dure
+
+
+# ── Dire aussi que c'est rentré dans l'ordre ──────────────────
+def made(n) -> str:
+    """La dernière sauvegarde réussie, comme la lettre l'écrit."""
+    return f"{datetime.fromisoformat(n.state()['date']):%Y-%m-%d %H:%M} ({n.state()['folder']})"
+
+
+async def an_alert(n, clock, post, monkeypatch) -> str:
+    """Une nuit abandonnée, donc écrite ; puis la panne cesse. Rend le jour de cette nuit."""
+    take = snapshot.take
+    full_disk(monkeypatch)
+    await a_night(n, clock, post)
+    monkeypatch.setattr(snapshot, "take", take)
+    return n.summary()["failure"]["period"]
+
+
+async def test_a_night_that_works_again_is_written_once(instance, clock, monkeypatch):  # noqa: F811
+    """Qui a reçu « échouée » ne sait jamais, sans cela, si l'alerte vaut encore : il lui faudrait ouvrir l'écran chaque matin."""
+    post = Post()
+    n = watched(instance, clock, post)
+    bad = await an_alert(n, clock, post, monkeypatch)
+    before = len(post.sent)
+    assert before == len(OPS) and await a_night(n, clock, post) == [before + len(OPS)]  # la première nuit qui marche : un e-mail par adresse
+    assert [to for to, _, _ in post.sent[before:]] == list(OPS)
+    _, subject, body = post.sent[-1]
+    assert subject == "Sauvegarde de nuit rétablie"
+    assert body.splitlines() == [
+        "La sauvegarde de nuit de cette installation se fait de nouveau.",
+        "",
+        f"Installation : {instance.resolve()} sur {socket.gethostname()}",
+        f"Sauvegarde faite : {made(n)}",
+        f"Dernière alerte envoyée pour la nuit du {bad}",
+    ]
+    shown = n.summary()["alert"]["last"]
+    assert (shown["what"], shown["sent"], shown["wanted"]) == ("recovered", len(OPS), len(OPS))
+    for _ in range(3):  # et les nuits suivantes, qui marchent aussi : plus rien
+        assert await a_night(n, clock, post) == [before + len(OPS)]
+
+
+async def test_another_server_that_makes_the_good_night_writes_it(instance, clock, monkeypatch):  # noqa: F811
+    """L'alerte est dans l'état, sur le disque : le processus qui fait la bonne nuit n'est pas forcément celui qui a fait la mauvaise."""
+    post, other = Post(), Post()
+    await an_alert(watched(instance, clock, post), clock, post, monkeypatch)
+    assert await a_night(watched(instance, clock, other), clock, other) == [len(OPS)]
+    assert {subject for _, subject, _ in other.sent} == {"Sauvegarde de nuit rétablie"}
+
+
+async def test_a_copy_that_works_again_is_written_about(instance, clock, tmp_path):  # noqa: F811
+    disk = tmp_path / "autre-disque"
+    post = Post()
+    n = watched(instance, clock, post, to=OPS[:1], copy_to=str(disk))
+    assert n.make() and await n.tell() and post.sent[-1][1] == "Sauvegarde de nuit non recopiée"
+    disk.mkdir()  # le disque est rebranché
+    clock.wait(days=1)
+    time.sleep(1.1)  # les dossiers portent la seconde
+    assert n.make() and await n.tell() and len(post.sent) == 2
+    _, subject, body = post.sent[-1]
+    assert subject == "Sauvegarde de nuit rétablie"
+    assert body.splitlines()[0] == f"La sauvegarde de nuit est de nouveau recopiée dans {disk}." and n.state()["folder"] in body
+    clock.wait(days=1)
+    time.sleep(1.1)
+    assert n.make() and not await n.tell() and len(post.sent) == 2
+
+
+async def test_a_backup_back_but_still_not_copied_is_no_good_news(instance, clock, monkeypatch):  # noqa: F811
+    """La sauvegarde se refait, mais sur le seul disque qu'on voulait doubler : on écrit ce qui ne va toujours pas, pas « rétablie »."""
+    post = Post()
+    n = watched(instance, clock, post, to=OPS[:1], copy_to="disque-absent")
+    await an_alert(n, clock, post, monkeypatch)
+    await a_night(n, clock, post)
+    assert [subject for _, subject, _ in post.sent] == ["Sauvegarde de nuit échouée", "Sauvegarde de nuit non recopiée"]
+
+
+async def test_a_copy_the_operator_turned_off_is_not_announced_as_back(instance, clock):  # noqa: F811
+    post = Post()
+    n = watched(instance, clock, post, to=OPS[:1], copy_to="disque-absent")
+    assert n.make() and await n.tell() and len(post.sent) == 1
+    clock.wait(days=1)
+    time.sleep(1.1)
+    n = watched(instance, clock, post, to=OPS[:1])  # le réglage n'a plus de `copy_to`
+    assert n.make() and not await n.tell() and len(post.sent) == 1
+
+
+async def test_an_alert_nobody_received_is_followed_by_no_good_news(instance, clock, monkeypatch):  # noqa: F811
+    """« Rétablie » ne s'écrit qu'à qui l'on a écrit « échouée » : seule, la bonne nouvelle inquiète plus qu'elle ne rassure."""
+    post = Post(breaks=True)
+    n = watched(instance, clock, post)
+    await an_alert(n, clock, post, monkeypatch)
+    assert n.summary()["alert"]["last"]["sent"] == 0
+    post.breaks = False  # le serveur d'e-mail est revenu
+    assert await a_night(n, clock, post) == [0] and n.summary()["failure"] is None
+
+
+async def test_the_alert_of_a_full_disk_is_remembered_for_the_good_news(instance, clock, monkeypatch):  # noqa: F811
+    """Le disque plein n'a pas pu retenir que l'e-mail est parti. C'est pourtant après cette panne-là qu'on attend le plus la suite."""
+    post = Post()
+    n = watched(instance, clock, post, to=OPS[:1])
+    write = Nightly._write
+    no_room(monkeypatch)
+    bad = await an_alert(n, clock, post, monkeypatch)
+    assert len(post.sent) == 1 and not (n.home / nightly.STATE).exists()  # parti, et rien d'écrit
+    monkeypatch.setattr(Nightly, "_write", write)  # on a fait de la place
+    assert await a_night(n, clock, post) == [2]
+    assert post.sent[-1][1] == "Sauvegarde de nuit rétablie" and post.sent[-1][2].splitlines()[-1].endswith(bad)
+    assert await a_night(n, clock, post) == [2]  # une fois
+
+
+def no_room(monkeypatch):
+    monkeypatch.setattr(Nightly, "_write", lambda self, state: (_ for _ in ()).throw(OSError(28, "No space left on device")))
+
+
+async def test_the_good_news_names_the_last_alert_written(instance, clock, monkeypatch):  # noqa: F811
+    """Une alerte que le disque n'a pas retenue, puis une autre qu'il retient : c'est la dernière que la bonne nouvelle cite."""
+    post = Post()
+    n = watched(instance, clock, post, to=OPS[:1])
+    write = Nightly._write
+    no_room(monkeypatch)
+    first = await an_alert(n, clock, post, monkeypatch)
+    monkeypatch.setattr(Nightly, "_write", write)  # de la place pour l'état ; la sauvegarde, elle, échoue encore une nuit
+    second = await an_alert(n, clock, post, monkeypatch)
+    assert first < second and len(post.sent) == 2
+    await a_night(n, clock, post)
+    assert post.sent[-1][1] == "Sauvegarde de nuit rétablie" and post.sent[-1][2].splitlines()[-1].endswith(second)
+
+
+async def test_a_good_night_made_by_another_server_is_not_announced_days_later(instance, clock, monkeypatch):  # noqa: F811
+    """Le souvenir d'une alerte non écrite appartient à un processus. Si un autre fait la bonne nuit, ce souvenir ne doit pas ressortir
+    le jour — peut-être lointain — où le premier refait une sauvegarde : un « rétablie » daté d'une panne oubliée inquiète pour rien."""
+    post, other = Post(), Post()
+    n = watched(instance, clock, post, to=OPS[:1])
+    write = Nightly._write
+    no_room(monkeypatch)
+    await an_alert(n, clock, post, monkeypatch)
+    monkeypatch.setattr(Nightly, "_write", write)
+    await a_night(watched(instance, clock, other, to=OPS[:1]), clock, other)
+    assert other.sent == [] and n.summary()["failure"] is None  # l'autre fait la bonne nuit sans rien savoir de l'alerte : il n'écrit pas
+    time.sleep(1.1)  # les dossiers portent la seconde
+    assert await a_night(n, clock, post) == [1] and n.summary()["failure"] is None  # et le premier, une nuit plus tard, non plus
+
+
+async def test_the_good_news_is_written_in_the_language_of_the_installation(instance, clock, monkeypatch, tmp_path):  # noqa: F811
+    catalog = Translations()
+    catalog.load_dir("xcore-doctype", Path(nightly.__file__).resolve().parents[2] / "translations")
+    disk = tmp_path / "other-disk"
+    post = Post()
+    n = watched(instance, clock, post, to=("ops@example.com",), say=lambda text: catalog.error("en", text), copy_to=str(disk))
+    assert n.make() and await n.tell()  # pas recopiée : le disque manque
+    disk.mkdir()
+    clock.wait(days=1)
+    bad = await an_alert(n, clock, post, monkeypatch)  # puis une nuit abandonnée
+    time.sleep(1.1)
+    await a_night(n, clock, post)
+    assert [subject for _, subject, _ in post.sent] == ["Nightly backup not copied elsewhere", "Nightly backup failed", "Nightly backup back to normal"]
+    assert post.sent[-1][2].splitlines() == [
+        "The nightly backup of this installation is being made again.",
+        "",
+        f"Installation: {instance.resolve()} on {socket.gethostname()}",
+        f"Backup made: {made(n)}",
+        f"Last alert sent for the night of {bad}",
+    ]
+    assert catalog.error("en", f"La sauvegarde de nuit est de nouveau recopiée dans {disk}.") == f"The nightly backup is copied to {disk} again."
 
 
 async def test_the_letter_is_written_in_the_language_of_the_installation(instance, clock, monkeypatch):  # noqa: F811

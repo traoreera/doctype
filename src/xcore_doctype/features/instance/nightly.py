@@ -5,7 +5,8 @@ période due est « la dernière fois que l'heure est passée », comme pour les
 partent ; celles faites à la main ou par une mise à jour, jamais.
 
 L'état (dernière réussite, dernier échec et sa raison) s'écrit dans `etat.json` et se lit à l'écran : une sauvegarde qui échoue en silence est
-pire que pas de sauvegarde, on croit en avoir une.
+pire que pas de sauvegarde, on croit en avoir une. Et il s'écrit par e-mail (`alert_email`) : la nuit abandonnée, la sauvegarde pas recopiée,
+puis la première nuit où tout est rentré dans l'ordre — sans elle, qui a reçu l'alerte ne sait jamais si elle vaut encore.
 """
 
 from __future__ import annotations
@@ -35,6 +36,7 @@ AGAIN = 3600.0
 MAX_TRIES = 5  # essais par jour : un disque plein ne se vide pas parce qu'on insiste
 STALE = 2 * 3600.0
 MAX_ALERT_ADDRESSES = 5
+ALERTS = ("backup", "copy")  # ce qui ne va pas ; « recovered » : c'est rentré dans l'ordre
 # Une adresse sans rien qui casse un en-tête : ni espace, ni retour à la ligne, ni virgule (une seule adresse par entrée).
 _ADDRESS = re.compile(r"[^\s@,;<>\"]+@[^\s@,;<>\"]+\.[^\s@,;<>\"]+")
 
@@ -92,6 +94,7 @@ class Nightly:
         self._say = say or (lambda text: text)
         self._news: dict[str, Any] | None = None  # ce que CE processus vient de constater et doit dire (un seul fait la sauvegarde)
         self._unwritten: dict[str, Any] | None = None  # l'échec que le disque n'a pas pu retenir : un disque plein n'écrit pas non plus l'état
+        self._told: dict[str, Any] | None = None  # l'alerte partie que le disque n'a pas pu retenir : il faudra dire aussi que c'est fini
         self._clock = clock or (lambda: datetime.now(UTC))
         self.home = (self._root / (settings.to or snapshot.SNAPSHOTS)).resolve()
         self._task: asyncio.Task[None] | None = None
@@ -150,7 +153,8 @@ class Nightly:
             self._failed(period, error)
             return False
         try:
-            if self.state().get("period") == period:
+            before = self.state()
+            if before.get("period") == period:
                 return False  # un autre processus vient de finir
             self._sweep(self.home)
             config = self._root / "integration.yaml"
@@ -160,8 +164,17 @@ class Nightly:
             dest, _ = snapshot.take(plugins, config, self.home, why="nightly")
             state = {"period": period, "date": self._now(), "folder": dest.name, "size": snapshot.size_of(dest), "failure": None, "copy": self._copy(dest)}
             self._write(state)
+            kept, self._told = self._told, None
+            if kept is not None and str(before.get("period") or "") >= kept["period"]:
+                kept = None  # un autre processus a fait une bonne nuit depuis : ce n'est plus à celui-ci de l'annoncer, des jours après
+            told = kept or before.get("alert") or {}
             if state["copy"] and not state["copy"]["ok"]:  # elle existe, mais sur le seul disque qu'on voulait doubler : ça se dit aussi
                 self._news = {"what": "copy", "period": period, "error": state["copy"]["error"], "to": state["copy"]["to"]}
+            elif told.get("what") in ALERTS and told.get("sent") and (told["what"] == "backup" or state["copy"]):
+                # Tout est rentré dans l'ordre : ça se dit, une fois, et seulement à qui l'on a écrit que ça n'allait pas. Une recopie que
+                # l'opérateur a retirée du réglage n'est pas « rétablie » : il n'y a rien à annoncer.
+                there = (state["copy"] or {}).get("to")
+                self._news = {"what": "recovered", "period": period, "after": told["what"], "since": told["period"], "to": there}
             self._prune(self.home)
             if self._log is not None:
                 self._log.info("instance backup done", folder=str(dest), size=state["size"], copy=state["copy"])
@@ -220,9 +233,11 @@ class Nightly:
             found = {}
         found = found if isinstance(found, dict) else {}
         kept = self._unwritten
-        if kept is not None and found.get("period") != kept["period"]:
+        if kept is not None and str(found.get("period") or "") < kept["period"]:
             # L'échec de cette nuit n'a pas pu s'écrire (disque plein, dossier parti) : ce processus s'en souvient, sinon il réessaierait sans
-            # fin et ne préviendrait jamais, puisque le compte des essais repartirait de un à chaque fois.
+            # fin et ne préviendrait jamais, puisque le compte des essais repartirait de un à chaque fois. Dès que le disque connaît une
+            # réussite de cette nuit-là ou d'après (un autre processus l'a faite), ce souvenir ne vaut plus : l'écran ne montre pas une
+            # panne réparée.
             found = {**found, "failure": kept}
         return found
 
@@ -246,8 +261,9 @@ class Nightly:
         return NO_MAILER if self._mailer is None else self._mailer.unavailable
 
     async def tell(self) -> bool:
-        """Écrit aux adresses de `alert_email` ce que `make` vient de constater : une sauvegarde abandonnée pour cette nuit, ou faite mais
-        pas recopiée ailleurs. Une fois par nuit et par constat. Ne lève jamais : un e-mail qui ne part pas se lit dans le journal et à l'écran."""
+        """Écrit aux adresses de `alert_email` ce que `make` vient de constater : une sauvegarde abandonnée pour cette nuit, faite mais
+        pas recopiée ailleurs, ou de nouveau en ordre après une de ces deux alertes. Une fois par nuit et par constat. Ne lève jamais : un
+        e-mail qui ne part pas se lit dans le journal et à l'écran."""
         news, self._news = self._news, None
         if news is None or not self._settings.alert_email:
             return False
@@ -267,8 +283,12 @@ class Nightly:
             state = self.state()
             state["alert"] = {"period": news["period"], "date": self._now(), "what": news["what"], "sent": sent, "wanted": len(self._settings.alert_email)}
             await asyncio.to_thread(self._write, state)
+            self._told = None  # la ligne est écrite : c'est elle qu'on relira
         except OSError:
-            pass  # le disque qui a fait échouer la sauvegarde ne retient pas non plus cette ligne : l'e-mail, lui, est parti
+            # Le disque qui a fait échouer la sauvegarde ne retient pas non plus cette ligne : l'e-mail, lui, est parti, et ce processus s'en
+            # souvient — sinon personne n'apprendrait que c'est rentré dans l'ordre, justement après la panne la plus courante.
+            if sent and news["what"] in ALERTS:
+                self._told = {"period": news["period"], "what": news["what"], "sent": sent}
         return sent > 0
 
     def _letter(self, news: Mapping[str, Any]) -> tuple[str, str]:
@@ -278,7 +298,17 @@ class Nightly:
         where = f"Installation : {self._root} sur {socket.gethostname()}"
         # La date s'écrit sans mot (« à », « at ») : c'est une donnée, le catalogue ne la traduit pas.
         made = f"{datetime.fromisoformat(state['date']).astimezone(self._tz):%Y-%m-%d %H:%M} ({state['folder']})" if state.get("date") else None
-        if news["what"] == "copy":
+        if news["what"] == "recovered":
+            subject = "Sauvegarde de nuit rétablie"
+            lines = [
+                f"La sauvegarde de nuit est de nouveau recopiée dans {news['to']}." if news["after"] == "copy"
+                else "La sauvegarde de nuit de cette installation se fait de nouveau.",
+                "",
+                where,
+                f"Sauvegarde faite : {made}",
+                f"Dernière alerte envoyée pour la nuit du {news['since']}",
+            ]
+        elif news["what"] == "copy":
             subject = "Sauvegarde de nuit non recopiée"
             lines = [
                 f"La sauvegarde de cette nuit est faite, mais elle n'a pas pu être recopiée dans {news['to']}.",

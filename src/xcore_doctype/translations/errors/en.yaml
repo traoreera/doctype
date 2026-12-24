@@ -1293,6 +1293,7 @@ vue {1} introuvable: view {1} not found
 états admis, séparés par des virgules: accepted states, separated by commas
 'Sauvegarde de nuit échouée': 'Nightly backup failed'
 'Sauvegarde de nuit non recopiée': 'Nightly backup not copied elsewhere'
+'Sauvegarde de nuit rétablie': 'Nightly backup back to normal'
 'La sauvegarde de nuit de cette installation n''a pas pu se faire, après {1} essais.': 'The nightly backup of this installation could not be made, after {1} tries.'
 'La sauvegarde de cette nuit est faite, mais elle n''a pas pu être recopiée dans {1}.': 'Tonight''s backup is made, but it could not be copied to {1}.'
 'Erreur : {1}': 'Error: {1:t}'
@@ -1301,5 +1302,8 @@ vue {1} introuvable: view {1} not found
 'Dernière sauvegarde réussie : {1}': 'Last successful backup: {1}'
 'Dernière sauvegarde réussie : aucune': 'Last successful backup: none'
 'Sauvegarde faite : {1}': 'Backup made: {1}'
+'La sauvegarde de nuit de cette installation se fait de nouveau.': 'The nightly backup of this installation is being made again.'
+'La sauvegarde de nuit est de nouveau recopiée dans {1}.': 'The nightly backup is copied to {1} again.'
+'Dernière alerte envoyée pour la nuit du {1}': 'Last alert sent for the night of {1}'
 'Le serveur continue de fonctionner. Le prochain essai aura lieu à {1}.': 'The server keeps running. The next try will be at {1}.'
 'Tant que la recopie échoue, la sauvegarde n''existe que sur le disque du serveur : s''il tombe en panne, elle part avec lui.': 'As long as the copy fails, the backup only exists on the server''s disk: if that disk fails, it goes with it.'

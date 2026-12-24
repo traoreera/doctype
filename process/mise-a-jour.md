@@ -47,8 +47,15 @@ dépôt n'en fait pas). Le serveur fait lui-même la sauvegarde ci-dessus, en ma
   prévenir l'opérateur n'est pas une règle d'organisation. L'écran dit à qui l'on écrit, et surtout pourquoi l'e-mail ne partirait PAS
   (pas d'extension, pas de serveur SMTP) : à lire un mardi, pas la nuit de la panne. Un disque plein n'écrit pas non plus l'état de
   l'échec : le processus s'en souvient, sinon il réessaierait sans fin et ne préviendrait jamais.
+- **Et la suite s'écrit aussi** : la première nuit où tout est rentré dans l'ordre après une de ces deux alertes, UN e-mail « Sauvegarde de
+  nuit rétablie » part aux mêmes adresses (la sauvegarde faite, et la nuit de la dernière alerte) — sans lui, qui a reçu « échouée » ne sait
+  jamais si l'alerte vaut encore, sauf à ouvrir l'écran chaque matin. Quatre limites voulues : il ne part qu'à qui l'alerte est réellement
+  partie (seule, la bonne nouvelle inquiète) ; une sauvegarde refaite mais toujours pas recopiée s'écrit « non recopiée », pas « rétablie » ;
+  une recopie retirée du réglage n'est pas annoncée rétablie ; et l'alerte d'un disque plein, que l'état n'a pas pu retenir, n'est suivie
+  de sa bonne nouvelle que si le MÊME processus fait la bonne nuit (un autre ne sait rien de l'alerte, et le premier n'en reparle pas
+  des jours plus tard).
 
-Ce qui manque encore : l'envoi direct vers un stockage distant (s3), et un e-mail quand tout est rentré dans l'ordre.
+Ce qui manque encore : l'envoi direct vers un stockage distant (s3).
 
 ## 2. La mise à jour
 
