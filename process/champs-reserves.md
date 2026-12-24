@@ -160,7 +160,9 @@ read` et une création ne l'envoie pas (`lib/form.creationPayload`) ; les deux r
 - **`_mapping_done`** (quantités déjà servies d'un « Créer depuis ») lit les documents cibles sans le droit par champ, comme il le
   fait sans le périmètre : il rend des quantités restantes, pas des valeurs.
 - **Pas de cache** : `field_access` relit les grants du jeton à chaque requête. Un grant retiré vaut à la requête suivante.
-- **PostgreSQL** : les tests de cette phase n'ont tourné que sur SQLite (aucun SQL nouveau : le droit se juge hors de la requête).
+- **PostgreSQL** : la phase a été écrite sur SQLite seul (aucun SQL nouveau : le droit se juge hors de la requête). Ce n'est plus une
+  limite : ses tests passent par la fixture `db`, que la CI joue aussi sur PostgreSQL à chaque PR. Rejoués le 24 déc. 2026 avec
+  PostgreSQL : 68 passés (`test_field_permissions.py` et `test_field_permissions_api.py`), dont 21 sur PostgreSQL.
 - **Pas de scénario Chromium** : le Desk est couvert par vitest (`ui/tests/field-access.spec.ts`), pas par un parcours réel.
 
 ## 8. Preuves
