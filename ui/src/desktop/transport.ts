@@ -222,9 +222,10 @@ export class NativeTransport implements Transport {
     return { status: reply.status, json }
   }
 
-  async stream(req: HttpRequest, onText: (text: string) => void): Promise<{ status: number }> {
+  async stream(req: HttpRequest, onText: (text: string) => void, onOpen?: () => void): Promise<{ status: number }> {
     const res = await this.send(req, false)
     if (res.status < 200 || res.status >= 300 || !res.body) return { status: res.status }
+    onOpen?.()
     const reader = res.body.getReader()
     const decoder = new TextDecoder()
     try {

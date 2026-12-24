@@ -15,26 +15,51 @@ describe('SseParser', () => {
   })
 })
 
-type Step = { status: number; chunks?: string[]; hang?: boolean } | 'network'
+type Step = { status: number; chunks?: string[]; hang?: boolean; lasts?: number; drops?: boolean } | 'network'
 
-/** Un transport qui rejoue des connexions écrites d'avance ; `hang` garde la dernière ouverte jusqu'à l'abandon. */
-function fake(steps: Step[]) {
+/**
+ * Un transport qui rejoue des connexions écrites d'avance ; `hang` garde la dernière ouverte jusqu'à l'abandon, `lasts` fait durer le flux
+ * (l'horloge `clock.now` avance d'autant), `drops` le coupe par une erreur de réseau au lieu d'une fermeture. `announces: false` imite un
+ * transport qui ne dit pas « ouvert » (le troisième argument de `stream` est facultatif dans le contrat).
+ */
+function fake(steps: Step[], { announces = true } = {}) {
   const requests: HttpRequest[] = []
+  const clock = { now: 0 }
   const transport: Transport = {
     request: async (): Promise<HttpResponse> => ({ status: 200, json: null }),
-    async stream(req, onText) {
+    async stream(req, onText, onOpen) {
       requests.push(req)
       const step = steps.shift() ?? { status: 200, hang: true }
       if (step === 'network') throw new Error('offline')
+      if (announces && step.status >= 200 && step.status < 300) onOpen?.()
       step.chunks?.forEach(onText)
       if (step.hang) {
         await new Promise<void>((resolve) => req.signal?.addEventListener('abort', () => resolve()))
         throw new DOMException('aborted', 'AbortError')
       }
+      clock.now += step.lasts ?? 0
+      if (step.drops) throw new Error('connection reset')
       return { status: step.status }
     },
   }
-  return { transport, requests }
+  return { transport, requests, clock }
+}
+
+/** Trois abonnés d'une page : deux types et la cloche. */
+function page(rt: RealtimeClient) {
+  const invoice = vi.fn(), customer = vi.fn(), bell = vi.fn()
+  rt.onDocChanged('Invoice', invoice)
+  rt.onDocChanged('Customer', customer)
+  rt.onBell(bell)
+  return { invoice, customer, bell, calls: () => [invoice.mock.calls, customer.mock.calls, bell.mock.calls] }
+}
+
+/** Une attente que le test relâche : pour regarder l'état ENTRE deux connexions. */
+function gate() {
+  let release = () => {}
+  const waits: number[] = []
+  const sleep = (ms: number) => new Promise<void>((resolve) => (waits.push(ms), (release = resolve)))
+  return { sleep, waits, open: () => release() }
 }
 
 const ctx = (over: Partial<RealtimeContext> = {}): (() => RealtimeContext) => () => ({ baseUrl: '/app/xpulse', token: 'tok', tenant: 'acme', ...over })
@@ -130,6 +155,117 @@ describe('RealtimeClient', () => {
     for (let i = 0; i < 6; i++) await flush()
     expect(requests).toHaveLength(4)
     expect(delays).toEqual([1000, 2000, 4000])
+    rt.stop()
+  })
+
+  it('after a cut, every subscriber is recalled ONCE at the reopening — the first opening recalls nobody', async () => {
+    // Le bus ne rejoue rien : ce qui a changé pendant la coupure n'a été signalé à personne, la page resterait périmée sans le dire.
+    const { transport } = fake([{ status: 200 }, { status: 200, hang: true }, { status: 200, chunks: ['event: tenant-acme\ndata: {"tenant_id":"acme","text":"x"}\n\n'], hang: true }])
+    const pause = gate()
+    const rt = new RealtimeClient({ transport, context: ctx(), sleep: pause.sleep })
+    const p = page(rt)
+    rt.restart()
+    await flush()
+    expect(rt.state).toBe('retrying') // le premier flux s'est ouvert puis fermé : les pages venaient de lire, personne n'est rappelé
+    expect(p.calls()).toEqual([[], [], []])
+    pause.open()
+    await flush()
+    expect(rt.state).toBe('open') // ouvert sans qu'aucun message soit passé
+    expect(p.calls()).toEqual([[['Invoice']], [['Customer']], [[]]])
+    // Une réouverture qui parle aussitôt (ici le message d'un plugin) ne rappelle pas deux fois : l'ouverture, puis le texte.
+    rt.restart()
+    await flush()
+    expect(p.calls()).toEqual([[['Invoice'], ['Invoice']], [['Customer'], ['Customer']], [[], []]])
+    rt.stop()
+  })
+
+  it('recalls after a network drop too, and when the stream was unreachable at load', async () => {
+    const dropped = fake([{ status: 200, drops: true }, { status: 200, hang: true }])
+    const a = new RealtimeClient({ transport: dropped.transport, context: ctx(), sleep: async () => {} })
+    const first = page(a)
+    a.restart()
+    for (let i = 0; i < 4; i++) await flush()
+    expect(first.calls()).toEqual([[['Invoice']], [['Customer']], [[]]])
+    a.stop()
+    // Injoignable au chargement : les pages ont lu, puis des minutes passent avant la première ouverture. C'est un trou aussi.
+    const late = fake(['network', 'network', { status: 200, hang: true }])
+    const b = new RealtimeClient({ transport: late.transport, context: ctx(), sleep: async () => {} })
+    const second = page(b)
+    b.restart()
+    for (let i = 0; i < 6; i++) await flush()
+    expect(second.calls()).toEqual([[['Invoice']], [['Customer']], [[]]])
+    b.stop()
+  })
+
+  it('recalls when the session is renewed (restart), and never for a refused reopening', async () => {
+    const { transport } = fake([{ status: 200, hang: true }, { status: 200, hang: true }, { status: 404 }])
+    const rt = new RealtimeClient({ transport, context: ctx() })
+    const p = page(rt)
+    rt.restart()
+    await flush()
+    expect(p.calls()).toEqual([[], [], []])
+    rt.restart() // le jeton a tourné : l'ancien flux est abandonné, le nouveau s'ouvre un instant plus tard
+    await flush()
+    expect(p.calls()).toEqual([[['Invoice']], [['Customer']], [[]]])
+    rt.restart() // xpulse a disparu entre-temps : rien ne s'ouvre, personne n'est rappelé
+    await flush()
+    expect(rt.state).toBe('off')
+    expect(p.invoice).toHaveBeenCalledTimes(1)
+    expect(p.bell).toHaveBeenCalledTimes(1)
+  })
+
+  it('a transport that never says “open” still recalls at its first text', async () => {
+    const bellFrame = 'event: notification\ndata: {"event_type":"bell.changed"}\n\n'
+    const { transport } = fake([{ status: 200 }, { status: 200, chunks: [bellFrame], hang: true }], { announces: false })
+    const rt = new RealtimeClient({ transport, context: ctx(), sleep: async () => {} })
+    const p = page(rt)
+    rt.restart()
+    for (let i = 0; i < 4; i++) await flush()
+    expect(p.invoice).toHaveBeenCalledWith('Invoice') // le texte reçu parlait de la cloche : c'est la reprise qui rappelle les types
+    expect(p.customer).toHaveBeenCalledTimes(1)
+    expect(p.bell).toHaveBeenCalledTimes(2) // la reprise, puis le message lui-même
+    rt.stop()
+  })
+
+  it('a broken subscriber at the reopening does not deprive the others', async () => {
+    const { transport } = fake([{ status: 200 }, { status: 200, hang: true }])
+    const rt = new RealtimeClient({ transport, context: ctx(), sleep: async () => {} })
+    rt.onDocChanged('Invoice', () => {
+      throw new Error('cassé')
+    })
+    const p = page(rt)
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    rt.restart()
+    for (let i = 0; i < 4; i++) await flush()
+    expect(p.calls()).toEqual([[['Invoice']], [['Customer']], [[]]])
+    rt.stop()
+  })
+
+  it('comes back fast after a stream it HELD, keeps backing off when the server accepts then closes at once', async () => {
+    // Un proxy ferme un flux resté muet (60 s chez nginx) : avant, le délai ne retombait qu'au premier MESSAGE, donc sur une organisation
+    // calme il montait à 30 s, et le Desk passait un tiers du temps sans flux.
+    const delays: number[] = []
+    const spoke = 'event: notification\ndata: {"event_type":"bell.changed"}\n\n'
+    const steps: Step[] = ['network', 'network', { status: 200, lasts: 10_000 }, { status: 200 }, { status: 200, lasts: 9_999 }, { status: 200, chunks: [spoke] }, { status: 200, hang: true }]
+    const { transport, clock } = fake(steps)
+    const rt = new RealtimeClient({ transport, context: ctx(), sleep: async (ms) => void delays.push(ms), now: () => clock.now })
+    rt.restart()
+    for (let i = 0; i < 12; i++) await flush()
+    // deux pannes ; un flux tenu 10 s : on repart de 1 s ; fermé aussitôt, puis tenu trop peu : le délai double ; un flux qui a parlé : 1 s
+    expect(delays).toEqual([1000, 2000, 1000, 2000, 4000, 1000])
+    rt.stop()
+  })
+
+  it('renews the session again after a stream that opened', async () => {
+    // « Une fois » vaut par panne : un flux rouvert puis refusé des heures plus tard a droit à son renouvellement.
+    const renew = vi.fn(async () => true)
+    const { transport, requests } = fake([{ status: 401 }, { status: 200 }, { status: 401 }, { status: 200, hang: true }])
+    const rt = new RealtimeClient({ transport, context: ctx(), onUnauthorized: renew, sleep: async () => {} })
+    rt.restart()
+    for (let i = 0; i < 8; i++) await flush()
+    expect(renew).toHaveBeenCalledTimes(2)
+    expect(requests).toHaveLength(4)
+    expect(rt.state).toBe('open')
     rt.stop()
   })
 
