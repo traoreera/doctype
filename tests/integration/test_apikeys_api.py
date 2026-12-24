@@ -44,6 +44,9 @@ async def test_a_revoked_or_unknown_key_is_refused(tmp_path):
         session = h.token(sub="alice")
         key = await _create_key(h, session)
         kid = (await h.http("GET", "/api-keys", token=session)).json()["items"][0]["id"]
+        # Elle a servi (et la liste le dit) : rien de ce que le moteur en a retenu ne doit la faire survivre à sa révocation.
+        assert (await h.http("GET", "/list/Customer", token=key)).status_code == 200
+        assert (await h.http("GET", "/api-keys", token=session)).json()["items"][0]["last_used"] is not None
 
         r = await h.http("DELETE", f"/api-keys/{kid}", token=session)
         assert r.status_code == 200 and r.json()["revoked"] is True

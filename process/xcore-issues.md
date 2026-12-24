@@ -78,3 +78,25 @@ version même qu'il exige. Par ailleurs `check_compatibility` lève `ValueError`
 `xcore-doctype doctor`, qui lit la version du paquet (`importlib.metadata`). D32.
 
 **Demande.** Dériver `__version__` des métadonnées du paquet (ou le vérifier à la publication) ; accepter `<3` comme `<3.0.0`.
+
+## 10. L'identité est résolue deux fois par requête (constaté le 23 décembre 2026, xcoreruntime 2.11.2)
+
+**Constat.** Depuis 2.11 le `TenantMiddleware` résout le principal avant les routes (`resolve_principal_from_request` :
+`backend.extract_token` puis `backend.decode_token`) et le range dans `request.state.principal`. La dépendance
+`get_current_user` (`kernel/api/rbac.py`, `_resolve_user`) ne regarde que `request.state.user`, qu'elle est seule à écrire :
+sur une route de plugin elle refait donc `extract_token` + `decode_token`. Le routeur IPC, lui, reprend bien
+`request.state.principal` (`kernel/api/router.py`). Chaque requête HTTP d'un plugin paie deux décodages — avec xauth, deux
+lectures du compte, de ses rôles et de ses permissions ; avec une clé d'API du moteur, deux lectures de la clé.
+
+**Mesuré.** Sur un hôte réel (grand livre de 100 000 écritures, SQLite, machine chargée), la seconde lecture d'xauth coûtait
+de 10 à 26 ms en médiane selon la route, soit un tiers à la moitié d'une requête courte.
+
+**Contournement actuel.** Chaque backend retient ce qu'il a lu le temps de la requête. xauth (Orchauth#10) passe la requête
+de `extract_token` à `decode_token` par une ContextVar et range l'identité dans `request.state` ; le moteur n'écrit plus
+« dernière utilisation » d'une clé d'API à chaque porte (`features/apikeys.py`). C'est du code de plus dans chaque backend,
+et rien ne lui dit que les deux appels appartiennent à la même requête : `decode_token` ne reçoit que le jeton.
+
+**Demande.** Dans `_resolve_user`, reprendre `request.state.principal` quand le middleware l'a posé pour cette requête
+(`tenant_authenticated` vrai et principal non nul) — ce que fait déjà le routeur IPC ; sinon, résoudre comme aujourd'hui (une
+route publique sans jeton lisible doit garder son 401). À défaut, passer la requête à `decode_token` (paramètre optionnel),
+pour qu'un backend puisse y ranger ce qu'il a lu.
