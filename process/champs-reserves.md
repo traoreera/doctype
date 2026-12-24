@@ -163,7 +163,10 @@ read` et une création ne l'envoie pas (`lib/form.creationPayload`) ; les deux r
 - **PostgreSQL** : la phase a été écrite sur SQLite seul (aucun SQL nouveau : le droit se juge hors de la requête). Ce n'est plus une
   limite : ses tests passent par la fixture `db`, que la CI joue aussi sur PostgreSQL à chaque PR. Rejoués le 24 déc. 2026 avec
   PostgreSQL : 68 passés (`test_field_permissions.py` et `test_field_permissions_api.py`), dont 21 sur PostgreSQL.
-- **Pas de scénario Chromium** : le Desk est couvert par vitest (`ui/tests/field-access.spec.ts`), pas par un parcours réel.
+- **Scénario Chromium** : fait le 24 déc. 2026, `ui/e2e/field-access.e2e.mjs` (plugin de test `tests/support/plugins/paie`). La même fiche
+  pour la responsable et pour le commis : pour lui ni champ, ni table, ni colonne, ni valeur sur la page (texte et cases de saisie) ;
+  l'échelon se lit sans se saisir ; quand il enregistre depuis le Desk, ce qu'il ne voit pas reste en base ; une création faite par
+  lui passe. Trois protections du serveur cassées tour à tour le font échouer. Reste hors navigateur : l'impression (lue par l'API).
 
 ## 8. Preuves
 
