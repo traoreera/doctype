@@ -89,3 +89,13 @@ fichiers déposés depuis ne sont pas effacés. Le paquet Python, lui, se réins
 Une copie de l'ERP d'un client (moteur 0.7.0, 15 219 documents) : mise à jour en 1 s, neuf lignes ajoutées, aucun avertissement restant, 30 modules
 chargés ; puis retour, base identique instruction par instruction, et l'ancien moteur redémarre dessus. L'essai a montré un défaut qu'aucun test
 n'avait : le `.git` d'un plugin disparaissait au retour.
+
+**Avec le paquet PUBLIÉ (24 déc. 2026, 0.6.2 → 0.8.0 de PyPI).** Même installation, plus grosse (24 686 documents, 29 080 lignes d'historique,
+SQLite, 29 modules) : `upgrade` en un passage, 26 lignes, code 0 ; `doctor` sans avertissement. Les documents sont les mêmes **ligne à ligne**
+(aucun disparu, apparu ni modifié, historique compris) et 364 lectures par l'API — listes, fiches, documents liés, recherches, agrégats, cinq états
+comptables — rendent la même chose avant et après (dix types en plus, ceux que la version apporte). L'essai a montré un défaut qu'aucun test
+n'avait : **au premier démarrage, xflow ne se chargeait pas** (« database is locked »). Sa migration ouvre sa propre connexion, qui n'attendait le
+verrou SQLite que 5 s, pendant que xauth réconciliait les droits de trente modules ; au démarrage suivant elle passait. Corrigé : cette connexion
+attend comme l'hôte (60 s) et réessaie une base occupée (`vendor/adaptations/xflow/src/main.py`, `tests/unit/xflow/test_xflow_migration_verrou.py`
+avec un vrai verrou tenu 6 s) ; rejoué sur une copie neuve, la migration attend 6 s puis passe, 30 modules chargés. **Sur une instance en 0.8.0 où
+« Automatisations » manque après la mise à jour : redémarrer le serveur une fois.** PostgreSQL n'est pas concerné.
