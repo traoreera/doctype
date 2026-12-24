@@ -297,6 +297,11 @@ class Statements:
     def on_history(self) -> list[str]:
         return [st for st in self.all if "xdt_version" in st]
 
+    @property
+    def kinds(self) -> list[str]:
+        """Le verbe de chaque instruction qui touche l'historique, dans l'ordre : `insert`, `select`, `delete`."""
+        return [st.split(" ")[0] for st in self.on_history]
+
 
 class TestRetention:
     async def test_only_the_most_recent_entries_survive(self, db, tables):
@@ -314,7 +319,23 @@ class TestRetention:
         assert len(made.on_history) == 1 and made.on_history[0].startswith("insert into xdt_version"), made.on_history
         with Statements(db) as made:
             doc = await updates(s, doc, 1)
-        assert [st.split(" ")[0] for st in made.on_history] == ["insert", "select", "delete"], made.on_history
+        assert made.kinds == ["insert", "delete"], made.on_history
+
+    async def test_every_other_write_purges_in_the_one_statement_that_reads_its_own_bounds(self, db, tables):
+        """Hors création, une écriture suivie coûte à l'historique son entrée et UNE purge : les bornes de la génération se lisent
+        dans le DELETE (sous-requêtes), plus dans une instruction avant lui. Modification, suppression, restauration."""
+        s = service(db, tables, {**PLAIN, "naming": "prompt", "max_versions": 2})
+        doc = await s.create(ALICE, "Customer", {"customer_name": "ACME"}, name="durand")
+        with Statements(db) as made:
+            await updates(s, doc, 1)
+        assert made.kinds == ["insert", "delete"], made.on_history
+        with Statements(db) as made:
+            await s.delete(ALICE, "Customer", "durand")
+        assert made.kinds == ["insert", "delete"], made.on_history
+        (item,) = (await s.trash(ALICE, "Customer"))["items"]
+        with Statements(db) as made:
+            await s.restore(ALICE, "Customer", item["id"])
+        assert made.kinds[-2:] == ["insert", "delete"] and made.kinds.count("delete") == 1, made.on_history
 
     async def test_the_smallest_limit_still_keeps_the_creation_until_the_next_write(self, db, tables):
         """`max_versions: 1`, la plus petite valeur admise : la création garde son entrée (rien à purger), la modification la remplace."""
@@ -501,6 +522,19 @@ class TestNameReuse:
         # Bob ne lit pas la note d'Olga : seule SA génération (supprimée) peut lui revenir, intacte, jamais celle d'Olga.
         assert await note_history(s, BOB, "N-1") == [("delete", "bob"), ("update", "bob")]
         assert await s.purge_history("acme", datetime.now(UTC) + timedelta(minutes=1)) == 4  # l'âge, lui, purge toutes les générations
+
+    async def test_deleting_the_homonym_purges_only_its_own_generation(self, db, tables):
+        """La suppression clôt la génération d'Olga et la purge, ELLE seule : celle de Bob, plus vieille, reste entière — sans la
+        borne basse, la purge garderait les 2 entrées les plus récentes du NOM et emporterait celles de Bob."""
+        s = service(db, tables, NOTE)
+        bob = await s.create(BOB, "Note", {"text": "a"}, name="N-1")
+        await s.update(BOB, "Note", "N-1", {"text": "b"}, bob["version"])
+        await s.delete(BOB, "Note", "N-1")
+        mine = await s.create(OLGA, "Note", {"text": "c"}, name="N-1")
+        await s.update(OLGA, "Note", "N-1", {"text": "d"}, mine["version"])
+        await s.delete(OLGA, "Note", "N-1")
+        assert await note_history(s, OLGA, "N-1") == [("delete", "olga"), ("update", "olga")]
+        assert await s.purge_history("acme", datetime.now(UTC) + timedelta(minutes=1)) == 4  # 2 de Bob, intactes, et 2 d'Olga
 
     async def test_a_deleted_name_shows_its_last_generation_judged_on_its_snapshot(self, db, tables):
         s = service(db, tables, LONG_NOTE)
