@@ -55,11 +55,17 @@ connaissait aucune liste d'organisations. Une tâche se déclare maintenant avec
 Pour la lancer à la main (un bouton) : `enqueue(tenant, nom, {"period": …}, key=RECURRING_KEY)` — elle ne doublera pas
 celle qui tourne.
 
-Le tenant est une colonne, et tout ce qui LIT ou ÉCRIT une tâche passe par `JobStore._scope`, qui l'impose. Trois
+**Les tâches ordinaires aussi ont un journal borné.** Une tâche qu'un plugin dépose (un courrier, une installation, ce qu'un
+hook confie à `tx.enqueue`) reste lisible une fois finie — son état, son erreur, de quoi la relancer —, puis elle est retirée
+après `doctype.jobs.keep_days` jours (90 par défaut ; `false` : jamais). Sans cela `xdt_job` ne faisait que grossir, charge
+utile comprise. Une tâche en attente ou en cours n'est jamais retirée, quel que soit son âge.
+
+Le tenant est une colonne, et tout ce qui LIT ou ÉCRIT une tâche passe par `JobStore._scope`, qui l'impose. Quatre
 instructions ne le portent pas, à dessein, parce que l'exécuteur et l'ordonnanceur n'agissent pour personne :
 `JobStore.ready` (quelles tâches sont prêtes : elle ne rend que (tenant, id), la tâche se lit ensuite sous son tenant),
-`JobStore.claim_period` (prendre la période de PLUSIEURS organisations d'un coup : elle n'écrit que l'échéancier) et
-`JobStore.purge` (retirer les tâches récurrentes finies depuis longtemps). Aucune ne lit ni ne rend un `payload`. C'est
+`JobStore.claim_period` (prendre la période de PLUSIEURS organisations d'un coup : elle n'écrit que l'échéancier),
+`JobStore.purge` (retirer les tâches récurrentes finies depuis longtemps) et `JobStore.purge_finished` (de même pour les
+tâches ordinaires). Aucune ne lit ni ne rend un `payload`. C'est
 aussi pourquoi `xdt_job` et `xdt_job_schedule` sont hors de la RLS optionnelle (`db/rls.py`) : une politique par tenant
 rendrait cette découverte impossible.
 """
@@ -94,6 +100,7 @@ MAX_LIST = 100
 RECURRING_KEY = "@recurring"  # la clé de toute tâche déposée par l'ordonnanceur : une seule active par (organisation, tâche)
 MIN_EVERY, MAX_EVERY = 60.0, 31 * 86400.0  # secondes : sous la minute ce n'est plus une tâche de fond, au-delà du mois une tâche du jour suffit
 MAX_KEEP_DAYS = 3650
+DEFAULT_KEEP_DAYS = 90  # une tâche ORDINAIRE finie reste lisible ce temps-là (`doctype.jobs.keep_days`)
 SCHEDULE_CHUNK = 200  # organisations par transaction de dépôt
 _DAILY_AT = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
 
@@ -126,6 +133,15 @@ class Recurrence:
 
     def describe(self) -> dict[str, Any]:
         return {"every": self.every, "daily_at": self.daily_at.strftime("%H:%M") if self.daily_at else None, "keep_days": self.keep_days}
+
+
+def keep_days_setting(value: Any) -> int | None:
+    """`doctype.jobs.keep_days` : combien de jours une tâche ordinaire finie reste dans le journal. `false` ou 0 : toujours (`None`)."""
+    if value is False or (value == 0 and not isinstance(value, bool)):
+        return None
+    if not isinstance(value, int) or isinstance(value, bool) or not 1 <= value <= MAX_KEEP_DAYS:
+        raise ValueError(f"doctype.jobs.keep_days : de 1 à {MAX_KEEP_DAYS} jours, ou false pour ne jamais retirer une tâche finie")
+    return value
 
 
 def _recurrence(name: str, every: Any, daily_at: Any, keep_days: Any) -> Recurrence | None:
@@ -343,6 +359,15 @@ class JobStore:
         async with self._db.session() as session:
             return (await session.execute(stmt)).rowcount
 
+    async def purge_finished(self, before: datetime) -> int:
+        """Retire les tâches ORDINAIRES — toutes celles que l'ordonnanceur n'a pas déposées — finies avant `before`, tous tenants
+        confondus. Jamais une tâche active ; les récurrentes ont leur propre durée, par tâche (`purge`)."""
+        t = self._t
+        ordinary = or_(t.c.key.is_(None), t.c.key != RECURRING_KEY)  # `key != …` seul ne dit rien d'une clé absente (NULL)
+        stmt = delete(t).where(ordinary, t.c.status.in_((DONE, FAILED)), t.c.finished_at < before)
+        async with self._db.session() as session:
+            return (await session.execute(stmt)).rowcount
+
     async def revive(self, tenant_id: str, job_id: str) -> bool:
         """Relance une tâche ÉCHOUÉE, compteur à zéro. Refusée (False) si une autre tâche de sa clé est déjà active : la base tranche."""
         t = self._t
@@ -369,7 +394,7 @@ class JobService:
     def __init__(self, db: Any, tables: SystemTables, log: Any, *, writers: Any = None, clock: Clock = _now, poll_seconds: float = 2.0,
                  lease_seconds: float = 120.0, max_parallel: int = 2, backoff_seconds: float = 30.0, max_backoff_seconds: float = 3600.0,
                  presence: Presence | None = None, types_of: Callable[[str], Sequence[str]] | None = None, timezone: tzinfo = UTC,
-                 recurring: bool = True) -> None:
+                 recurring: bool = True, keep_days: int | None = DEFAULT_KEEP_DAYS) -> None:
         self._store = JobStore(db, tables, clock)
         self._log, self._writers, self._clock = log, writers, clock
         self._specs: dict[str, JobSpec] = {}
@@ -379,6 +404,8 @@ class JobService:
         self._types_of, self._tz, self._recurring = types_of, timezone, recurring
         self._scheduled: dict[str, str] = {}
         self._purged: dict[str, str] = {}
+        # Le journal des tâches ordinaires : `None` = ne rien retirer ; et le jour où CE processus l'a balayé.
+        self._keep_days, self._swept = keep_days_setting(False if keep_days is None else keep_days), None
         self._poll, self._lease = max(0.05, poll_seconds), max(1.0, lease_seconds)
         self._max_parallel = max(1, max_parallel)
         self._backoff, self._max_backoff = backoff_seconds, max_backoff_seconds
@@ -545,6 +572,7 @@ class JobService:
         self._specs.clear()
         self._scheduled.clear()
         self._purged.clear()
+        self._swept = None
 
     async def schedule_once(self) -> int:
         """Dépose ce que les tâches récurrentes doivent à cet instant. Rend le nombre de tâches DÉPOSÉES par cet appel.
@@ -578,6 +606,24 @@ class JobService:
             self._wake.set()
         return made
 
+    async def sweep_once(self) -> int:
+        """Retire les tâches ordinaires finies depuis plus de `keep_days` jours. Rend le nombre de tâches RETIRÉES par cet appel.
+
+        Appelée à chaque tour de la boucle, elle ne touche la base qu'une fois par jour et par processus (et au démarrage) :
+        c'est un balayage de la table. Un balayage qui échoue n'est pas retenu : il sera retenté au tour suivant.
+        """
+        if self._keep_days is None:
+            return 0
+        now = self._clock()
+        day = now.astimezone(UTC).date().isoformat()
+        if self._swept == day:
+            return 0
+        removed = await self._store.purge_finished(now - timedelta(days=self._keep_days))
+        self._swept = day
+        if removed:
+            self._log.info("finished jobs purged", removed=removed, keep_days=self._keep_days)
+        return removed
+
     async def _deposit(self, spec: JobSpec, period: str, tenants: Sequence[str]) -> int:
         """Une transaction : la période est prise ET la tâche est déposée, ou rien. Un processus qui meurt au milieu ne laisse pas
         une période « prise » sans sa tâche — elle ne serait plus jamais déposée."""
@@ -597,6 +643,12 @@ class JobService:
                     raise
                 except Exception as e:  # noqa: BLE001 - l'ordonnanceur en panne n'empêche pas d'exécuter ce qui est déposé
                     self._log.warning("job scheduler failed", error=str(e))
+            try:
+                await self.sweep_once()
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:  # noqa: BLE001 - un journal qu'on n'a pas pu borner n'empêche pas d'exécuter ce qui est déposé
+                self._log.warning("job purge failed", error=str(e))
             try:
                 started = await self.run_once()
             except asyncio.CancelledError:

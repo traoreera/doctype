@@ -12,7 +12,7 @@ import asyncio
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from sqlalchemy import event
+from sqlalchemy import event, update
 
 from tests.conftest import make_ctx
 from xcore_doctype.security.context import RequestContext
@@ -21,7 +21,7 @@ from xcore_doctype.store.tables import JOB_TABLE
 from xcore_doctype.document import DocumentService
 from xcore_doctype.core.errors import DoctypeError, DocumentValidationError, NotFound, PermissionDenied, ValidationFailed
 from xcore_doctype.document.hooks import HookRegistry
-from xcore_doctype.features.jobs import DONE, FAILED, MAX_PAYLOAD_BYTES, PENDING, RUNNING, JobService
+from xcore_doctype.features.jobs import DONE, FAILED, MAX_PAYLOAD_BYTES, PENDING, RECURRING_KEY, RUNNING, JobService, keep_days_setting
 from xcore_doctype.core.registry import DocTypeRegistry
 from xcore_doctype.core.schema import parse_definition
 from xcore_doctype.security.sealing import Sealer
@@ -470,6 +470,149 @@ class TestDeclarations:
         await asyncio.wait_for(done.wait(), timeout=5)
         await jobs.drain()
         await jobs.close()
+
+
+DAY = 86400
+
+
+class TestTheJournalIsBounded:
+    """Une tâche ordinaire finie reste lisible `doctype.jobs.keep_days` jours, puis sort du journal. Seules les tâches de
+    l'ordonnanceur étaient retirées : celles qu'un plugin dépose (un courrier, une installation, `tx.enqueue`) restaient pour
+    toujours, charge utile comprise."""
+
+    async def _finished(self, env):
+        """Une tâche réussie sous une clé, une échouée sans clé, celle d'une autre organisation, et une encore en attente."""
+
+        async def broken(job):
+            raise RuntimeError("cassée")
+
+        env.jobs.register("accounts", "export", _noop)
+        env.jobs.register("accounts", "broken", broken, max_attempts=1)
+        done = await env.jobs.enqueue("acme", "accounts.export", key="K", owner="alice")
+        failed = await env.jobs.enqueue("acme", "accounts.broken", owner="alice")
+        other = await env.jobs.enqueue("globex", "accounts.export")
+        while await run(env.jobs):  # deux à la fois (`max_parallel`) : jusqu'à ce qu'il n'y ait plus rien à lancer
+            pass
+        waiting = await env.jobs.enqueue("acme", "accounts.export", owner="alice", delay=400 * DAY)
+        return done, failed, other, waiting
+
+    @staticmethod
+    async def _left(env, tenant="acme"):
+        return {j["id"]: j["status"] for j in (await env.jobs.list(RequestContext.system(tenant, "supervision")))["items"]}
+
+    async def test_a_finished_job_leaves_after_keep_days_and_not_before(self, env):
+        done, failed, other, waiting = await self._finished(env)
+        assert await self._left(env) == {done["id"]: DONE, failed["id"]: FAILED, waiting["id"]: PENDING}
+        env.clock.forward(89 * DAY)
+        assert await env.jobs.sweep_once() == 0
+        assert set(await self._left(env)) == {done["id"], failed["id"], waiting["id"]}
+        env.clock.forward(2 * DAY)
+        assert await env.jobs.sweep_once() == 3  # les deux d'acme et celle de globex : le balayage n'agit pour personne
+        assert await self._left(env) == {waiting["id"]: PENDING}
+        assert await self._left(env, "globex") == {}
+        assert ("finished jobs purged", {"removed": 3, "keep_days": 90}) in env.log.lines
+
+    async def test_a_job_still_to_run_is_never_removed_whatever_its_dates(self, env):
+        """Une tâche en attente depuis des années attend toujours ; on le tient même si une date de fin traînait sur sa ligne."""
+        *_, waiting = await self._finished(env)
+        long_ago = env.clock() - timedelta(days=5000)
+        async with env.db.session() as session:
+            t = env.tables.jobs
+            await session.execute(update(t).where(t.c.id == waiting["id"]).values(finished_at=long_ago, creation=long_ago))
+        env.clock.forward(4000 * DAY)
+        await env.jobs.sweep_once()
+        assert await self._left(env) == {waiting["id"]: PENDING}
+
+    async def test_the_scheduler_s_own_jobs_keep_their_own_duration(self, env):
+        env.jobs.register("accounts", "daily", _noop, daily_at="02:30", keep_days=365)
+        mine = await env.jobs.enqueue("acme", "accounts.daily", {"period": "2026-11-24"}, key=RECURRING_KEY)
+        await run(env.jobs)
+        env.clock.forward(100 * DAY)
+        assert await env.jobs.sweep_once() == 0
+        assert await self._left(env) == {mine["id"]: DONE}
+
+    async def test_the_sweep_reads_the_table_once_a_day_and_never_a_payload(self, env):
+        await self._finished(env)
+        deletes: list[str] = []
+
+        def listen(conn, cursor, statement, parameters, context, executemany):
+            if JOB_TABLE in statement and statement.lstrip().upper().startswith("DELETE"):
+                deletes.append(statement)
+
+        engine = env.db.engine.sync_engine
+        event.listen(engine, "before_cursor_execute", listen)
+        try:
+            for _ in range(3):
+                await env.jobs.sweep_once()
+            assert len(deletes) == 1
+            env.clock.forward(DAY)
+            for _ in range(2):
+                await env.jobs.sweep_once()
+            assert len(deletes) == 2
+        finally:
+            event.remove(engine, "before_cursor_execute", listen)
+        assert all("payload" not in s and "tenant_id" not in s for s in deletes)  # il franchit les organisations, à dessein
+
+    async def test_keep_days_false_keeps_the_whole_journal(self, env):
+        jobs = env.service(keep_days=None)
+        jobs.register("accounts", "export", _noop)
+        job = await jobs.enqueue("acme", "accounts.export")
+        await run(jobs)
+        env.clock.forward(3000 * DAY)
+        assert await jobs.sweep_once() == 0
+        assert (await jobs.get(RequestContext.system("acme", "supervision"), job["id"]))["status"] == DONE
+
+    @pytest.mark.parametrize("value, kept", [(90, 90), (1, 1), (3650, 3650), (False, None), (0, None)])
+    def test_the_setting(self, value, kept):
+        assert keep_days_setting(value) == kept
+
+    @pytest.mark.parametrize("value", [True, -1, 3651, "90", 1.5, None, [30]])
+    def test_a_wrong_setting_is_refused_with_its_name(self, value):
+        with pytest.raises(ValueError, match="doctype.jobs.keep_days"):
+            keep_days_setting(value)
+
+    def test_the_manifest_s_wrong_setting_stops_the_plugin_with_a_configuration_error(self):
+        from xcore_doctype.core.errors import ConfigurationError
+        from xcore_doctype.plugin import _job_keep_days
+
+        assert _job_keep_days(30) == 30 and _job_keep_days(False) is None
+        with pytest.raises(ConfigurationError, match="doctype.jobs.keep_days"):
+            _job_keep_days("trente")
+
+    async def test_the_background_loop_sweeps_by_itself(self, env):
+        done, *_ = await self._finished(env)
+        env.clock.forward(91 * DAY)
+        jobs = env.service(poll_seconds=30)
+        jobs.start()
+        try:
+            for _ in range(100):
+                if done["id"] not in await self._left(env):
+                    break
+                await asyncio.sleep(0.05)
+            assert done["id"] not in await self._left(env)
+        finally:
+            await jobs.close()
+
+    async def test_a_sweep_that_fails_does_not_stop_the_jobs(self, env, monkeypatch):
+        ran = asyncio.Event()
+
+        async def quick(job):
+            ran.set()
+
+        async def broken(before):
+            raise RuntimeError("base en panne")
+
+        jobs = env.service(poll_seconds=30)
+        monkeypatch.setattr(jobs.store, "purge_finished", broken)
+        jobs.register("accounts", "quick", quick)
+        await jobs.enqueue("acme", "accounts.quick")
+        jobs.start()
+        try:
+            await asyncio.wait_for(ran.wait(), timeout=5)
+            await jobs.drain()
+        finally:
+            await jobs.close()
+        assert ("job purge failed", {"error": "base en panne"}) in env.log.lines
 
 
 async def _noop(job) -> None:

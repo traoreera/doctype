@@ -50,7 +50,7 @@ from xcore_doctype.features.files.file_library import FileLibrary
 from xcore_doctype.features.files.file_service import FileService
 from xcore_doctype.features.backups.service import BackupService
 from xcore_doctype.features.instance.nightly import Nightly, NightlySettings
-from xcore_doctype.features.jobs import JobService
+from xcore_doctype.features.jobs import DEFAULT_KEEP_DAYS, JobService, keep_days_setting
 from xcore_doctype.features.printing.print_service import DataPrinters, PrintService
 from xcore_doctype.features.files.files import BlobStore, LocalBlobStore, UrlSigner
 from xcore_doctype.core.errors import ConfigurationError, DoctypeError
@@ -394,6 +394,8 @@ class Plugin(_MetaActions, _DocActions, _TagActions, _ShareActions, _ViewActions
             # `doctype.jobs.recurring: false` les suspend (maintenance) sans empêcher les plugins de les déclarer.
             presence=self.documents.presence, types_of=_stored_types(registry), timezone=_timezone(block.get("timezone", "UTC")),
             recurring=jobs_block.get("recurring", True) is not False,
+            # Une tâche ordinaire finie reste lisible `doctype.jobs.keep_days` jours (90), puis sort du journal ; `false` : jamais.
+            keep_days=_job_keep_days(jobs_block.get("keep_days", DEFAULT_KEEP_DAYS)),
         )
         recurring_documents = RecurringDocuments(self.documents, logger=self.logger)
         self.jobs.register("system", "recurring_documents", recurring_documents.run, daily_at="02:30", keep_days=30)
@@ -627,6 +629,13 @@ def _timezone(name: Any) -> ZoneInfo:
         return ZoneInfo(name)
     except (ZoneInfoNotFoundError, ValueError, TypeError, OSError):
         raise ConfigurationError(f"doctype.timezone: fuseau inconnu {name!r} (attendu : nom IANA, ex. Europe/Paris)") from None
+
+
+def _job_keep_days(value: Any) -> int | None:
+    try:
+        return keep_days_setting(value)
+    except ValueError as e:
+        raise ConfigurationError(str(e)) from None
 
 
 def _weakly(method: Callable[[], Any]) -> Callable[[], Any]:
