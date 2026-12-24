@@ -192,11 +192,23 @@ l'organisation « Default » quand le compte en a plusieurs, et accepte le refus
 - Desk : `ui/tests/admin.spec.ts` (les six rubriques), `ui/tests/xauth-client.spec.ts` (chaque adresse et méthode ; elles ont été comparées au OpenAPI d'xauth),
   `ui/tests/session.spec.ts` (connexion simple, sélection d'organisation, MFA, onboarding, renouvellement, erreurs, puis inscription, réinitialisation, invitations,
   nonce OAuth, changement d'organisation) et `ui/tests/token.spec.ts` (l'identité affichée).
+- `tests/integration/test_xauth_two_orgs.py` : un compte membre de DEUX organisations, sur un vrai hôte — fermer toutes ses sessions depuis l'une ferme
+  son jeton dans l'autre, et un jeton déconnecté est refusé dès le middleware d'xcore (avant toute route). Ce test échoue avec un xauth d'avant Orchauth#10.
 - Les autres tests du moteur fabriquent leurs principaux avec `tests/support/dev-auth` (jetons HMAC, plugin nommé `auth`) : rapides, sans clés ni base d'authentification.
 
 ## À savoir
 
 - La limitation de débit d'xauth (connexion 10/min, inscription 5/min, par adresse) est dans son code et s'applique aussi en développement.
+- **Ce qu'xauth garde en cache vaut pour le COMPTE, jamais pour une organisation** (Orchauth#10, 23 déc. 2026). xcore range le cache d'un plugin sous
+  l'organisation de la requête en cours (`tenancy.isolate_cache`) : un jeton fermé depuis une organisation restait bon dans l'autre jusqu'à son expiration
+  (15 min), les tentatives de connexion se comptaient par organisation, et un lien de réinitialisation demandé avec une session ne se retrouvait pas sans
+  elle. Jetons fermés, compteurs et liens vivent désormais dans un seul espace (`src/utils/cache.py`, `AccountWide`). À la mise à jour, un jeton fermé par
+  l'ancienne version dans son dernier quart d'heure n'est plus vu comme fermé (ses clés ont changé d'espace) ; avec le cache `memory`, un redémarrage
+  les oubliait déjà.
+- **Une requête lit l'identité une fois, et les droits ne sont gardés nulle part** (Orchauth#9 et #10). xcore demande l'identité deux fois par requête (son
+  middleware, puis la route) : xauth retient SUR LA REQUÊTE le compte, ses rôles et ses permissions lus à la première porte — signature, expiration et
+  fermeture du jeton restent vérifiées aux deux. Rien ne passe d'une requête à l'autre : un rôle retiré ou un membre désactivé vaut dès la requête suivante
+  (le cache de cinq minutes des permissions, qui n'avait jamais servi, est retiré et non réparé — rien ne l'aurait vidé).
 - Le cookie `access_token` posé à la connexion est `secure` : un navigateur ne le renvoie qu'en HTTPS ; le Desk, lui, envoie le jeton en en-tête.
 - Le middleware de géolocalisation et les en-têtes de sécurité d'orchestra (`app.auth.src.middleware`) ne sont pas branchés dans `integration.yaml` ; le journal signale
   des avertissements de scan (« import non whitelisté », « accès interdit via attribut ») qui ne bloquent pas : xauth est un plugin de confiance.
