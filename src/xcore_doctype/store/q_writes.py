@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, NoReturn
 
 from sqlalchemy import delete, insert, select, update
 from sqlalchemy.dialects import postgresql, sqlite
@@ -90,12 +90,12 @@ class _Writes:
             )
             .values(data=data, modified=datetime.now(UTC), version=self._t.c.version + 1)
         )
-        result = await self._session.execute(stmt)
-        if result.rowcount == 0:
+        doc = await self._written(stmt)
+        if doc is None:
             await self._explain_miss(doctype, name, expected_version, locked=True, expected_status=docstatus)
         self.touched.add(doctype)
         self._restrictions_changed(doctype)
-        return await self._reload(doctype, name)
+        return doc
 
     async def workflow_transition(
         self,
@@ -129,15 +129,14 @@ class _Writes:
             )
             .values(workflow_state=target_state, docstatus=target_status, modified=datetime.now(UTC), version=self._t.c.version + 1)
         )
-        if (await self._session.execute(stmt)).rowcount == 0:
+        doc = await self._written(stmt)
+        if doc is None:
             found = await self.get(doctype, name, scope=scope)
             if found is None:
                 raise NotFound("document_not_found", f"{doctype} {name!r} introuvable")
             if found.version != expected_version:
                 raise VersionConflict(f"{doctype} {name!r} a été modifié (version attendue {expected_version})")
             raise InvalidDocStatus(f"{doctype} {name!r} est dans l'état {found.workflow_state!r}")
-        doc = await self.get(doctype, name, scope=scope)
-        assert doc is not None
         return doc
 
     async def transition(
@@ -163,9 +162,20 @@ class _Writes:
             )
             .values(docstatus=target, modified=datetime.now(UTC), version=self._t.c.version + 1)
         )
-        if (await self._session.execute(stmt)).rowcount == 0:
+        doc = await self._written(stmt)
+        if doc is None:
             await self._explain_miss(doctype, name, expected_version, expected_status=source)
-        return await self._reload(doctype, name)
+        return doc
+
+    async def _written(self, stmt: Any) -> StoredDoc | None:
+        """Exécute l'UPDATE conditionnel d'UN document et rend la ligne telle qu'il l'a écrite (`RETURNING`) ; `None` s'il n'a rien touché.
+
+        La ligne revient de l'instruction qui l'écrit, pas d'une relecture : une instruction de moins par modification, soumission,
+        annulation et transition de workflow. SQLite (3.35 et plus — la numérotation en demande déjà autant) et PostgreSQL rendent
+        tous deux les valeurs d'APRÈS l'écriture, la version incrémentée comprise. La clé (tenant, type, nom) fait qu'il y a au plus
+        une ligne."""
+        row = (await self._session.execute(stmt.returning(self._t))).mappings().one_or_none()
+        return self._doc(row) if row is not None else None
 
     async def _reload(self, doctype: str, name: str) -> StoredDoc:
         doc = await self.get(doctype, name, scope=Scope.everything("read"))
@@ -174,7 +184,7 @@ class _Writes:
 
     async def _explain_miss(
         self, doctype: str, name: str, expected_version: int, *, locked: bool = False, expected_status: int = DRAFT
-    ) -> None:
+    ) -> NoReturn:
         """Un UPDATE conditionnel n'a rien touché : absent, figé / dans un autre état, ou version périmée (même tenant)."""
         found = await self.get(doctype, name, scope=Scope.everything("read"))
         if found is None:

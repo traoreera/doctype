@@ -41,8 +41,8 @@ class _Versions:
         rows = (await self._session.execute(page)).mappings().all()
         return [self._version(r) for r in rows], total
 
-    async def _deletions(self, doctype: str, docname: str) -> list[int]:
-        """Les ids des deux dernières entrées de suppression du nom, la plus récente d'abord : ce qui borne ses générations.
+    def _deletion_ids(self, doctype: str, docname: str) -> Any:
+        """La requête des entrées de suppression du nom, la plus récente d'abord : ce qui borne ses générations.
 
         Une suppression que la corbeille a DÉFAITE (l'entrée suivante du nom est un `restore`) ne borne rien : le document restauré
         retrouve son historique d'avant. La restauration n'est permise que pour la plus récente suppression d'un nom
@@ -56,13 +56,15 @@ class _Versions:
             .limit(1)
             .scalar_subquery()
         )
-        stmt = (
+        return (
             select(v.c.id)
             .where(self._vscope(v.c.doctype == doctype, v.c.docname == docname, v.c.action == "delete", func.coalesce(following, "") != "restore"))
             .order_by(v.c.id.desc())
-            .limit(2)
         )
-        return list((await self._session.execute(stmt)).scalars())
+
+    async def _deletions(self, doctype: str, docname: str) -> list[int]:
+        """Les ids des deux dernières entrées de suppression du nom qui bornent ses générations, la plus récente d'abord."""
+        return list((await self._session.execute(self._deletion_ids(doctype, docname).limit(2))).scalars())
 
     async def _generation(self, doctype: str, docname: str, *, closed: bool) -> list[Any]:
         """Les bornes (conditions sur `id`) d'une génération du nom : la vivante (après la dernière suppression), ou `closed` la dernière
@@ -72,6 +74,18 @@ class _Versions:
         if not closed:
             return [v.c.id > ends[0]] if ends else []
         return ([v.c.id <= ends[0]] if ends else []) + ([v.c.id > ends[1]] if len(ends) > 1 else [])
+
+    def _purged_generation(self, doctype: str, docname: str, *, ended: bool) -> Any:
+        """Où commence la génération que la purge compte, lu DANS l'instruction qui purge (sous-requête scalaire), plus avant elle.
+
+        La purge suit TOUTE écriture suivie : c'est une instruction de moins par modification, soumission, annulation, suppression
+        et restauration. Même requête que `_deletions` (`_deletion_ids`), donc mêmes bornes que `_generation`. La génération
+        vivante commence après la DERNIÈRE suppression du nom. `ended` : l'écriture était cette suppression — son entrée, la plus
+        récente du nom, clôt la génération, qui commence donc après la suppression d'AVANT (et n'a pas besoin de borne haute).
+        Aucune suppression = depuis le début (les ids commencent à 1). La purge ne retire jamais une entrée qui borne : celle qui
+        clôt la génération en est la plus récente (gardée, `keep` ≥ 1) et les précédentes sont hors d'elle."""
+        ends = self._deletion_ids(doctype, docname).limit(1)
+        return self._versions.c.id > func.coalesce((ends.offset(1) if ended else ends).scalar_subquery(), 0)
 
     async def last_deletion(self, doctype: str, docname: str) -> dict[str, Any] | None:
         """L'entrée de suppression d'un document, si elle existe : de quoi juger si on pouvait le lire avant qu'il disparaisse."""
@@ -90,7 +104,7 @@ class _Versions:
         l'âge (`purge_versions_before`). `ended` : l'écriture était la suppression du document, sa génération est celle qu'elle clôt.
         """
         v = self._versions
-        base = self._vscope(v.c.doctype == doctype, v.c.docname == docname, *await self._generation(doctype, docname, closed=ended))
+        base = self._vscope(v.c.doctype == doctype, v.c.docname == docname, self._purged_generation(doctype, docname, ended=ended))
         kept = select(v.c.id).where(base).order_by(v.c.id.desc()).limit(keep)
         return (await self._session.execute(delete(v).where(base, v.c.action.not_in(KEPT_ACTIONS), v.c.id.not_in(kept)))).rowcount
 
