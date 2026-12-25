@@ -137,6 +137,38 @@ def _writes_flows(user: Any) -> bool:
 
 
 # ---------------------------------------------------------------------------
+# Migration au démarrage
+# ---------------------------------------------------------------------------
+
+# Une base SQLite n'a qu'UN écrivain à la fois. Le lanceur de migrations ouvre sa PROPRE connexion, qui n'hérite pas de l'attente
+# que l'hôte s'est réglée (`connect_args.timeout`, 60 s posées par `xcore-doctype upgrade`) : elle n'attendait le verrou que les
+# 5 s par défaut de sqlite3. Au premier démarrage après une mise à jour, xauth réconcilie les droits de tous les modules dans la
+# même vague de chargement et tient la base plus longtemps que cela : la migration échouait sur « database is locked », et xflow
+# manquait jusqu'au redémarrage suivant (mesuré sur une vraie installation de 30 modules passée de 0.6.2 à 0.8.0).
+SQLITE_WAIT = 60
+# Passé cette attente, ou refusé d'emblée par SQLite (deux connexions qui s'attendent), on réessaie avant de refuser le démarrage.
+# Trois essais d'une minute tiennent dans le délai de chargement du plugin (`resources.timeout_seconds: 300`).
+LOCK_RETRIES = 2
+
+
+def _migration_url(url) -> str:
+    """L'URL donnée au lanceur de migrations, qui ouvre sa propre connexion : mot de passe compris — `str(url)` le masque
+    (« *** ») et la migration échouait en silence sur toute base protégée —, et pour SQLite l'attente du verrou."""
+    if url.get_backend_name() == "sqlite" and "timeout" not in url.query:
+        url = url.update_query_dict({"timeout": str(SQLITE_WAIT)})
+    return url.render_as_string(hide_password=False)
+
+
+def _locked(exc: BaseException) -> bool:
+    """SQLite a refusé parce qu'un autre écrivain tient la base (« database is locked », « database table is locked »)."""
+    return "is locked" in str(exc)
+
+
+async def _pause(seconds: float) -> None:
+    await asyncio.sleep(seconds)
+
+
+# ---------------------------------------------------------------------------
 # Plugin principal XFlow V2
 # ---------------------------------------------------------------------------
 
@@ -158,15 +190,19 @@ class Plugin(RoutedPlugin, AutoDispatchMixin, TrustedBase):
         from xcore.services.database.migrations import MigrationRunner
         logger.info("Tables créées / vérifiées")
         migrations_dir = Path(__file__).parent.parent / "migrations"
-        # str(url) masque le mot de passe (« *** ») : le runner, qui ouvre sa propre connexion,
-        # échouait alors silencieusement sur toute base protégée par mot de passe.
-        runner = MigrationRunner(
-            db_url=db.engine.url.render_as_string(hide_password=False),
-            migrations_dir=migrations_dir,
-        )
+        runner = MigrationRunner(db_url=_migration_url(db.engine.url), migrations_dir=migrations_dir)
         try:
             await runner.init(autogenerate=False, message="first_initialisation")
-            await runner.upgrade()
+            for essai in range(LOCK_RETRIES + 1):
+                try:
+                    await runner.upgrade()
+                    break
+                except Exception as exc:
+                    # Les migrations sont idempotentes (chacune regarde ce qui existe) : les rejouer est sans risque.
+                    if essai == LOCK_RETRIES or not _locked(exc):
+                        raise
+                    logger.warning("[xflows] base occupée pendant la migration, nouvel essai", essai=essai + 1, error=str(exc))
+                    await _pause(1 + essai)
         except Exception as exc:
             # Une chaîne Alembic en échec laisse le schéma à un état inconnu : en production on refuse
             # de démarrer (même règle que xauth) ; hors production on journalise et on poursuit,
