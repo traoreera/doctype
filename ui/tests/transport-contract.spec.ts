@@ -3,7 +3,7 @@
  * `NativeTransport` (bureau, `desktop/transport.ts`). Un écran ne sait pas lequel le sert : ce que l'un rend, l'autre doit le rendre.
  * Le faux réseau est le même pour les deux (des `Response` standard) ; seul change ce qui est PROPRE au natif, testé à part plus bas.
  */
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { NativeTransport, TransportRefusal, type ApiCall, type ApiSend, type NativeFetch, type NativeInit } from '@/desktop/transport'
 import { FetchTransport, NetworkError, type Transport } from '@/lib/transport'
 
@@ -183,15 +183,31 @@ describe.each(TRANSPORTS)('contrat de transport — %s', (_name, make) => {
   it('flux : un refus (401, 404) rend son statut sans rien lire', async () => {
     const { transport } = make(() => new Response('{"detail":"unauthorized"}', { status: 401 }))
     const got: string[] = []
-    expect(await transport.stream!({ method: 'GET', url: url('/stream'), headers: {} }, (text) => got.push(text))).toEqual({ status: 401 })
+    const opened = vi.fn()
+    expect(await transport.stream!({ method: 'GET', url: url('/stream'), headers: {} }, (text) => got.push(text), opened)).toEqual({ status: 401 })
     expect(got).toEqual([])
+    expect(opened).not.toHaveBeenCalled() // un refus n'est pas une ouverture : `lib/realtime.ts` ferait relire les pages pour rien
   })
 
   it('flux : serveur injoignable → `NetworkError`', async () => {
     const { transport } = make(() => {
       throw new TypeError('Failed to fetch')
     })
-    await expect(transport.stream!({ method: 'GET', url: url('/stream'), headers: {} }, () => {})).rejects.toBeInstanceOf(NetworkError)
+    const opened = vi.fn()
+    await expect(transport.stream!({ method: 'GET', url: url('/stream'), headers: {} }, () => {}, opened)).rejects.toBeInstanceOf(NetworkError)
+    expect(opened).not.toHaveBeenCalled()
+  })
+
+  it('flux : l’ouverture est dite UNE fois, avant le premier texte, et même si rien ne passe', async () => {
+    const order: string[] = []
+    const speaking = make(() => chunked(['a', 'b']))
+    await speaking.transport.stream!({ method: 'GET', url: url('/stream'), headers: {} }, (text) => order.push(text), () => order.push('ouvert'))
+    expect(order).toEqual(['ouvert', 'a', 'b'])
+    // Un flux accepté où rien n'arrive (une organisation calme) est ouvert quand même : c'est là que les pages se relisent après une coupure.
+    const quiet = make(() => chunked([]))
+    const opened = vi.fn()
+    expect(await quiet.transport.stream!({ method: 'GET', url: url('/stream'), headers: {} }, () => {}, opened)).toEqual({ status: 200 })
+    expect(opened).toHaveBeenCalledTimes(1)
   })
 })
 

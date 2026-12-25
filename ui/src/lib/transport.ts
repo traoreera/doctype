@@ -51,8 +51,12 @@ export interface Transport {
    *
    * Pourquoi pas `EventSource` : il ne sait pas envoyer d'en-tête, il faudrait mettre le jeton dans l'URL (journalisée partout, et xauth
    * le signale comme non sûr). Facultative : un transport qui ne la fournit pas laisse simplement le Desk sans temps réel.
+   *
+   * `onOpen` est appelé UNE fois quand le serveur a accepté le flux (réponse 2xx, corps ouvert), avant tout texte, jamais sur un refus.
+   * Un flux où rien ne passe est ouvert quand même : c'est ce moment-là que `lib/realtime.ts` attend pour dire aux pages de se relire
+   * après une coupure. Un transport qui ne l'appelle pas reste valable (le premier texte reçu en tient lieu).
    */
-  stream?(req: HttpRequest, onText: (text: string) => void): Promise<{ status: number }>
+  stream?(req: HttpRequest, onText: (text: string) => void, onOpen?: () => void): Promise<{ status: number }>
 }
 
 /** Le serveur n'a pas répondu (réseau coupé, DNS, CORS…) : distinct d'une réponse d'erreur. */
@@ -102,7 +106,7 @@ export class FetchTransport implements Transport {
     return { status: res.status, json }
   }
 
-  async stream(req: HttpRequest, onText: (text: string) => void): Promise<{ status: number }> {
+  async stream(req: HttpRequest, onText: (text: string) => void, onOpen?: () => void): Promise<{ status: number }> {
     let res: Response
     try {
       res = await this.fetchImpl(req.url, { method: req.method, headers: req.headers, signal: req.signal ?? null, credentials: req.credentials })
@@ -111,6 +115,7 @@ export class FetchTransport implements Transport {
       throw new NetworkError('Le serveur est injoignable', e)
     }
     if (!res.ok || !res.body) return { status: res.status }
+    onOpen?.()
     const reader = res.body.getReader()
     const decoder = new TextDecoder()
     for (;;) {
