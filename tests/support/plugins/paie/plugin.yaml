@@ -1,0 +1,8 @@
+name: paie
+version: 0.1.0
+author: traoreera
+description: "Fixture de test : un type à champs réservés, pour voir dans un vrai navigateur ce que deux utilisateurs en reçoivent (ui/e2e/field-access.e2e.mjs)."
+framework_version: ">=2.11.0,<3.0.0"
+execution_mode: trusted
+entry_point: src/main.py
+requires: [xcore-doctype, auth]
