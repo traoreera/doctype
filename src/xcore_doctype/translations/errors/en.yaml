@@ -99,6 +99,7 @@ Il faut un champ texte ou lien de ce type (qui contient l'e-mail ou l'identifian
 'Image attendue : PNG, JPEG, GIF ou WebP (le contenu est vérifié, pas le nom)': 'Expected an image: PNG, JPEG, GIF or WebP (the content is checked, not the name)'
 Indiquez de 1 à {1} adresses distinctes, séparées par une virgule: Give 1 to {1} different addresses, separated by a comma
 Indiquez exactement un membre fixe ou un champ destinataire: 'Give exactly one of the two: a fixed member or a recipient field'
+'doctype.jobs.keep_days : de 1 à {1} jours, ou false pour ne jamais retirer une tâche finie': 'doctype.jobs.keep_days: 1 to {1} days, or false to never remove a finished job'
 'instance sauvegardée dans {1} ({2} Mo) : elle contient vos secrets et vos données, gardez-la en lieu sûr': 'instance backed up in {1} ({2} MB): it holds your secrets and your data, keep it somewhere safe'
 'integration.yaml est introuvable dans {1}, le dossier où le serveur est lancé': 'integration.yaml was not found in {1}, the folder the server is started from'
 Inutile de partager un document avec soi-même: There is no need to share a document with yourself

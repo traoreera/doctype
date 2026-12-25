@@ -71,6 +71,7 @@ doctype:
   #   poll_seconds: 2
   #   lease_seconds: 120
   #   max_parallel: 2
+  #   keep_days: 90        # une tâche finie reste lisible ce nombre de jours, puis sort du journal ; false : jamais
   # Chaque nuit, l'instance ENTIÈRE (bases, comptes, fichiers, réglages, plugins) dans ./sauvegardes, serveur en marche ; rattrapée au démarrage
   # si la machine était éteinte. `keep` : combien de nuits. `copy_to` : un dossier qui existe déjà, sur un AUTRE disque (monté) : sans lui, un
   # disque perdu emporte tout. `alert_email` : à qui écrire quand la nuit échoue ou n'est pas recopiée, puis quand tout est rentré dans

@@ -630,7 +630,10 @@ async def daily(self, job):                    # job.tenant_id : l'organisation 
 - **Pour changer l'état d'une pièce SOUMISE**, la tâche soumet SA pièce (un « arrêté du jour » de votre module, nommé par sa
   date : le rejouer ne crée rien), dont le hook `on_submit` écrit le reste par `event.tx`. `job.writer` seul ne le peut pas : il a
   les droits d'un client, et un champ d'état est en lecture seule.
-- **Son journal est borné** : ses tâches finies sont gardées `keep_days` jours (30 par défaut), puis retirées.
+- **Son journal est borné** : ses tâches finies sont gardées `keep_days` jours (30 par défaut), puis retirées. Les tâches
+  ORDINAIRES (celles que vous déposez vous-même par `enqueue` ou `tx.enqueue`) le sont aussi : une tâche finie reste lisible
+  `doctype.jobs.keep_days` jours (90 par défaut ; `false` : jamais retirée), puis sort du journal. Une tâche en attente ou en
+  cours n'est jamais retirée. Ce que la tâche a ÉCRIT (ses documents) n'est pas touché : n'y rangez pas ce que vous voulez garder.
 - **Un bouton « lancer maintenant »** dépose la même tâche avec la clé de l'ordonnanceur — elle ne doublera pas celle qui tourne :
   `await jobs.enqueue(tenant, "<plugin>.daily", key=RECURRING_KEY, owner=user)` (`from xcore_doctype.jobs import RECURRING_KEY`).
 - `doctype.jobs.recurring: false` les suspend toutes (une maintenance) ; les autres tâches continuent.
